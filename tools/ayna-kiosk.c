@@ -1,0 +1,80 @@
+/*
+ * ayna-kiosk — DEÜ IoT Akıllı Ayna için Chromium'suz kiosk.
+ * WebKitGTK (Safari motoru) ile MagicMirror istemcisini tam ekran açar.
+ *
+ * Derleme:
+ *   gcc tools/ayna-kiosk.c -o tools/ayna-kiosk -Wall \
+ *     $(pkg-config --cflags --libs gtk+-3.0 webkitgtk-4.1)
+ *
+ * Kullanım:
+ *   tools/ayna-kiosk [URL]        (varsayılan: http://127.0.0.1:8080/)
+ *
+ * ESC ile kapanır. AYNA_KIOSK_DEBUG=1 ile geliştirici özellikleri açılır.
+ */
+#include <gtk/gtk.h>
+#include <webkit2/webkit2.h>
+#include <stdlib.h>
+
+static void on_destroy(GtkWidget *widget, gpointer data) {
+    gtk_main_quit();
+}
+
+static gboolean on_key(GtkWidget *widget, GdkEventKey *event, gpointer data) {
+    /* ESC: kiosku kapat (arkadaki sunucu çalışmaya devam eder). */
+    if (event->keyval == GDK_KEY_Escape) {
+        gtk_main_quit();
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* Hyprland gibi Wayland kompozitörleri eşleme anındaki fullscreen talebini
+ * yok sayabiliyor; pencere ekrana çıktıktan sonra tekrar dene. */
+static gboolean fullscreen_later(gpointer data) {
+    gtk_window_fullscreen(GTK_WINDOW(data));
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean on_context_menu(WebKitWebView *view, WebKitContextMenu *menu,
+                                GdkEvent *event, WebKitHitTestResult *hit,
+                                gpointer data) {
+    /* Kiosk modu: sağ tık menüsünü tamamen kapat. */
+    return TRUE;
+}
+
+int main(int argc, char **argv) {
+    const gchar *url = argc > 1 ? argv[1] : "http://127.0.0.1:8080/";
+    gboolean debug = g_getenv("AYNA_KIOSK_DEBUG") != NULL;
+
+    gtk_init(&argc, &argv);
+
+    GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    gtk_window_set_title(GTK_WINDOW(win), "DEÜ Akıllı Ayna");
+    gtk_window_set_default_size(GTK_WINDOW(win), 1920, 1080);
+
+    WebKitSettings *settings = webkit_settings_new();
+    webkit_settings_set_enable_javascript(settings, TRUE);
+    webkit_settings_set_enable_smooth_scrolling(settings, TRUE);
+    webkit_settings_set_enable_write_console_messages_to_stdout(settings, TRUE);
+    webkit_settings_set_enable_developer_extras(settings, debug);
+    /* Font Awesome ve ikonların harici fontlarını yükleme izni */
+    webkit_settings_set_allow_file_access_from_file_urls(settings, FALSE);
+
+    WebKitWebView *view = WEBKIT_WEB_VIEW(webkit_web_view_new());
+    webkit_web_view_set_settings(view, settings);
+
+    gtk_container_add(GTK_CONTAINER(win), GTK_WIDGET(view));
+
+    g_signal_connect(win, "destroy", G_CALLBACK(on_destroy), NULL);
+    g_signal_connect(win, "key-press-event", G_CALLBACK(on_key), NULL);
+    g_signal_connect(view, "context-menu", G_CALLBACK(on_context_menu), NULL);
+
+    webkit_web_view_load_uri(view, url);
+
+    gtk_widget_show_all(win);
+    gtk_window_fullscreen(GTK_WINDOW(win));
+    g_timeout_add(200, fullscreen_later, win);
+    g_timeout_add(1200, fullscreen_later, win);
+    gtk_main();
+    return 0;
+}

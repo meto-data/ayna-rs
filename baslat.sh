@@ -34,14 +34,20 @@ for i in $(seq 1 20); do
     sleep 1
 done
 
-# İsteğe bağlı kiosk modu
-if [[ "${DEU_KIOSK:-0}" == "1" ]]; then
-    if command -v google-chrome >/dev/null 2>&1; then
-        echo "[deu-iot] Kiosk modu açılıyor..."
-        nohup google-chrome --kiosk --no-sandbox --disable-gpu \
-            http://127.0.0.1:8080/ >/tmp/deu_kiosk.log 2>&1 &
-    elif command -v chromium >/dev/null 2>&1; then
-        nohup chromium --kiosk http://127.0.0.1:8080/ >/tmp/deu_kiosk.log 2>&1 &
+# Kiosk: WebKit tabanlı ayna-kiosk (Chromium yok, ESC ile kapanır)
+if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
+    KIOSK_BIN="$PROJECT_DIR/tools/ayna-kiosk"
+    if [[ ! -x "$KIOSK_BIN" ]]; then
+        echo "[deu-iot] ayna-kiosk derleniyor (WebKitGTK)..."
+        gcc "$PROJECT_DIR/tools/ayna-kiosk.c" -o "$KIOSK_BIN" -Wall \
+            $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1) \
+            || echo "[uyari] kiosk derlenemedi; servis kiosksuz devam ediyor"
+    fi
+    if [[ -x "$KIOSK_BIN" ]]; then
+        MIRROR_URL="http://127.0.0.1:${DEU_MIRROR_PORT:-8080}/"
+        echo "[deu-iot] Ayna kiosku açılıyor: $MIRROR_URL"
+        setsid nohup "$KIOSK_BIN" "$MIRROR_URL" >/tmp/ayna_kiosk.log 2>&1 &
+        echo "  (ESC ile kapanır; konsol logu: /tmp/ayna_kiosk.log)"
     fi
 fi
 

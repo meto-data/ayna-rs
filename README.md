@@ -10,7 +10,7 @@ katmanı Rust ile değiştirilmiştir.
 
 | Betik | Görev |
 |---|---|
-| `./baslat.sh` | **Üretim**: eski süreçleri temizler, gerekirse release derler, `setsid nohup` ile arka plana alır, sağlık kontrolü yapar. `DEU_KIOSK=1` ile chromium kiosk modu da açar. |
+| `./baslat.sh` | **Üretim**: eski süreçleri temizler, gerekirse release derler, `setsid nohup` ile arka plana alır, sağlık kontrolü yapar ve **WebKit tabanlı ayna-kiosk'u tam ekran açar** (ESC ile kapanır). |
 | `./run.sh` | **Geliştirme**: `cargo run` ile ön planda çalıştırır. |
 | `./durdur.sh` | Rust binary + cloudflared + olası Node kalıntılarını durdurur. |
 
@@ -26,7 +26,7 @@ Loglar: `/tmp/deu_iot.log` (baslat) — izlemek için `tail -f /tmp/deu_iot.log`
 | `DEU_DATA_DIR` | `<kök>/data` | oturum/ayar dosyaları |
 | `DEU_ASSETS_DIR` | `<kök>/assets` | `magicmirror` + `bridge` varlıkları |
 | `DEU_CLOUDFLARED` | `cloudflared` | cloudflared binary yolu |
-| `DEU_KIOSK` | `0` | `1` ise baslat.sh kiosk chromium açar |
+| `DEU_KIOSK` | `1` | `0` yapılırsa kiosk açılmaz; varsayılan WebKit tabanlı `ayna-kiosk` tam ekran açılır |
 | `CARGO_TARGET_DIR` | `~/.Deve/cargo-targets/deu-iot-rs` | derleme çıktı dizini (diskte tek kopya) |
 | `RUST_LOG` | `info,deu_iot=debug,html5ever=error` | log filtresi |
 
@@ -84,6 +84,33 @@ git checkout -- <dosya>    # yanlış değişikliği geri al
 
 `data/` ve `assets/magicmirror/node_modules/` `.gitignore`'dadır; oturum bilgileri ve
 devasa `node_modules` depoya girmez.
+
+## ayna-kiosk — Chromium'suz tam ekran ayna
+
+Bu klasörün var olma sebebi: aynayı **Google Chrome/Chromium çalıştırmadan** göstermek.
+`tools/ayna-kiosk.c` (~60 satır C), sistemde zaten kurulu **WebKitGTK** (Safari motoru)
+ile MagicMirror istemcisini tam ekran açar:
+
+```bash
+# elle derleme (baslat.sh zaten gerekirse derler)
+gcc tools/ayna-kiosk.c -o tools/ayna-kiosk -Wall \
+    $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1)
+
+# elle açma
+tools/ayna-kiosk                       # varsayılan: http://127.0.0.1:8080/
+tools/ayna-kiosk http://192.168.1.102:8080/
+ESC                                    # kapat
+AYNA_KIOSK_DEBUG=1 tools/ayna-kiosk    # geliştirici özellikleri açılır
+```
+
+Özellikler: sağ tık menüsü kapalı, konsol mesajları stdout'a döker (`/tmp/ayna_kiosk.log`),
+Hyprland/Wayland'da eşleme sonrası fullscreen'i kendi garantiler.
+
+**WPE + cog denemesi hakkında dürüst not:** orijinal hedef WPE WebKit + cog idi; Arch'ın
+WebKit 2.54'ü cog'un kullandığı eski `WebKitWebViewBackend` API'sini kaldırdığı için cog
+derlenemedi (eski WebKit'i sıfırdan derlemek saatler sürer). WebKitGTK aynı WebKit motorunu
+GTK kabuğuyla sunar; kiosk süreç ağırlığı ~450-500 MB'dır (Chromium kiosk tipik 500-800 MB).
+Asıl RAM kazancı bu projenin arka ucundadır (Python+Node ~200 MB → tek Rust binary ~30 MB).
 
 ## Bilinen sınırlar (dürüst liste)
 
