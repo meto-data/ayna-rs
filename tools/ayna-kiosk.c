@@ -41,6 +41,13 @@ static gboolean fullscreen_later(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
+/* Çalışma alanı geri gösterildiğinde Hyprland'in boyama uyanışı ~4 sn
+ * sürebiliyor. Periyodik yeniden çizim talebi bu gecikmeyi kısaltır. */
+static gboolean redraw_keepalive(gpointer data) {
+    gtk_widget_queue_draw(GTK_WIDGET(data));
+    return G_SOURCE_CONTINUE;
+}
+
 static gboolean on_context_menu(WebKitWebView *view, WebKitContextMenu *menu,
                                 GdkEvent *event, WebKitHitTestResult *hit,
                                 gpointer data) {
@@ -58,11 +65,18 @@ int main(int argc, char **argv) {
     if (!g_getenv("WEBKIT_DISABLE_DMABUF_RENDERER"))
         g_setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", TRUE);
 
+    /* Çalışma alanı görünürlükten çıkıp geri döndüğünde WebKit'in GL yüzeyi
+     * kopabiliyor (Hyprland'ta teyit: sayfa canlı, ekran siyah). Ayna gibi
+     * yarı-durgun bir sayfa için donanım hızlandırmalı kompozisyon terk
+     * edilir: yazılım boyaması %100 uyumlu ve kesin çözüm. */
+    if (!g_getenv("WEBKIT_DISABLE_COMPOSITING_MODE"))
+        g_setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", TRUE);
+
     gtk_init(&argc, &argv);
 
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(win), "DEÜ Akıllı Ayna");
-    gtk_window_set_default_size(GTK_WINDOW(win), 1920, 1080);
+    gtk_window_set_default_size(GTK_WINDOW(win), 1280, 860);
 
     WebKitSettings *settings = webkit_settings_new();
     webkit_settings_set_enable_javascript(settings, TRUE);
@@ -71,6 +85,8 @@ int main(int argc, char **argv) {
     webkit_settings_set_enable_developer_extras(settings, debug);
     /* Font Awesome ve ikonların harici fontlarını yükleme izni */
     webkit_settings_set_allow_file_access_from_file_urls(settings, FALSE);
+
+    gboolean windowed = g_getenv("AYNA_KIOSK_WINDOWED") != NULL;
 
     WebKitWebView *view = WEBKIT_WEB_VIEW(webkit_web_view_new());
     webkit_web_view_set_settings(view, settings);
@@ -84,12 +100,16 @@ int main(int argc, char **argv) {
     webkit_web_view_load_uri(view, url);
 
     gtk_widget_show_all(win);
-    gtk_window_fullscreen(GTK_WINDOW(win));
-    g_timeout_add(200, fullscreen_later, win);
-    g_timeout_add(1200, fullscreen_later, win);
-    if (g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN") == NULL
-        || g_strcmp0(g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN"), "0") != 0)
-        g_timeout_add_seconds(15, fullscreen_keepalive, win);
+    if (!windowed)
+        gtk_window_fullscreen(GTK_WINDOW(win));
+    if (!windowed) {
+        g_timeout_add(200, fullscreen_later, win);
+        g_timeout_add(1200, fullscreen_later, win);
+        if (g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN") == NULL
+            || g_strcmp0(g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN"), "0") != 0)
+            g_timeout_add_seconds(15, fullscreen_keepalive, win);
+    }
+    g_timeout_add(1500, redraw_keepalive, view);
     gtk_main();
     return 0;
 }
