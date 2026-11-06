@@ -942,12 +942,14 @@ impl AuthService {
             }
         }
 
-        // Recent instructor messages.
+        // Ders iletileri + ders duyuruları tek havuzda; en yeni önce.
         tracing::info!("[Sakai-Msg] mesaj taramasi: {} kurs", courses.len());
-        let mut messages = Vec::new();
+        let mut messages: Vec<Value> = Vec::new();
         let mut has_new_message = false;
         let mut has_cancellation = false;
         let alert_mgr = AlertManager::new(self.cfg.data_path(".notifications_state.json"));
+        let strip_html = Regex::new(r"<[^>]+>").unwrap();
+        let now_date = Local::now().date_naive();
         for c in &courses {
             let c_short = Regex::new(r"\s*\d+\.Sube.*$")
                 .unwrap()
@@ -955,7 +957,7 @@ impl AuthService {
                 .trim()
                 .to_string();
             let msgs = self.messages.get_course_messages(&c.id, &c.title).await;
-            for m in msgs.iter().take(2) {
+            for m in msgs.iter().take(4) {
                 let sender_clean = m.sender.split('(').next().unwrap_or("").trim().to_string();
                 let sender_clean = if sender_clean.contains(',') {
                     let parts: Vec<&str> = sender_clean.split(',').collect();
@@ -980,7 +982,7 @@ impl AuthService {
                 let is_read = alert_mgr.is_message_read(&hash);
                 let (recent24, within7) =
                     if let Ok(dt) = chrono::NaiveDate::parse_from_str(&msg_date, "%Y-%m-%d") {
-                        let diff = (Local::now().date_naive() - dt).num_days();
+                        let diff = (now_date - dt).num_days();
                         (diff <= 1 && !is_read, diff <= 7)
                     } else {
                         (false, false)
@@ -1012,10 +1014,110 @@ impl AuthService {
                     "is_cancellation": active_cancel,
                 }));
             }
-            if messages.len() >= 3 {
-                break;
+            // Ders duyuruları: Sakai announcement API'si iletile havuzuna katılır.
+            if let Some(ann) = self
+                .sakai
+                .get_json(&format!("/direct/announcement/site/{}.json?count=4", c.id))
+                .await
+            {
+                if let Some(anns) = ann.get("announcement_collection").and_then(Value::as_array) {
+                    for a in anns.iter().take(4) {
+                        let title = a
+                            .get("title")
+                            .and_then(Value::as_str)
+                            .unwrap_or("Ders Duyurusu")
+                            .to_string();
+                        let raw_date = a
+                            .get("createdOn")
+                            .and_then(Value::as_str)
+                            .or_else(|| a.get("goesLiveAt").and_then(Value::as_str))
+                            .unwrap_or("");
+                        let ann_date = raw_date.chars().take(10).collect::<String>();
+                        let creator = a
+                            .get("createdByDisplayName")
+                            .and_then(Value::as_str)
+                            .or_else(|| a.get("author").and_then(Value::as_str))
+                            .unwrap_or("Ders Duyurusu")
+                            .to_string();
+                        let body_txt = strip_html
+                            .replace_all(a.get("body").and_then(Value::as_str).unwrap_or(""), "")
+                            .trim()
+                            .to_string();
+                        let words: Vec<&str> = body_txt.split_whitespace().collect();
+                        let preview = if words.len() > 25 {
+                            format!("{}...", words[..25].join(" "))
+                        } else {
+                            words.join(" ")
+                        };
+                        let within7 = chrono::NaiveDate::parse_from_str(&ann_date, "%Y-%m-%d")
+                            .map(|dt| (now_date - dt).num_days() <= 7)
+                            .unwrap_or(false);
+                        let recent24 = chrono::NaiveDate::parse_from_str(&ann_date, "%Y-%m-%d")
+                            .map(|dt| (now_date - dt).num_days() <= 1)
+                            .unwrap_or(false);
+                        messages.push(json!({
+                            "id": short_uuid().chars().take(8).collect::<String>(),
+                            "type": "DUYURU",
+                            "subject": title,
+                            "body": preview,
+                            "sender": creator,
+                            "course": c_short,
+                            "date": ann_date,
+                            "is_recent": recent24,
+                            "is_within_7d": within7,
+                            "is_cancellation": false,
+                        }));
+                    }
+                }
             }
         }
+
+        // Havuzu en yeni üste sırala; kalıcı önbelleğe yaz. Canlı sonuç boşsa
+        // (ör. oturum henüz yenilenmemişse) önbellekteki son bilinen havuza dön.
+        messages.sort_by(|a, b| {
+            let d = |v: &Value| {
+                v.get("date")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
+            d(b).cmp(&d(a))
+        });
+        let pool_path = self.cfg.data_path(".sakai_messages_pool.json");
+        if !messages.is_empty() {
+            let top: Vec<Value> = messages.iter().take(40).cloned().collect();
+            let _ = std::fs::write(
+                &pool_path,
+                serde_json::to_vec_pretty(&top).unwrap_or_default(),
+            );
+            tracing::info!("[Sakai-Msg] havuz: {} oge yazildi", top.len());
+        } else if let Ok(cached_text) = std::fs::read_to_string(&pool_path) {
+            if let Ok(pool) = serde_json::from_str::<Vec<Value>>(&cached_text) {
+                tracing::warn!(
+                    "[Sakai-Msg] canlı havuz bos; {} ogelik onbellek kullaniliyor",
+                    pool.len()
+                );
+                messages = pool;
+            }
+        }
+
+        // Gorunum kurali: son 7 gunde 4+ taze oge varsa en yeni 5'e kadar,
+        // yoksa en yeni 3 gosterilir (eskiler de listelenir, bos ekran olmaz).
+        let within7_count = messages
+            .iter()
+            .filter(|m| {
+                m.get("is_within_7d")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+            .count();
+        let limit = if within7_count >= 4 { 5 } else { 3 };
+        messages.truncate(limit);
+        tracing::info!(
+            "[Sakai-Msg] gorunum: {} oge (7 gun icinde {} oge)",
+            messages.len(),
+            within7_count
+        );
 
         let (alert_level, pulse, alert_text) = if has_cancellation {
             ("red", true, "Acil Duyuru / Ders İptali!")

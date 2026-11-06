@@ -631,6 +631,16 @@ body.orientation-9-16 #deu-sticky-overlay {
   box-shadow: none !important;
 }
 
+/* ----------------------------------------------------------------------------
+ * SINAV TAKVİMİ (SAYFA 4): middle.center bölgesi QR giriş ekranı için 760px'e
+ * sabitlenmişti; sınav tablosu o yüzden sağa kaçıp asimetrik duruyordu.
+ * Bölgede sınav modülü varsa genişlik kobayına değil tabloya uysun.
+ * -------------------------------------------------------------------------- */
+.region.middle.center:has(.module.MMM-DEU-Exams .deu-exams) {
+  max-width: 1180px !important;
+  width: 1180px !important;
+}
+
 /* Gizlenen modüller */
 .module.hidden {
   display: none !important;

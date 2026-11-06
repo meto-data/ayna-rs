@@ -325,14 +325,14 @@
 /* 1. TEMA: DEÜ Siyah (OLED Saf Siyah & Yüksek Kontrast Kehribar/Altın) */
 body.theme-deu-black .deu-sk-att-offline,
 body:not(.theme-deu-green) .deu-sk-att-offline {
-	color: #fbbf24;
-	background: rgba(245, 158, 11, 0.12);
-	border: 1px solid rgba(245, 158, 11, 0.32);
+	color: rgba(255, 255, 255, 0.64);
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 body.theme-deu-black .deu-sk-att-offline i,
 body:not(.theme-deu-green) .deu-sk-att-offline i {
-	color: #f59e0b;
+	color: rgba(255, 255, 255, 0.42);
 }
 
 /* 2. TEMA: DEÜ Yeşil (Siber Mint / Zümrüt Ayna Teması) */
