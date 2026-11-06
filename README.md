@@ -1,35 +1,20 @@
-# DEÜ IoT Akıllı Ayna — Rust Portu
+# DEÜ IoT Akıllı Ayna — Rust Backend
 
 Orijinal `deu-IoT` projesindeki **FastAPI köprüsü + Node MagicMirror sunucusu** ikilisinin
 tek bir Rust binary'ye indirgenmiş hâli. Orijinal projeye **dokunmaz**; `assets/` altındaki
 kendi MagicMirror kopyasından (`assets/magicmirror`) ve kendi veri klasöründen (`data/`) çalışır.
+HTML/CSS/JS tek bayt bile değiştirilmeden, birebir kullanılır — yalnızca Python ve Node
+katmanı Rust ile değiştirilmiştir.
 
-## Ne yapıyor?
+## Betikler
 
-| Bileşen | Port | Görev |
-|---|---|---|
-| **Köprü (bridge)** | 5050 | Mobil kurulum/panel sayfası (`/setup`), REST API (`/api/*`), WebSocket (`/ws`), QR, DEBİS/Sakai oturumları |
-| **Ayna sunucusu (mirror)** | 8080 | MagicMirror web istemcisi (statik dosyalar + `/config` + Socket.IO polling motoru) |
-| **Cloudflare tüneli** | — | `cloudflared tunnel --url http://127.0.0.1:5050`; URL'yi bulup QR'ya işler, koptuğunda kendini yeniler |
+| Betik | Görev |
+|---|---|
+| `./baslat.sh` | **Üretim**: eski süreçleri temizler, gerekirse release derler, `setsid nohup` ile arka plana alır, sağlık kontrolü yapar. `DEU_KIOSK=1` ile chromium kiosk modu da açar. |
+| `./run.sh` | **Geliştirme**: `cargo run` ile ön planda çalıştırır. |
+| `./durdur.sh` | Rust binary + cloudflared + olası Node kalıntılarını durdurur. |
 
-Rust tarafı takip eden DEÜ servislerini konuşturur: **DEBİS** (ders programı, notlar,
-transkript PDF → GNO, yemekhane, duyurular), **Sakai** (ödevler, ders iletileri),
-**DEYSİS** (devam durumu), **IIBF** (haberler), **DEÜ hava durumu / Fake** (yolda-durum)
-ve yerel takvim (`calendar.ics`).
-
-## Çalıştırma
-
-```bash
-./run.sh        # derler (gerekirse), başlatır, URL'leri basar
-./durdur.sh     # hepsini durdurur
-tail -f /tmp/deu_rust_run.log
-```
-
-İstemci/adresler:
-
-- Ayna ekranı → `http://localhost:8080`
-- Yerel mobil kurulum → `http://<ip>:5050/setup?token=...` (QR'ya İşli)
-- Dış ağ → `https://....trycloudflare.com/setup?token=...` (tünel açıksa)
+Loglar: `/tmp/deu_iot.log` (baslat) — izlemek için `tail -f /tmp/deu_iot.log`.
 
 ### Ortam değişkenleri
 
@@ -41,46 +26,72 @@ tail -f /tmp/deu_rust_run.log
 | `DEU_DATA_DIR` | `<kök>/data` | oturum/ayar dosyaları |
 | `DEU_ASSETS_DIR` | `<kök>/assets` | `magicmirror` + `bridge` varlıkları |
 | `DEU_CLOUDFLARED` | `cloudflared` | cloudflared binary yolu |
+| `DEU_KIOSK` | `0` | `1` ise baslat.sh kiosk chromium açar |
+| `CARGO_TARGET_DIR` | `~/.Deve/cargo-targets/deu-iot-rs` | derleme çıktı dizini (diskte tek kopya) |
 | `RUST_LOG` | `info,deu_iot=debug,html5ever=error` | log filtresi |
+
+## Ne yapıyor?
+
+| Bileşen | Port | Görev |
+|---|---|---|
+| **Köprü (bridge)** | 5050 | Mobil kurulum/panel sayfası (`/setup`), REST API (`/api/*`), WebSocket (`/ws`), QR, DEBİS/Sakai oturumları |
+| **Ayna sunucusu (mirror)** | 8080 | MagicMirror web istemcisi (statik dosyalar + `/config` + Socket.IO polling motoru) |
+| **Cloudflare tüneli** | — | `cloudflared tunnel --url http://127.0.0.1:5050`; URL'yi bulup QR'ya işler, koptuğunda kendini yeniler |
+
+Konuşturulan DEÜ servisleri: **DEBİS** (ders programı, notlar, transkript PDF → GNO,
+yemekhane, duyurular), **Sakai** (ödevler, ders iletileri), **DEYSİS** (devam durumu),
+**IIBF** (haberler), hava durumu/yol durumu ve yerel takvim (`calendar.ics`).
+
+İstemci adresleri:
+
+- Ayna ekranı → `http://localhost:8080`
+- Yerel mobil kurulum → `http://<ip>:5050/setup?token=...` (QR'ya işlenir)
+- Dış ağ → `https://....trycloudflare.com/setup?token=...` (tünel açıkken; her yeniden
+  başlatmeda quick-tunnel URL'si değişir, QR kendini tazeler)
 
 ## Mimari (kısa)
 
 ```
 src/
-├── main.rs             # giriş: iki axum sunucusu + 2 dk'lık heartbeat döngüsü
-├── bridge/             # köprü: server (REST/WS), auth (DEBİS+Sakai+DEYSİS), tunnel (cloudflared)
-├── mirror/             # ayna: server (statik + /config), config (config.js yükleyici), socketio (Engine.IO/Socket.IO polling)
-├── clients/            # DEÜ servis istemcileri: debis, sakai, deysis, iibf, exams, weather, ...
-├── settings.rs         # mirror_settings.json yükle/yama/kaydet (atomik yazma)
-└── state.rs            # paylaşılan AppState (ayarlar, tünel, yayın kanalı)
+├── main.rs           # giriş: iki axum sunucusu + 2 dk'lık heartbeat döngüsü
+├── bridge/           # köprü: server (REST/WS), auth (DEBİS+Sakai+DEYSİS), tunnel (cloudflared)
+├── mirror/           # ayna: server (statik + /config), config (config.js yükleyici),
+│                     #        socketio (Engine.IO/Socket.IO polling motoru)
+├── clients/          # DEÜ servis istemcileri: debis, sakai, deysis, iibf, exams, weather, ...
+├── settings.rs       # mirror_settings.json yükle/yama/kaydet (atomik yazma)
+└── state.rs          # paylaşılan AppState (ayarlar, tünel, yayın kanalı)
 ```
 
 Önemli noktalar:
 
-- `scraper`/`ElementRef` **Send olmadığından**, HTML çözümlemeleri `await` atlamadan önce
-  sahipli veriye dönüştürülür (paralel/kesintisiz çalışma şart).
+- `scraper`/`ElementRef` **Sendç olmadığından**, HTML çözümlemeleri `await` atlamadan önce
+  sahipli veriye dönüştürülür; olmayan `Html` değerleri `drop` edilir.
 - Transkript PDF'i `pdf-extract` ile **tamamen RAM'de** çözülür; `Kümülatif Ortalaması`
-  satırından GNO/AKTS/kredi okunur (orijinal pypdf akışı aynı).
+  satırından GNO/AKTS/kredi okunur (orijinal pypdf akışının birebir karşılığı).
 - Socket.IO yalnızca polling modunda (`upgrades: []`) çalışır; MagicMirror istemcisi ile uyumlu.
+- `activePage` yüklemede 1..5 aralığına kelepçelenir; favicon `/favicon.ico` 204 döner
+  (orijinaldeki konsol 404 gürültüsü giderildi).
 
 ## Geri alma / sürüm güvenliği
 
-Proje bir **git deposudur** (bkz. `docs/...` değil, doğrudan `git log`). Zincirleme
-ilerlemeler yerine anlık commit'ler atılır:
+Proje bir **git deposudur**:
 
 ```bash
-git log --oneline
-git diff
-git checkout -- <dosya>     # yanlış değişikliği geri al
+git log --oneline          # ne yapıldığını gör
+git diff                   # çalışma ağacı farkı
+git checkout -- <dosya>    # yanlış değişikliği geri al
 ```
 
-`data/` ve `assets/magicmirror/node_modules/` `.gitignore`'dadır (oturumlar ve devasa
-`node_modules` depoya girmez).
+`data/` ve `assets/magicmirror/node_modules/` `.gitignore`'dadır; oturum bilgileri ve
+devasa `node_modules` depoya girmez.
 
-## Bilinmeyen sınırlar ( dürüst liste )
+## Bilinen sınırlar (dürüst liste)
 
-- Socket.IO WebSocket yükseltmesi kapalıdır; ilk bağlantı birkaç yüz ms polling süresi kadar gecikir.
-- `config.js` tam bir JS çalıştırıcısıyla değil, yapılandırılmış JSON5 tarayıcısıyla okunur;
-  orijinalin dinamik (fonksiyon içeren) yapılandırmaları desteklenmez.
-- Node `node_helper` süreçleri yoktur (ölçüm kiti yok); yerine gömülü rust istemcileri çalışır.
-- DEYSİS canlı girişi Keycloak akışına bağlıdır; başarısız olursa yerel `data/.attendance.json` kalışı kullanılır (orijinal de benzer davranır).
+- Socket.IO WebSocket yükseltmesi kapalıdır; ilk bağlantı polling süresi kadar gecikebilir.
+- `config.js` yapılandırılmış JSON5 tarayıcısıyla okunur; orijinaldeki fonksiyon içeren
+  dinamik yapılandırmalar desteklenmez.
+- Node `node_helper` süreçleri yoktur; yerine gömülü Rust istemcileri çalışır.
+- DEYSİS canlı girişi Keycloak akışına bağlıdır; başarısız olursa yerel
+  `data/.attendance.json` kalışı kullanılır (orijinal de benzer davranır).
+- Bu makine gibi dar RAM'li sistemlerde `cargo build -j2` önerilir; tam paralıl derleme
+  bellek baskını büyütür.

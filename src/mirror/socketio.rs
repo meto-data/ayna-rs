@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::extract::{Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{body::Bytes, Router};
@@ -98,7 +98,6 @@ pub fn router(io: Arc<SocketIoState>) -> Router {
 async fn engine_get(
     State(io): State<Arc<SocketIoState>>,
     Query(params): Query<HashMap<String, String>>,
-    _headers: HeaderMap,
 ) -> Response {
     let transport = params
         .get("transport")
