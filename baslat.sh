@@ -48,6 +48,16 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
         echo "[deu-iot] Ayna kiosku açılıyor: $MIRROR_URL"
         setsid nohup "$KIOSK_BIN" "$MIRROR_URL" >/tmp/ayna_kiosk.log 2>&1 &
         echo "  (ESC ile kapanır; konsol logu: /tmp/ayna_kiosk.log)"
+        # Hyprland emniyeti: GTK'nin fullscreen talebi bazı açılışlarda geç
+        # işlem görürse pencereyi başlığından bulup zorla fullscreene al.
+        if command -v hyprctl >/dev/null 2>&1 && [[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]]; then
+            sleep 2
+            WIN_ADDR=$(hyprctl clients 2>/dev/null | grep -E '^Window .*DEÜ Akıllı Ayna' | awk '{print $2}' | head -1)
+            if [[ -n "$WIN_ADDR" && "$WIN_ADDR" != "" ]]; then
+                FS=$(hyprctl clients 2>/dev/null | awk '/DEÜ Akıllı Ayna/{f=1} f && /fullscreen:/ {print $3; exit}')
+                [[ "$FS" == "0" ]] && hyprctl dispatch fullscreen address:0x"$WIN_ADDR" >/dev/null 2>&1
+            fi
+        fi
     fi
 fi
 
