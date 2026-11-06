@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use regex::Regex;
 use scraper::{Html, Selector};
+use tracing::{info, warn};
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -41,10 +43,17 @@ impl SakaiMessageManager {
         if let Some(id) = self.tool_id_cache.lock().unwrap().get(site_id).cloned() {
             return Some(id);
         }
-        let data = self
+        let data = match self
             .sakai
             .get_json(&format!("/direct/site/{site_id}/pages.json"))
-            .await?;
+            .await
+        {
+            Some(d) => d,
+            None => {
+                warn!("[Sakai-Msg] {site_id}: pages.json alınamadı");
+                return None;
+            }
+        };
         let pages = data.as_array()?;
         for page in pages {
             if let Some(tools) = page.get("tools").and_then(Value::as_array) {
@@ -62,6 +71,7 @@ impl SakaiMessageManager {
                 }
             }
         }
+        warn!("[Sakai-Msg] {site_id}: ileti aracı bulunamadı");
         None
     }
 
@@ -75,6 +85,7 @@ impl SakaiMessageManager {
         };
         let reset_url = format!("/portal/tool-reset/{tool_id}");
         let Some(reset_html) = self.sakai.get_text(&reset_url).await else {
+            warn!("[Sakai-Msg] {site_id}: tool-reset sayfası alınamadı");
             return Vec::new();
         };
 
@@ -83,6 +94,7 @@ impl SakaiMessageManager {
             let doc = Html::parse_document(&reset_html);
             let form_sel = Selector::parse("form#msgForum").unwrap();
             let Some(form) = doc.select(&form_sel).next() else {
+                warn!("[Sakai-Msg] {course_title}: msgForum formu yok (HTML boş/tanımsız)");
                 return Vec::new();
             };
             let tr_sel = Selector::parse("tr").unwrap();
@@ -101,6 +113,7 @@ impl SakaiMessageManager {
                 }
             }
             let Some(gelen_link) = gelen_link else {
+                info!("[Sakai-Msg] {course_title}: gelen kutusu eşleşmedi/0 mesaj");
                 return Vec::new();
             };
             let action = form
@@ -296,6 +309,7 @@ impl SakaiMessageManager {
                 body,
             });
         }
+        info!("[Sakai-Msg] {course_title}: {} ileti", messages.len());
         messages
     }
 }

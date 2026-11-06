@@ -34,6 +34,24 @@ pub struct CourseManager {
     cached: Mutex<Option<Vec<Course>>>,
 }
 
+/// JSON ağacındaki tüm null'ları boş dizgeye çevirir.
+fn normalize_nulls(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (_, v) in map.iter_mut() {
+                normalize_nulls(v);
+            }
+        }
+        Value::Array(items) => {
+            for v in items.iter_mut() {
+                normalize_nulls(v);
+            }
+        }
+        Value::Null => *value = Value::String(String::new()),
+        _ => {}
+    }
+}
+
 impl CourseManager {
     pub fn new(sakai: Arc<SakaiClient>, cache_file: PathBuf) -> Self {
         Self {
@@ -50,12 +68,24 @@ impl CourseManager {
             }
         }
         if let Some(courses) = self.fetch_online().await {
-            if courses.is_empty() && !self.sakai.is_valid().await {
-                return self.load_cache();
+            if courses.is_empty() {
+                // Sakai kimi zaman site.json'i oturum açıkken bile boş döndürüyor
+                // (sunucu tarafı davranış değişikliği). Ayna kesintisiz çalışsın
+                // diye disk önbelleği (son dönem dersleri) esas alınır.
+                let cached = self.load_cache();
+                if !cached.is_empty() {
+                    tracing::warn!(
+                        "[Sakai-Kurs] canlı ders listesi boş döndü; diskteki {} kurs kullanılıyor",
+                        cached.len()
+                    );
+                    return cached;
+                }
+                if !self.sakai.is_valid().await {
+                    return self.load_cache();
+                }
+                return courses;
             }
-            if !courses.is_empty() {
-                self.save_cache(&courses);
-            }
+            self.save_cache(&courses);
             self.cached.lock().unwrap().replace(courses.clone());
             return courses;
         }
@@ -127,7 +157,12 @@ impl CourseManager {
         let Ok(text) = fs::read_to_string(&self.cache_file) else {
             return Vec::new();
         };
-        let mut courses: Vec<Course> = serde_json::from_str(&text).unwrap_or_default();
+        // Python tarafı null yazabiliyor (ör. short_description: null); serde
+        // String alanlarında null'ı reddettiği için tüm liste boşa düşer.
+        // null'ları boş dizgeye normalize edip öylece ayrıştır.
+        let mut payload: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        normalize_nulls(&mut payload);
+        let mut courses: Vec<Course> = serde_json::from_value(payload).unwrap_or_default();
         for c in &mut courses {
             if c.url.is_empty() && !c.id.is_empty() {
                 c.url = format!("https://online.deu.edu.tr/portal/site/{}", c.id);

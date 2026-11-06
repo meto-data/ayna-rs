@@ -11,7 +11,7 @@
 	--ex-muted: rgba(255, 255, 255, 0.42);
 	--ex-line: rgba(255, 255, 255, 0.14);
 	--ex-row-line: rgba(255, 255, 255, 0.08);
-	--ex-accent: #ef4444;
+	--ex-accent: #fbbf24;
 	--ex-pill-bg: rgba(255, 255, 255, 0.06);
 	--ex-pill-border: rgba(255, 255, 255, 0.22);
 	background: transparent !important;
@@ -92,11 +92,11 @@ body.theme-deu-green .deu-exams {
 	border-radius: 3px;
 	letter-spacing: 0.04em;
 	font-weight: 600;
-	color: #fbbf24;
-	background: rgba(245, 158, 11, 0.12);
-	border: 1px solid rgba(245, 158, 11, 0.32);
+	color: var(--ex-dim);
+	background: var(--ex-pill-bg);
+	border: 1px solid var(--ex-pill-border);
 }
-.deu-ex-offline i { color: #f59e0b; font-size: 0.9em; }
+.deu-ex-offline i { color: var(--ex-muted); font-size: 0.9em; }
 
 body.theme-deu-green .deu-ex-offline {
 	color: #8edbd1;

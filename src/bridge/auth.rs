@@ -943,6 +943,7 @@ impl AuthService {
         }
 
         // Recent instructor messages.
+        tracing::info!("[Sakai-Msg] mesaj taramasi: {} kurs", courses.len());
         let mut messages = Vec::new();
         let mut has_new_message = false;
         let mut has_cancellation = false;
