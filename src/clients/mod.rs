@@ -1,0 +1,14 @@
+pub mod alerts;
+pub mod assignments;
+pub mod attendance;
+pub mod cafeteria;
+pub mod calendar;
+pub mod courses;
+pub mod debis;
+pub mod deysis;
+pub mod exams;
+pub mod http;
+pub mod iibf;
+pub mod messages;
+pub mod sakai;
+pub mod weather;

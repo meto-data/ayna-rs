@@ -1,0 +1,2526 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#050507" />
+  <title>DEÜ YBS • Akıllı Ayna Kontrol Терminali</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <style>
+    :root {
+      --bg-oled: #050507;
+      --bg-surface: #0b0d12;
+      --bg-card: rgba(17, 20, 28, 0.78);
+      --bg-input: #07080c;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-focus: rgba(255, 255, 255, 0.28);
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --accent-primary: #ffffff;
+      --accent-deu-red: #ef4444;
+      --accent-deu-gold: #f59e0b;
+      --accent-deu-navy: #1e3a8a;
+      --accent-amber: #ff9e64;
+      --accent-matrix: #10b981;
+      --status-online: #10b981;
+      --status-warn: #f59e0b;
+      --status-danger: #ef4444;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      background-color: var(--bg-oled);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(30, 58, 138, 0.12) 0%, transparent 55%),
+        linear-gradient(180deg, #050507 0%, #080a0f 100%);
+      padding-bottom: 88px;
+    }
+
+    /* SİMÜLASYON / GELİŞTİRİCİ BARI (Yalnızca Backend Yokken Test İçin Görünür) */
+    .dev-preview-bar {
+      background: #0d1017;
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+    .dev-preview-bar .dev-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .dev-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 4px 9px;
+      border-radius: 5px;
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .dev-btn.active {
+      background: var(--text-primary);
+      color: var(--bg-oled);
+      font-weight: 600;
+    }
+
+    /* ÜST DURUM BARI (HUD HEADER) */
+    .hud-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: rgba(5, 5, 7, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 13px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hud-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .ws-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--status-online);
+      box-shadow: 0 0 10px var(--status-online);
+      transition: 0.3s;
+    }
+    .ws-indicator.offline {
+      background-color: var(--status-warn);
+      box-shadow: 0 0 8px var(--status-warn);
+    }
+
+    .hud-title-group {
+      display: flex;
+      flex-direction: column;
+    }
+    .hud-title {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+    .hud-subtitle {
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .hud-quick-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .hud-icon-btn:active {
+      transform: scale(0.95);
+    }
+    .hud-icon-btn.active-privacy {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: var(--accent-deu-red);
+      color: var(--accent-deu-red);
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.2);
+    }
+    .hud-icon-btn.active-sleep {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: var(--accent-deu-gold);
+      color: var(--accent-deu-gold);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.2);
+    }
+
+    /* ANA KONTEYNER */
+    .viewport-container {
+      max-width: 460px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* KART YAPISI (OBSIDIAN GLASS) */
+    .obsidian-card {
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      margin-bottom: 14px;
+      transition: border-color 0.2s ease;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .card-title {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title i {
+      color: var(--text-primary);
+      font-size: 0.78rem;
+    }
+
+    .card-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      padding: 3px 8px;
+      border-radius: 5px;
+    }
+
+    /* ==========================================================================
+       1. GİRİŞ PORTALI (LOGIN VIEW) — OBSIDIAN DARK
+       ========================================================================== */
+    #login-screen {
+      min-height: calc(100vh - 70px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 12px 0;
+    }
+
+    .login-card {
+      padding: 28px 22px;
+      border-color: rgba(255, 255, 255, 0.11);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    }
+
+    .login-emblem-wrap {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .deu-monolith-logo {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .deu-logo-img {
+      width: 48px;
+      height: 48px;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+    }
+
+    .login-emblem-wrap h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .login-emblem-wrap p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 5px;
+      font-family: var(--font-mono);
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 7px;
+    }
+
+    .form-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .form-tag {
+      font-size: 0.65rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .input-box {
+      display: flex;
+      align-items: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 0 13px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .input-box:focus-within {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.04);
+    }
+    .input-box i {
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      width: 20px;
+      text-align: center;
+    }
+    .input-box input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      padding: 13px 10px;
+    }
+    .input-box input.mono-input {
+      font-family: var(--font-mono);
+      letter-spacing: 0.4px;
+    }
+    .input-box input::placeholder {
+      color: #3f4451;
+    }
+
+    .pwd-toggle {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 6px;
+      font-size: 0.85rem;
+    }
+
+    .field-hint {
+      font-size: 0.69rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.4;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .field-hint i {
+      margin-top: 2px;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+    }
+
+    .auth-error-box {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+      padding: 11px 13px;
+      border-radius: var(--radius-md);
+      font-size: 0.76rem;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .btn-primary-action {
+      width: 100%;
+      background: var(--text-primary);
+      color: var(--bg-oled);
+      border: none;
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s ease;
+    }
+    .btn-primary-action:active {
+      transform: scale(0.985);
+      opacity: 0.92;
+    }
+    .btn-primary-action:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .login-footer-meta {
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       2. KONTROL PANELİ (REMOTE & CUSTOMIZER DASHBOARD)
+       ========================================================================== */
+
+    /* AKTİF MOD UYARI BANDI (Uyku veya Gizlilik Aktifken) */
+    .active-mode-banner {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+    }
+    .active-mode-banner.sleep-banner {
+      background: rgba(245, 158, 11, 0.1);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+
+    /* D-PAD SAYFA SEÇİCİ */
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .dpad-grid.has-exams {
+      grid-template-columns: repeat(5, 1fr);
+    }
+    .dpad-grid.has-exams .dpad-btn {
+      padding: 12px 4px;
+    }
+    .dpad-btn.hidden {
+      display: none;
+    }
+
+    .dpad-btn {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 8px;
+      text-align: center;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+    .dpad-btn i {
+      font-size: 1.05rem;
+      color: var(--text-muted);
+      transition: 0.18s;
+    }
+    .dpad-btn .dpad-title {
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    .dpad-btn .dpad-sub {
+      font-size: 0.62rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+    .dpad-btn.active {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--text-primary);
+      color: var(--text-primary);
+    }
+    .dpad-btn.active i {
+      color: var(--text-primary);
+    }
+
+    .page-step-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      gap: 8px;
+    }
+    .step-btn {
+      flex: 1;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .step-btn:active {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+
+    /* CANLI NOT İĞNELEME (STICKY NOTE) */
+    .preset-chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .preset-chips::-webkit-scrollbar { display: none; }
+
+    .chip-btn {
+      white-space: nowrap;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .chip-btn:active {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-primary);
+    }
+
+    .sticky-controls-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .btn-secondary-action {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: 0.18s;
+    }
+    .btn-secondary-action:active {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-primary);
+    }
+
+    .pinned-note-preview {
+      margin-top: 12px;
+      background: transparent;
+      border: 1px dashed var(--theme-accent, #ef4444);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+    }
+
+    /* MİNİ CANLI AYNA ÖNİZLEMESİ (GÖRÜNÜM SEKMESİNDE) */
+    .mirror-hud-preview {
+      background: var(--prev-bg, #000000);
+      border: 1px solid var(--prev-border, rgba(255, 255, 255, 0.18));
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 14px;
+      position: relative;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.3s ease;
+    }
+    .mirror-hud-preview.orientation-9-16 {
+      aspect-ratio: 9 / 16;
+      max-width: 260px;
+      min-height: 440px;
+      margin: 0 auto 16px auto;
+      padding: 16px 12px;
+    }
+
+    /* 9:16 Dikey Önizleme Bileşenleri (akilli_ayna İkili Sütun Mimarisi) */
+    .prev-vertical-dashboard {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin: 10px 0;
+      flex: 1;
+    }
+    .prev-v-col {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .prev-v-section {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--prev-border, rgba(255, 255, 255, 0.1));
+      border-radius: 6px;
+      padding: 6px;
+    }
+    .prev-v-title {
+      font-size: 0.55rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: var(--prev-accent, #8edbd1);
+      margin-bottom: 3px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 2px;
+      text-transform: uppercase;
+    }
+    .prev-v-text {
+      font-size: 0.58rem;
+      color: var(--prev-primary, #ffffff);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .prev-v-tag {
+      display: inline-block;
+      font-size: 0.5rem;
+      border: 1px solid var(--prev-accent, #8edbd1);
+      color: var(--prev-accent, #8edbd1);
+      padding: 1px 4px;
+      border-radius: 3px;
+      margin-top: 3px;
+    }
+    .prev-v-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-top: 6px;
+      border-top: 1px solid var(--prev-border, rgba(255, 255, 255, 0.1));
+      margin-bottom: 5px;
+    }
+    .prev-v-stat {
+      display: flex;
+      flex-direction: column;
+    }
+    .prev-v-nav {
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+    .prev-v-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--prev-secondary, #8da2a4);
+      opacity: 0.4;
+    }
+    .prev-v-dot.active {
+      width: 12px;
+      border-radius: 2px;
+      background: var(--prev-accent, #8edbd1);
+      opacity: 1;
+    }
+
+    /* Ekran Yönü Seçici Grid */
+    .orientation-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .orientation-option {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .orientation-option:hover {
+      border-color: var(--border-focus);
+    }
+    .orientation-option.active {
+      border-color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .orientation-option i {
+      font-size: 1.25rem;
+      color: var(--text-secondary);
+    }
+    .orientation-option.active i {
+      color: var(--text-primary);
+    }
+    .orient-meta h4 {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .orient-meta p {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .preview-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px solid var(--prev-border, rgba(255,255,255,0.12));
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .preview-clock {
+      font-family: var(--font-sans);
+      font-weight: 300;
+      font-size: calc(1.35rem * var(--prev-scale, 1));
+      color: var(--prev-primary, #ffffff);
+      line-height: 1;
+    }
+    .preview-badge {
+      font-size: calc(0.62rem * var(--prev-scale, 1));
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      color: var(--prev-accent, #ef4444);
+      background: var(--prev-badge-bg, rgba(255,255,255,0.08));
+      padding: 3px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .preview-body {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: calc(0.74rem * var(--prev-scale, 1));
+      color: var(--prev-secondary, #9ca3af);
+    }
+    .preview-gano {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--prev-primary, #ffffff);
+      transition: filter 0.3s ease;
+    }
+    .mirror-hud-preview.privacy-active .preview-gano {
+      filter: blur(6px);
+    }
+    .preview-sticky {
+      background: transparent;
+      color: var(--prev-accent, #ef4444);
+      font-family: var(--font-sans);
+      font-size: calc(0.74rem * var(--prev-scale, 1));
+      font-weight: 600;
+      text-align: center;
+      margin-top: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0.02em;
+    }
+
+    /* HAP BUTONLAR (FONT ÖLÇEĞİ) */
+    .scale-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .scale-pill {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 11px 4px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.18s;
+      color: var(--text-secondary);
+    }
+    .scale-pill .pill-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .scale-pill .pill-pct {
+      display: block;
+      font-size: 0.64rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .scale-pill.active {
+      background: var(--text-primary);
+      border-color: var(--text-primary);
+      color: var(--bg-oled);
+    }
+    .scale-pill.active .pill-pct {
+      color: #374151;
+    }
+
+    /* ==========================================================================
+       E-YOKLAMA & ÇEVRİM DIŞI GÖSTERGELERİ (2 TEMA TAM ENTEGRASYONU)
+       ========================================================================== */
+    .att-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.58rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      letter-spacing: 0.03em;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .att-header-badge {
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+      transition: all 0.2s ease;
+    }
+
+    .att-course-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .att-stats-pill {
+      margin-top: 2px;
+      font-size: 0.68rem;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    /* --------------------------------------------------------------------------
+     * 1. TEMA: DEÜ SİYAH (OLED SAF SİYAH & KEHRİBAR / ALTIN VURGU)
+     * -------------------------------------------------------------------------- */
+    body[data-theme="deu_black"] .att-badge-offline,
+    body:not([data-theme="deu_green"]) .att-badge-offline {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+    }
+    body[data-theme="deu_black"] .att-badge-live,
+    body:not([data-theme="deu_green"]) .att-badge-live {
+      color: #10b981;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+    }
+    body[data-theme="deu_black"] .att-stats-pill,
+    body:not([data-theme="deu_green"]) .att-stats-pill {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    body[data-theme="deu_black"] .att-stats-pill i,
+    body:not([data-theme="deu_green"]) .att-stats-pill i {
+      color: #fbbf24;
+    }
+
+    /* --------------------------------------------------------------------------
+     * 2. TEMA: DEÜ YEŞİL (SİBER MİNT & ZÜMRÜT ESTETİĞİ)
+     * -------------------------------------------------------------------------- */
+    body[data-theme="deu_green"] {
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(14, 47, 51, 0.35) 0%, transparent 60%),
+        linear-gradient(180deg, #050d0f 0%, #061114 100%) !important;
+    }
+    body[data-theme="deu_green"] .att-course-card {
+      border-color: rgba(27, 59, 64, 0.65);
+      background: rgba(4, 19, 22, 0.7);
+    }
+    body[data-theme="deu_green"] .att-badge-offline {
+      color: #8edbd1;
+      background: rgba(142, 219, 209, 0.12);
+      border: 1px solid rgba(142, 219, 209, 0.38);
+    }
+    body[data-theme="deu_green"] .att-badge-offline i {
+      color: #bee9e3;
+    }
+    body[data-theme="deu_green"] .att-badge-live {
+      color: #bee9e3;
+      background: rgba(142, 219, 209, 0.15);
+      border: 1px solid rgba(142, 219, 209, 0.45);
+    }
+    body[data-theme="deu_green"] .att-stats-pill {
+      background: rgba(142, 219, 209, 0.06);
+      border: 1px solid rgba(142, 219, 209, 0.18);
+    }
+    body[data-theme="deu_green"] .att-stats-pill i {
+      color: #8edbd1;
+    }
+
+    /* TEMA SEÇİCİ KARTLAR */
+    .theme-selector-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .theme-option {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      transition: 0.18s;
+    }
+    .theme-option.active {
+      border-color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .theme-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .theme-meta h4 {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .theme-meta p {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* PARLAKLIK SLIDER */
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .range-row i {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    input[type="range"].hud-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #1f2430;
+      border-radius: 5px;
+      outline: none;
+    }
+    input[type="range"].hud-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+      border: 2px solid var(--bg-oled);
+      box-shadow: 0 0 8px rgba(255,255,255,0.4);
+    }
+
+    /* MODÜL YÖNETİM LİSTESİ */
+    .module-group-header {
+      font-size: 0.65rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin: 14px 0 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+    }
+    .module-group-header:first-child {
+      margin-top: 0;
+    }
+
+    .module-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    .module-item:last-child {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+
+    .module-info {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .module-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+    .module-text h4 {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+    .module-text p {
+      font-size: 0.67rem;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* DONANIM TİPİ TOGGLE SWITCH */
+    .hud-switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 23px;
+      flex-shrink: 0;
+    }
+    .hud-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .hud-switch-track {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #181b24;
+      border: 1px solid var(--border-subtle);
+      transition: 0.22s;
+      border-radius: 23px;
+    }
+    .hud-switch-track:before {
+      position: absolute;
+      content: "";
+      height: 15px;
+      width: 15px;
+      left: 3px;
+      bottom: 3px;
+      background-color: var(--text-muted);
+      transition: 0.22s;
+      border-radius: 50%;
+    }
+    .hud-switch input:checked + .hud-switch-track {
+      background-color: rgba(255, 255, 255, 0.14);
+      border-color: var(--text-primary);
+    }
+    .hud-switch input:checked + .hud-switch-track:before {
+      transform: translateX(19px);
+      background-color: var(--text-primary);
+    }
+
+    /* ALT NAVİGASYON BARI */
+    .bottom-dock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 80;
+      background: rgba(7, 8, 12, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-around;
+      padding: 9px 8px 14px;
+    }
+
+    .dock-tab {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-sans);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      padding: 4px 16px;
+      border-radius: 8px;
+      transition: 0.18s;
+    }
+    .dock-tab i {
+      font-size: 1.02rem;
+    }
+    .dock-tab.active {
+      color: var(--text-primary);
+    }
+
+    /* BİLDİRİM TOAST */
+    #hud-toast {
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #141822;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--text-primary);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.74rem;
+      font-family: var(--font-mono);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 100;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+    }
+    #hud-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ÜST DURUM BARI (Giriş Yapıldığında Aktif) -->
+  <header id="hud-header" class="hud-topbar hidden">
+    <div class="hud-brand">
+      <span id="ws-dot" class="ws-indicator"></span>
+      <div class="hud-title-group">
+        <span class="hud-title">DEÜ YBS • AYNA TERMİNALİ</span>
+        <span class="hud-subtitle" id="hud-session-label">WS SENKRONİZE</span>
+      </div>
+    </div>
+    <div class="hud-quick-actions">
+      <button class="hud-icon-btn" id="quick-privacy-btn" onclick="togglePrivacyMode()" title="Misafir Gizlilik Modu (GANO ve Notları Buzla)">
+        <i class="fa-solid fa-user-shield"></i>
+      </button>
+      <button class="hud-icon-btn" id="quick-sleep-btn" onclick="toggleSleepMode()" title="Aynayı Karart / Uyku Modu">
+        <i class="fa-solid fa-moon"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="viewport-container">
+
+    <!-- ======================================================================
+         EKRAN 1: BİRLEŞİK GİRİŞ PORTALI (/api/auth/unified)
+         ====================================================================== -->
+    <section id="login-screen">
+      <div class="obsidian-card login-card">
+        <div class="login-emblem-wrap">
+          <div class="deu-monolith-logo">
+            <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADUAAAAxCAYAAAB6d+FmAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAB+dJREFUeNrUmnlsFFUcx7fbpSeUglwKRTmqQAyXCAoiYkAJeKGCiEFBTFS8L6IEE41Gg/oHGqMhniioqFGCB3igcileCIKK3KIQELRcUlpK1+8PP2se47Q7s1MwvOSTdHdm37zfe797mpVMJmMRRwOxX+xzvjtF9BJfi+9EJ9FOVIllYoc4QXzv/KZAVHvmyWjEIwpzqrhenOi5Vl/kiG0I8rPoxvM2it6i1Lm/I5+bxepgZCKU7XgTUS42izKxUmQ59/wlDogWIl9UcM+XXO8g1ohsBBkgNohi0flIClXK7ttCB3MC3UU90d4zl6nYW2K9qERg+7yV6/NFI9FQlIg9bMQANqCYuTPSpESAe/LRc1OfY8UXop/IFX+gYluxh9QwG9vkmce1lSWcko2fEOIKsU6sEiOxuyWZCJVVi6OIOzv2KTY0VqzmgQs9gkQd+ai02edw8WCmE9UmVJG4UewUizD2JqjbutjhG0VohWnAjz7Xs7HXUOqX4IS2i7V4plbiTzzX4R67xDzU2x1N8Zo/sdFbgwpVgL10JMbM4lS+jh35UeERaAxm8Is4BueTTOf97KY+eKzn8GhV/5NAfjFxK07EPG/XmgTynlSSKL8DAdfWsSOIMtYR0K9C9abzfQ4hw9dR5CGIHeu5HPEivFGQUYAB767hektxudgr3mP+TEYThLLgfSm294mfUHa0Qwiqr4jfQzykESpsD5pIhjGNxbvjJnEfHu0bMRrVzmRYsD6Tv5eSmVR4baofp7IAXQ0zLhRPk228TS44AWHdsRJhGuJZo2TRW9j8/aRUA/0cRRvRlt3dEmLy/uJqjHiOGComM98Noq9ojFovxsgtHXomXZxJM/az7nakVrMdE/hX/ezDMJzGy36G5zMsR7sYL9kLIz6DhU8RT3Dqa0hiS9jVb8lIppLAZpw0IJhtTg+eNY+5pQdyFJDv/F0THcR4cR1/23fNxGDRWkwTk0WhGCneE5uS/4x5oq2YIXoHeFYQBrOW9iILYmEmaCLeF5eJYeIxcYt4TYzinoFis+jk/M42YYvoLMaIJaKoDgTKcg6iQFwk8uxzIsSRVxC77sRFW+zoQgI6lXs+E+/gODZiV6U4D7v3YTGeVCjqSBJympIAf5GqBLJClvNNsZdqjN+85gixghopyeIHIPQd6H89DHkJ3rYux0Ds+SPy05VhizCLM9eIF8imLyJg/4jBDuV7yx3f5IQq8ZCzcPXt6lgo047ncRoWMuKZVJbmRj8Wj5JgxinpU7niIrKLe4hjVifdzE6aQIPqWKj9ZCimfj+YF09EmKwSIeqj24udGGK7Ng4VPJvguxAVLDkMuWEH1NDM45NExMlSgXsXalCP2ms6fYqXUE8Lzqfxm+aikBOvq9GQOstsOx5VqHwWF3dU4Tf6E9lcn81ppk63M2o5gxM9ht9F8Yi/4byswsiPKlRvpwmZivT5LHYQie5nhAPLLuayo5XOb/bSdMkjGa4inQozNrFxtpHlWRE6tI0wziRpSoIdL2VRl9F9epb0pbb0q5jE2NT5IbzlClQ4aKvvfJ5XGaVDm82uHi9uRUhbzO20zt7FKbThVOxZt4lR4l6CeAvmOgk7syz/EhY3mjARNBCXsbE7oqjfHibKJ15NInM/XZzH4lO7+Ah12ngW0AhV7Y+AE9jpA3SSSmi8GL/W1mRx1H4nSe3JYdSvCLfZnJKiBzZVhNo9S8o0AOfxK/2NHGwmjm1lc3+1k+oUceqFlCaWYj3AiQ8jHqYTKqU5gXO/ODXSRBZU6NPfuNUx/AIE9PbFc7m30lHhYj6ndjePHU9i/M0DrK+Zk6l0DyNUP6rbJxHqONTImjVXIuRM4tRpnNYrLLoQ1fqFHPFmBN6HQIVOSW6xbrn4HFUOklaV80zrhK0MI1ScYLrYZ5eGsauTsLWeOI0p/C6HnU8F3D7YThanOpfFlzjx5i3uC1Il7yIfLTv4vIC1ixWCC0Vfn2vdRKWYL+IB5xsrqikeX3TqodVimcgRbfj7K2q52uY7QQwRXa2RFNSlFxB/Wvhca8vpzAjRJ1zDKVkmcBd2OJMw0Bl3vx73bjZ8Vpr5dnJa7Q+2F0JUmY+za/091+4Wy53yPhawLVAuVtnOOt/XF69z8hfzXY7nHr+1uZ9z4yGC21Oc1iifDPl3djbosAbN6wTmVp7YdwNdreFOvrg7TagZQ6FodloYJqOwVzn30xFyhyWkH3obimlGNbEnwWK8heirIebaTVnTCQ+4K2xGMdlHoFIyhrCjC+W33zuoZYSCIF45QW5pAbu1BeAouV+M9KgiFv415ijUaySVcqajKxX2OQi4xvsqJ+ww/b2bdnKYgs8a+4/RlPmghnt6uB3XWjxyAUG6H79JepuZYbhAbBNzRIuAv+kppou9eEy/eyzOjRN/iBFp5suj72cx6lSaqbGwfT9vbPqQ5DNo//0UMvpraW/XVJa3JzmelSbXa4gtbSDObfe+nzraxghsOZe0bYPXexxNI0Fm/yWlTTUe+D8v3Y4moRrztuUNUqOWqF1FXQrVwGkr74Mk3yed+qoKVamiXjrA9dT/ROQRRNPljtkE6968RvJ96xlVqJ4sphOZQGN2rR5u3tKgr0iLeqEy3ah/9lCTfco8Cyg5gsanBOHEV0ejjGpqoDK6sR1Z7GZ2tcw5nXIy6Y2cWup023CaYdpiS2OH/tfaIeNvAQYAbUsyUTDigBMAAAAASUVORK5CYII=" alt="DEÜ Logo" class="deu-logo-img" />
+          </div>
+          <h1>Dokuz Eylül Üniversitesi</h1>
+          <p>AKILLI AYNA • BİRLEŞİK OTURUM EŞLEŞTİRME</p>
+        </div>
+
+        <div id="login-error" class="auth-error-box hidden">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <span id="login-error-text">Kimlik doğrulama başarısız oldu.</span>
+        </div>
+
+        <form id="unified-login-form" onsubmit="submitUnifiedLogin(event)">
+          <!-- ALAN 1: DEBİS KULLANICI ADI -->
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="debis-user">DEBİS Kullanıcı Adı</label>
+              <span class="form-tag">DEBİS SSO</span>
+            </div>
+            <div class="input-box">
+              <i class="fa-regular fa-envelope"></i>
+              <input
+                type="text"
+                id="debis-user"
+                placeholder="ad.soyad@ogr.deu.edu.tr"
+                required
+                autocomplete="username"
+                oninput="handleDebisInputSync(this.value)"
+              />
+            </div>
+            <div class="field-hint">
+              <i class="fa-solid fa-info-circle"></i>
+              <span>DEBİS kurumsal e-posta adresiniz</span>
+            </div>
+          </div>
+
+          <!-- ALAN 2: ÖĞRENCİ NUMARASI (SAKAI LMS İÇİN ZORUNLU 10 HANE) -->
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="student-no">Öğrenci Numarası</label>
+              <span class="form-tag">SAKAI LMS (10 HANE)</span>
+            </div>
+            <div class="input-box">
+              <i class="fa-regular fa-id-card"></i>
+              <input
+                type="text"
+                id="student-no"
+                class="mono-input"
+                inputmode="numeric"
+                pattern="[0-9]{10}"
+                maxlength="10"
+                placeholder=""
+                required
+              />
+            </div>
+            <div class="field-hint">
+              <i class="fa-solid fa-link"></i>
+              <span>Sakai oturumu <code>&lt;numara&gt;@ogr.deu.edu.tr</code> formatını zorunlu kılar.</span>
+            </div>
+          </div>
+
+          <!-- ALAN 3: ORTAK ŞİFRE -->
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="user-pass">Kurumsal Şifre</label>
+              <span class="form-tag">UÇTAN UCA ŞİFRELİ</span>
+            </div>
+            <div class="input-box">
+              <i class="fa-solid fa-lock"></i>
+              <input
+                type="password"
+                id="user-pass"
+                placeholder="••••••••••••"
+                required
+                autocomplete="current-password"
+              />
+              <button type="button" class="pwd-toggle" onclick="togglePasswordVisibility()" aria-label="Şifreyi Göster">
+                <i id="pwd-eye-icon" class="fa-regular fa-eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="login-submit-btn" class="btn-primary-action">
+            <i class="fa-solid fa-bolt"></i>
+            <span>Giriş Yap ve Aynaya Bağlan</span>
+          </button>
+        </form>
+
+        <div class="login-footer-meta">
+          <span><i class="fa-solid fa-shield-halved"></i> CLOUDFLARE TUNNEL</span>
+          <span>ENDPOINT: /api/auth/unified</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         EKRAN 2: AKILLI AYNA MOBİL KONTROL PANELİ (DASHBOARD)
+         ====================================================================== -->
+    <section id="dashboard-screen" class="hidden">
+
+      <!-- AKTİF UYKU VEYA GİZLİLİK MODU BİLGİ BANDI -->
+      <div id="privacy-banner" class="active-mode-banner hidden">
+        <span><i class="fa-solid fa-user-shield"></i> <strong>Misafir Gizlilik Modu Aktif:</strong> Notlar & GANO buzlandı.</span>
+        <button class="dev-btn" onclick="togglePrivacyMode()">Kapat</button>
+      </div>
+
+      <div id="sleep-banner" class="active-mode-banner sleep-banner hidden">
+        <span><i class="fa-solid fa-moon"></i> <strong>Ayna Uyku Modunda:</strong> Ekran karartıldı (%0).</span>
+        <button class="dev-btn" onclick="toggleSleepMode()">Uyandır</button>
+      </div>
+
+      <!-- HER SEKMEDE SABİT: 1-TIKLA AYNA SAYFASI DEĞİŞTİRİCİ (D-PAD) -->
+      <div class="obsidian-card">
+        <div class="card-header">
+          <span class="card-title"><i class="fa-solid fa-layer-group"></i> AYNA EKRAN YÖNETİMİ</span>
+          <span class="card-badge" id="active-page-badge">SAYFA 1 / 4</span>
+        </div>
+
+        <div class="dpad-grid">
+          <button type="button" class="dpad-btn active" data-page="1" onclick="selectMirrorPage(1)">
+            <i class="fa-solid fa-table-columns"></i>
+            <span class="dpad-title">1. Günlük</span>
+            <span class="dpad-sub">Ödev & Menü</span>
+          </button>
+          <button type="button" class="dpad-btn" data-page="2" onclick="selectMirrorPage(2)">
+            <i class="fa-regular fa-calendar-days"></i>
+            <span class="dpad-title">2. Program</span>
+            <span class="dpad-sub">Ders & İleti</span>
+          </button>
+          <button type="button" class="dpad-btn" data-page="3" onclick="selectMirrorPage(3)">
+            <i class="fa-solid fa-graduation-cap"></i>
+            <span class="dpad-title">3. Notlar</span>
+            <span class="dpad-sub">GANO & Harf</span>
+          </button>
+          <button type="button" class="dpad-btn hidden" id="dpad-exams-btn" data-page="4" data-page-id="exams" onclick="selectMirrorPage(4)">
+            <i class="fa-solid fa-file-signature"></i>
+            <span class="dpad-title">4. Sınavlar</span>
+            <span class="dpad-sub">Tarih &amp; Salon</span>
+          </button>
+          <button type="button" class="dpad-btn" id="dpad-connect-btn" data-page="4" data-page-id="connect" onclick="selectMirrorPage(Number(this.dataset.page))">
+            <i class="fa-solid fa-qrcode"></i>
+            <span class="dpad-title" id="dpad-connect-title">4. QR Bağlantı</span>
+            <span class="dpad-sub">Terminal &amp; Link</span>
+          </button>
+        </div>
+
+        <div class="page-step-row">
+          <button type="button" class="step-btn" onclick="stepMirrorPage(-1)">
+            <i class="fa-solid fa-chevron-left"></i>
+            <span>Önceki Sayfa</span>
+          </button>
+          <button type="button" class="step-btn" onclick="stepMirrorPage(1)">
+            <span>Sonraki Sayfa</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- ====================================================================
+           SEKME 1: UZAKTAN KUMANDA & CANLI NOT (TAB: REMOTE)
+           ==================================================================== -->
+      <div id="tab-remote" class="tab-view">
+
+        <!-- AYNAYA CANLI NOT İĞNELEME -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-thumbtack"></i> AYNAYA CANLI NOT İĞNELE</span>
+            <span class="card-badge" id="sticky-status-badge">PASİF</span>
+          </div>
+
+          <div class="input-box">
+            <i class="fa-regular fa-note-sticky"></i>
+            <input
+              type="text"
+              id="sticky-note-input"
+              maxlength="90"
+              placeholder="Aynanın alt bandında görünecek notu yazın..."
+            />
+          </div>
+
+          <div class="sticky-controls-row">
+            <button type="button" class="btn-primary-action" style="flex: 1; padding: 11px;" onclick="publishStickyNote(true)">
+              <i class="fa-solid fa-paper-plane"></i>
+              <span>Aynaya İğnele</span>
+            </button>
+            <button type="button" class="btn-secondary-action" onclick="publishStickyNote(false)">
+              <i class="fa-solid fa-trash-can"></i>
+              <span>Kaldır</span>
+            </button>
+          </div>
+
+          <div id="active-sticky-preview" class="pinned-note-preview hidden">
+            <div>
+              <span style="font-size:0.65rem; color:var(--text-muted); display:block; letter-spacing:0.04em;">AYNADA AKTİF NOT</span>
+              <strong id="active-sticky-text" style="color:var(--theme-accent, #ef4444); font-size:0.85rem;"></strong>
+            </div>
+            <i class="fa-solid fa-thumbtack" style="color:var(--theme-accent, #ef4444); font-size:0.85rem;"></i>
+          </div>
+        </div>
+
+        <!-- HIZLI MOD & GİZLİLİK KARTI -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-sliders"></i> HIZLI DURUM KONTROLLERİ</span>
+            <span class="card-badge">GERÇEK ZAMANLI</span>
+          </div>
+
+          <div class="module-item">
+            <div class="module-info">
+              <div class="module-icon"><i class="fa-solid fa-user-shield"></i></div>
+              <div class="module-text">
+                <h4>Misafir / Gizlilik Modu</h4>
+                <p>GANO, harf notları ve Sakai mesajlarını buzlar</p>
+              </div>
+            </div>
+            <label class="hud-switch">
+              <input type="checkbox" id="switch-privacy" onchange="togglePrivacyMode()" />
+              <span class="hud-switch-track"></span>
+            </label>
+          </div>
+
+          <div class="module-item">
+            <div class="module-info">
+              <div class="module-icon"><i class="fa-solid fa-moon"></i></div>
+              <div class="module-text">
+                <h4>Ekran Karartma (Uyku Modu)</h4>
+                <p>Tüm arayüzü %0 opaklığa çekip tam ayna yapar</p>
+              </div>
+            </div>
+            <label class="hud-switch">
+              <input type="checkbox" id="switch-sleep" onchange="toggleSleepMode()" />
+              <span class="hud-switch-track"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- GÜNÜN DERSLERİ & E-YOKLAMA DURUMU (DEYSİS) -->
+        <div class="obsidian-card" id="card-attendance-today">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-clipboard-user"></i> GÜNÜN DERSLERİ &amp; E-YOKLAMA</span>
+            <span class="card-badge att-header-badge att-badge-offline" id="att-summary-badge">YÜKLENİYOR...</span>
+          </div>
+
+          <div id="today-courses-list" style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 12px;">
+              <i class="fa-solid fa-spinner fa-spin" style="margin-right: 5px;"></i> Ders ve yoklama verileri sorgulanıyor...
+            </div>
+          </div>
+        </div>
+
+        <!-- SİSTEM VE OTURUM KOMUTLARI -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-server"></i> SİSTEM & OTURUM İŞLEMLERİ</span>
+            <span class="card-badge">FASTAPI KÖPRÜSÜ</span>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" class="btn-secondary-action" onclick="sendRemoteCommand('FORCE_REFRESH')">
+              <i class="fa-solid fa-arrows-rotate"></i>
+              <span>Verileri Şimdi Çek</span>
+            </button>
+            <button type="button" class="btn-secondary-action" style="color: var(--accent-deu-red); border-color: rgba(239,68,68,0.25);" onclick="confirmLogout()">
+              <i class="fa-solid fa-right-from-bracket"></i>
+              <span>Oturumu Kapat</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ====================================================================
+           SEKME 2: GÖRÜNÜM, TİPOGRAFİ VE RENK TEMASI (TAB: APPEARANCE)
+           ==================================================================== -->
+      <div id="tab-appearance" class="tab-view hidden">
+
+        <!-- CANLI MİNİ AYNA ÖNİZLEMESİ (DİNAMİK 16:9 / 9:16) -->
+        <div id="live-mirror-preview" class="mirror-hud-preview orientation-16-9">
+          <!-- 16:9 Yatay Önizleme Düzeni -->
+          <div class="prev-16-9-layout">
+            <div class="preview-top">
+              <div>
+                <div style="font-size:0.62rem; color:var(--prev-secondary, #9ca3af); font-family:var(--font-mono);">18.10.2026 • ÖNİZLEME</div>
+                <div class="preview-clock">17:34</div>
+              </div>
+              <span class="preview-badge"><i class="fa-solid fa-cloud-sun"></i> İZMİR 18°C</span>
+            </div>
+            <div class="preview-mid" style="margin: 8px 0; font-size: calc(0.72rem * var(--prev-scale, 1)); color: var(--prev-primary, #ffffff); display: flex; flex-direction: column; gap: 4px;">
+              <div style="font-weight: 600; color: var(--prev-accent, #ef4444);"><i class="fa-solid fa-bell"></i> SAKAI: YAKLAŞAN ÖDEV</div>
+              <div style="color: var(--prev-secondary, #9ca3af); font-size: 0.65rem;">YBS1001 - Ödev 3 (Bugün 23:45)</div>
+            </div>
+            <div class="preview-body">
+              <span style="font-size: 0.68rem; color: var(--prev-secondary, #9ca3af);"><i class="fa-solid fa-utensils"></i> Menü: Mercimek Çorba</span>
+              <span class="preview-gano">GANO: 3.70</span>
+            </div>
+          </div>
+
+          <!-- 9:16 Dikey Önizleme Düzeni (akilli_ayna 2-Sütunlu Ayna Mimarisi) -->
+          <div class="prev-9-16-layout hidden">
+            <div class="preview-top">
+              <div>
+                <div style="font-size:0.58rem; color:var(--prev-secondary, #9ca3af); font-family:var(--font-mono);">18.10.2026</div>
+                <div class="preview-clock" style="font-size:1.45rem;">17:34</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:0.65rem; color:var(--prev-primary, #ffffff); font-weight:600;"><i class="fa-solid fa-cloud-sun"></i> İzmir 18°C</div>
+                <div style="font-size:0.55rem; color:var(--prev-secondary, #9ca3af);">Parçalı Bulutlu</div>
+              </div>
+            </div>
+
+            <div class="prev-vertical-dashboard">
+              <div class="prev-v-col">
+                <div class="prev-v-section">
+                  <div class="prev-v-title"><i class="fa-solid fa-utensils"></i> YEMEKHANE</div>
+                  <div class="prev-v-text">Mercimek Çorba</div>
+                  <div class="prev-v-text">İzmir Köfte</div>
+                </div>
+                <div class="prev-v-section">
+                  <div class="prev-v-title"><i class="fa-regular fa-newspaper"></i> İİBF DUYURU</div>
+                  <div class="prev-v-text">Tek Ders Sınavı</div>
+                </div>
+              </div>
+              <div class="prev-v-col">
+                <div class="prev-v-section">
+                  <div class="prev-v-title"><i class="fa-solid fa-list-check"></i> ÖDEVLER</div>
+                  <div class="prev-v-text">YBS1001 Ödev 3</div>
+                  <div class="prev-v-tag">AÇIK</div>
+                </div>
+                <div class="prev-v-section">
+                  <div class="prev-v-title"><i class="fa-regular fa-calendar"></i> GÜNÜN DERSİ</div>
+                  <div class="prev-v-text">YBS 3023 (13:00)</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="prev-v-bottom">
+              <div class="prev-v-stat">
+                <span style="font-size:0.52rem; color:var(--prev-secondary); text-transform:uppercase;">ODA</span>
+                <span style="font-size:0.75rem; font-weight:600; color:var(--prev-primary);">--°C</span>
+              </div>
+              <div class="prev-v-stat" style="text-align:right;">
+                <span style="font-size:0.52rem; color:var(--prev-secondary); text-transform:uppercase;">GANO</span>
+                <span style="font-size:0.75rem; font-weight:600; color:var(--prev-primary);">3.70</span>
+              </div>
+            </div>
+
+            <div class="prev-v-nav">
+              <span class="prev-v-dot active"></span>
+              <span class="prev-v-dot"></span>
+              <span class="prev-v-dot"></span>
+            </div>
+            <div style="font-size:0.55rem; text-align:center; color:var(--prev-secondary); letter-spacing:0.5px;">
+              ← GÜNLÜK BAKIŞ →
+            </div>
+          </div>
+
+          <div id="prev-sticky-row" class="preview-sticky hidden">
+            <span id="prev-sticky-text"></span>
+          </div>
+        </div>
+
+        <!-- AYNA YÖNÜ VE EN-BOY ORANI (16:9 YATAY VS 9:16 DİKEY) -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-display"></i> EKRAN YÖNÜ &amp; EN-BOY ORANI</span>
+            <span class="card-badge" id="orientation-badge">16:9 YATAY</span>
+          </div>
+
+          <div class="orientation-grid">
+            <div class="orientation-option active" data-orient="16:9" onclick="setMirrorOrientation('16:9')">
+              <i class="fa-solid fa-tv"></i>
+              <div class="orient-meta">
+                <h4>16:9 Yatay</h4>
+                <p>Geniş Ekran Konsolu</p>
+              </div>
+            </div>
+
+            <div class="orientation-option" data-orient="9:16" onclick="setMirrorOrientation('9:16')">
+              <i class="fa-solid fa-mobile-screen"></i>
+              <div class="orient-meta">
+                <h4>9:16 Dikey</h4>
+                <p>24" Boy Aynası (akilli_ayna)</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- YAZI BOYUTU HASSAS ÖLÇEKLEYİCİ (75% - 150% RANGE SCROLLBAR) -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-text-height"></i> TİPOGRAFİ ÖLÇEĞİ (REM SCALE)</span>
+            <span class="card-badge" id="font-scale-badge">%100</span>
+          </div>
+
+          <div class="range-row" style="margin-top: 4px;">
+            <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); width: 28px;">%75</span>
+            <input
+              type="range"
+              id="font-scale-range"
+              class="hud-slider"
+              min="75"
+              max="150"
+              step="1"
+              value="100"
+              oninput="handleFontScaleSlide(this.value)"
+            />
+            <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-primary); width: 34px; text-align: right;">%150</span>
+          </div>
+
+          <!-- HIZLI ÖN TANIM HAPLARI -->
+          <div class="scale-pills" style="margin-top: 12px;">
+            <div class="scale-pill" data-scale="0.75" onclick="setFontScale(0.75)">
+              <span class="pill-label">Mini</span>
+              <span class="pill-pct">%75</span>
+            </div>
+            <div class="scale-pill" data-scale="0.85" onclick="setFontScale(0.85)">
+              <span class="pill-label">Küçük</span>
+              <span class="pill-pct">%85</span>
+            </div>
+            <div class="scale-pill active" data-scale="1.0" onclick="setFontScale(1.0)">
+              <span class="pill-label">Normal</span>
+              <span class="pill-pct">%100</span>
+            </div>
+            <div class="scale-pill" data-scale="1.15" onclick="setFontScale(1.15)">
+              <span class="pill-label">Büyük</span>
+              <span class="pill-pct">%115</span>
+            </div>
+            <div class="scale-pill" data-scale="1.30" onclick="setFontScale(1.30)">
+              <span class="pill-label">Dev</span>
+              <span class="pill-pct">%130</span>
+            </div>
+            <div class="scale-pill" data-scale="1.50" onclick="setFontScale(1.50)">
+              <span class="pill-label">Maks</span>
+              <span class="pill-pct">%150</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- AYNA OPTİĞİ UYUMLU RENK TEMALARI (#000000 ZEMİN KORUMALI) -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-palette"></i> AYNA KONTRAST TEMALARI</span>
+            <span class="card-badge">2 AKTİF TEMA</span>
+          </div>
+
+          <div class="theme-selector-grid">
+            <div class="theme-option active" data-theme="deu_black" onclick="setMirrorTheme('deu_black')">
+              <div class="theme-dot" style="background: #000000; border: 1px solid rgba(255, 255, 255, 0.4);"></div>
+              <div class="theme-meta">
+                <h4>DEÜ Siyah</h4>
+                <p>Saf OLED Siyah &amp; Kırmızı Vurgu</p>
+              </div>
+            </div>
+
+            <div class="theme-option" data-theme="deu_green" onclick="setMirrorTheme('deu_green')">
+              <div class="theme-dot" style="background: linear-gradient(135deg, #8edbd1 50%, #050d0f 50%); border: 1px solid #1b3b40;"></div>
+              <div class="theme-meta">
+                <h4>DEÜ Yeşil</h4>
+                <p>akilli_ayna Zümrüt &amp; Siber Mint</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- EKRAN PARLAKLIĞI (GECE DIMMER) -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-sun"></i> PANEL PARLAKLIĞI (DIMMER)</span>
+            <span class="card-badge" id="brightness-badge">%100</span>
+          </div>
+
+          <div class="range-row">
+            <i class="fa-solid fa-circle-half-stroke"></i>
+            <input
+              type="range"
+              id="brightness-range"
+              class="hud-slider"
+              min="15"
+              max="100"
+              step="5"
+              value="100"
+              oninput="handleBrightnessSlide(this.value)"
+            />
+            <i class="fa-solid fa-sun"></i>
+          </div>
+        </div>
+
+        <!-- VARSAYILANA SIFIRLA -->
+        <button type="button" class="btn-secondary-action" style="width: 100%; padding: 13px;" onclick="resetAllSettings()">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>Tüm Görünüm ve Modülleri Varsayılana Sıfırla</span>
+        </button>
+      </div>
+
+      <!-- ====================================================================
+           SEKME 3: MODÜL GÖRÜNÜRLÜK YÖNETİMİ (TAB: MODULES)
+           ==================================================================== -->
+      <div id="tab-modules" class="tab-view hidden">
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-cubes"></i> AYNA MODÜL YÖNETİCİSİ</span>
+            <span class="card-badge" id="active-modules-count">10 / 10 AKTİF</span>
+          </div>
+          <div id="modules-list-root">
+            <!-- JS ile sayfa gruplarına göre oluşturulur -->
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ALT SEKMELİ NAVİGASYON BARI -->
+  <nav id="bottom-nav" class="bottom-dock hidden">
+    <button type="button" class="dock-tab active" data-tab="remote" onclick="switchDashboardTab('remote', this)">
+      <i class="fa-solid fa-gamepad"></i>
+      <span>Kumanda</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="appearance" onclick="switchDashboardTab('appearance', this)">
+      <i class="fa-solid fa-sliders"></i>
+      <span>Görünüm</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="modules" onclick="switchDashboardTab('modules', this)">
+      <i class="fa-solid fa-cubes"></i>
+      <span>Modüller</span>
+    </button>
+  </nav>
+
+  <!-- GERÇEK ZAMANLI DURUM BİLDİRİM ÇUBUĞU (TOAST) -->
+  <div id="hud-toast">
+    <i class="fa-solid fa-check"></i>
+    <span id="hud-toast-msg">Aynaya senkronize edildi</span>
+  </div>
+
+  <script>
+    /**
+     * 10 ADET DEÜ AKILLI AYNA MODÜL KATALOĞU (Sayfa Hiyerarşisine Göre)
+     */
+    const DEU_MODULES_CATALOG = [
+      { id: "clock", title: "Canlı Saat ve Tarih", desc: "Sol üst sabit zaman modülü", icon: "fa-regular fa-clock", group: "Ortak Üst Bar Modülleri" },
+      { id: "MMM-DEU-Commute", title: "İzmir Hava & İZBAN Ulaşım", desc: "Yağış rozeti ve kampüs ulaşım durumu", icon: "fa-solid fa-cloud-rain", group: "Ortak Üst Bar Modülleri" },
+      { id: "MMM-DEU-Sakai", title: "Sakai Ödevler & Günün Dersleri", desc: "Yaklaşan 4 ödev ve e-yoklama durumu", icon: "fa-solid fa-list-check", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-Cafeteria", title: "SKS Günlük Yemekhane Menüsü", desc: "4 kap yemek ve kalori dökümü", icon: "fa-solid fa-utensils", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-IIBF", title: "DEÜ İİBF Fakülte Duyuruları", desc: "Flaş haberler ve öğrenci işleri", icon: "fa-regular fa-newspaper", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-Sensor", title: "Oda Sıcaklığı & Nem (GPIO4)", desc: "Raspberry Pi yerel sensör kartı", icon: "fa-solid fa-temperature-half", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-Gano", title: "Akademik GANO & AKTS Rozeti", desc: "Sağ alt özet başarı göstergesi", icon: "fa-solid fa-award", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-Schedule", title: "Haftalık DEBİS Ders Programı", desc: "5 günlük blok ders ve amfi çizelgesi", icon: "fa-regular fa-calendar", group: "Sayfa 2 • Ders Programı & İletiler" },
+      { id: "MMM-DEU-Messages", title: "Sakai Ders İçi Hoca İletileri", desc: "Öğretim elemanlarının son duyuruları", icon: "fa-regular fa-comment-dots", group: "Sayfa 2 • Ders Programı & İletiler" },
+      { id: "MMM-DEU-Grades", title: "DEBİS Akademik Not Dökümü", desc: "Vize, final ve harf notu dağılımı", icon: "fa-solid fa-chart-simple", group: "Sayfa 3 • Akademik Notlar" },
+      { id: "MMM-DEU-Exams", title: "İİBF Sınav Takvimi & Salonlar", desc: "Yaklaşan sınavlar, salon dağılımı ve gözetmenler (veri varsa Sayfa 4)", icon: "fa-solid fa-file-signature", group: "Sayfa 4 • Sınav Takvimi" }
+    ];
+
+    const THEME_PREVIEWS = {
+      deu_black: {
+        primary: "#ffffff",
+        secondary: "#9ca3af",
+        accent: "#ef4444",
+        badgeBg: "rgba(255,255,255,0.08)",
+        border: "rgba(255,255,255,0.14)",
+        bg: "#000000"
+      },
+      deu_green: {
+        primary: "#e4efee",
+        secondary: "#8da2a4",
+        accent: "#8edbd1",
+        badgeBg: "rgba(142,219,209,0.12)",
+        border: "#1b3b40",
+        bg: "radial-gradient(ellipse at 70% 38%, rgba(14, 47, 51, .45), transparent 54%), linear-gradient(154deg, #061114 0%, #061012 49%, #040d0f 100%)"
+      }
+    };
+
+    const DEFAULT_MIRROR_STATE = {
+      activePage: 1,
+      sleeping: false,
+      privacyMode: false,
+      brightness: 100,
+      fontScale: 1.0,
+      theme: "deu_black",
+      orientation: "16:9",
+      stickyNote: { enabled: false, text: "" },
+      modules: {
+        "clock": true,
+        "MMM-DEU-Commute": true,
+        "MMM-DEU-Sakai": true,
+        "MMM-DEU-Cafeteria": true,
+        "MMM-DEU-IIBF": true,
+        "MMM-DEU-Sensor": true,
+        "MMM-DEU-Gano": true,
+        "MMM-DEU-Schedule": true,
+        "MMM-DEU-Messages": true,
+        "MMM-DEU-Grades": true
+      }
+    };
+
+    let mirrorState = JSON.parse(JSON.stringify(DEFAULT_MIRROR_STATE));
+    let wsConnection = null;
+    let brightnessDebounce = null;
+    let toastTimeout = null;
+
+    /**
+     * BAŞLANGIÇ: SUNUCU OTURUM DURUMUNU (/api/status) SORGULA VE WEBSOCKET BAĞLA
+     */
+    window.addEventListener("DOMContentLoaded", async () => {
+      renderModulesList();
+      await verifyServerSession();
+      connectMirrorWebSocket();
+
+      const tabHash = (window.location.hash || "").replace("#", "");
+      if (tabHash && ["remote", "appearance", "modules"].includes(tabHash)) {
+        const btn = document.querySelector(`.dock-tab[data-tab='${tabHash}']`);
+        if (btn) switchDashboardTab(tabHash, btn);
+      }
+    });
+
+    async function verifyServerSession() {
+      try {
+        const res = await fetch("/api/status", { method: "GET", cache: "no-store" });
+        if (!res.ok) throw new Error("Status endpoint unavailable");
+        const data = await res.json();
+
+        if (data.authenticated === true) {
+          if (data.student_number) {
+            document.getElementById("hud-session-label").textContent = `WS SENKRONİZE • ${data.student_number}`;
+          }
+          switchScreen("dashboard");
+          await fetchMirrorConfig();
+          fetchTodayCoursesAndAttendance();
+          refreshExamAvailability();
+          if (!window.__examAvailTimer) {
+            window.__examAvailTimer = setInterval(refreshExamAvailability, 600000);
+          }
+        } else {
+          switchScreen("login");
+        }
+      } catch (err) {
+        // Sunucu durumu okunamazsa kumanda paneli gösterme; kullanıcıyı girişte tut.
+        switchScreen("login");
+        document.getElementById("login-error-text").textContent =
+          "Sunucuya ulaşılamadı. Lütfen bağlantıyı kontrol edip tekrar deneyin.";
+        document.getElementById("login-error").classList.remove("hidden");
+      }
+    }
+
+    async function fetchMirrorConfig() {
+      try {
+        const res = await fetch("/api/config/mirror", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.settings) {
+            mirrorState = {
+              ...DEFAULT_MIRROR_STATE,
+              ...data.settings,
+              modules: { ...DEFAULT_MIRROR_STATE.modules, ...(data.settings.modules || {}) }
+            };
+            updateUIWithState();
+          }
+        }
+      } catch (e) {
+        console.warn("Ayarlar yerel durumdan yüklendi.");
+      }
+    }
+
+    /**
+     * WEBSOCKET DİNLEYİCİSİ: Aynada logout1 yazılırsa veya ayar değişirse telefonu anında günceller
+     */
+    function connectMirrorWebSocket() {
+      try {
+        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const wsUrl = `${proto}//${window.location.host}/ws`;
+        wsConnection = new WebSocket(wsUrl);
+
+        wsConnection.onopen = () => {
+          document.getElementById("ws-dot").classList.remove("offline");
+        };
+
+        wsConnection.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            const msgType = msg.type || msg.event;
+            if (msgType === "SETTINGS_SYNC" && msg.payload) {
+              mirrorState = {
+                ...mirrorState,
+                ...msg.payload,
+                modules: { ...mirrorState.modules, ...(msg.payload.modules || {}) }
+              };
+              updateUIWithState();
+            } else if (msgType === "DATA_REFRESH") {
+              fetchTodayCoursesAndAttendance();
+            } else if (msgType === "STATUS_INIT") {
+              // Yeniden bağlanınca ekranı sunucudaki gerçek oturum durumuna getir.
+              if (msg.authenticated === true) {
+                switchScreen("dashboard");
+                fetchMirrorConfig();
+                fetchTodayCoursesAndAttendance();
+              } else {
+                resetLoginForm();
+                switchScreen("login");
+              }
+            } else if (msgType === "AUTH_LOGOUT" || msgType === "SESSION_EXPIRED") {
+              resetLoginForm();
+              switchScreen("login");
+              showHudToast("Ayna oturumu sonlandırıldı");
+            } else if (msgType === "AUTH_SUCCESS") {
+              switchScreen("dashboard");
+              fetchMirrorConfig();
+              fetchTodayCoursesAndAttendance();
+            }
+          } catch (err) {}
+        };
+
+        wsConnection.onclose = () => {
+          document.getElementById("ws-dot").classList.add("offline");
+          setTimeout(connectMirrorWebSocket, 4000);
+        };
+      } catch (e) {
+        document.getElementById("ws-dot").classList.add("offline");
+      }
+    }
+
+    /**
+     * DEBİS KULLANICI ADI YAZILIRKEN EĞER 10 HANELİ NUMARA İSE ÖĞRENCİ NO ALANINI KOLAYLIK OLSUN DİYE DOLDUR
+     * (Ancak ad.soyad@ogr.deu.edu.tr yazılırsa Öğrenci No alanı bağımsız ve zorunlu kalır)
+     */
+    function handleDebisInputSync(val) {
+      const clean = val.trim();
+      const match = clean.match(/^(\d{10})(@ogr\.deu\.edu\.tr)?$/);
+      const studentNoInput = document.getElementById("student-no");
+      if (match && !studentNoInput.dataset.manuallyEdited) {
+        studentNoInput.value = match[1];
+      }
+    }
+
+    document.getElementById("student-no").addEventListener("input", function() {
+      this.dataset.manuallyEdited = "true";
+    });
+
+    function togglePasswordVisibility() {
+      const input = document.getElementById("user-pass");
+      const icon = document.getElementById("pwd-eye-icon");
+      if (input.type === "password") {
+        input.type = "text";
+        icon.className = "fa-regular fa-eye-slash";
+      } else {
+        input.type = "password";
+        icon.className = "fa-regular fa-eye";
+      }
+    }
+
+    /**
+     * BİRLEŞİK GİRİŞ GÖNDERİMİ: POST /api/auth/unified
+     */
+    async function submitUnifiedLogin(e) {
+      e.preventDefault();
+      const errBox = document.getElementById("login-error");
+      const errText = document.getElementById("login-error-text");
+      const submitBtn = document.getElementById("login-submit-btn");
+
+      const debisUsername = document.getElementById("debis-user").value.trim();
+      const studentNumber = document.getElementById("student-no").value.trim();
+      const password = document.getElementById("user-pass").value;
+
+      if (!/^\d{10}$/.test(studentNumber)) {
+        errText.textContent = "Sakai bağlantısı için Öğrenci Numarası tam 10 haneli rakam olmalıdır.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+
+      errBox.classList.add("hidden");
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> <span>DEBİS & SAKAI DOĞRULANIYOR...</span>`;
+
+      try {
+        const token = new URLSearchParams(window.location.search).get("token") || "";
+        const res = await fetch("/api/auth/unified", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            debis_username: debisUsername,
+            student_number: studentNumber,
+            username: debisUsername,
+            student_no: studentNumber,
+            password: password,
+            token: token
+          })
+        });
+
+        if (res.ok) {
+          const okData = await res.json().catch(() => ({}));
+          document.getElementById("hud-session-label").textContent = `WS SENKRONİZE • ${studentNumber}`;
+          switchScreen("dashboard");
+          await fetchMirrorConfig();
+          showHudToast(okData.message || "Ayna eşleşti ve oturum açıldı");
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          errText.textContent = errData.detail || errData.message || "DEBİS veya Sakai kimlik doğrulaması başarısız oldu.";
+          errBox.classList.remove("hidden");
+        }
+      } catch (networkErr) {
+        // Ağ hatasında kumanda panelini açma; giriş ekranında hata göster.
+        errText.textContent = "Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.";
+        errBox.classList.remove("hidden");
+        switchScreen("login");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<i class="fa-solid fa-bolt"></i> <span>Giriş Yap ve Aynaya Bağlan</span>`;
+      }
+    }
+
+    /**
+     * AYARLARI BACKEND'E (/api/config/mirror) GÖNDER VE ANINDA AYNADA GÜNCELLE
+     */
+    async function pushMirrorConfig(patch, toastLabel) {
+      mirrorState = {
+        ...mirrorState,
+        ...patch,
+        modules: patch.modules ? { ...mirrorState.modules, ...patch.modules } : mirrorState.modules
+      };
+      updateUIWithState();
+
+      if (toastLabel) showHudToast(toastLabel);
+
+      try {
+        await fetch("/api/config/mirror", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch)
+        });
+      } catch (e) {}
+    }
+
+    /* SAYFA GEÇİŞLERİ */
+    function selectMirrorPage(pageNum) {
+      pushMirrorConfig({ activePage: pageNum }, `Ayna Sayfa ${pageNum} açıldı`);
+    }
+
+    function stepMirrorPage(delta) {
+      const total = getMirrorPageCount();
+      let next = (mirrorState.activePage || 1) + delta;
+      if (next > total) next = 1;
+      if (next < 1) next = total;
+      selectMirrorPage(next);
+    }
+
+    /* KOŞULLU SINAV SAYFASI: Sınav verisi varsa ayna 5 sayfa (4. Sınavlar, 5. QR), yoksa 4 sayfa */
+    let examsAvailable = false;
+
+    function getMirrorPageCount() {
+      return examsAvailable ? 5 : 4;
+    }
+
+    function applyExamPageLayout() {
+      const grid = document.querySelector(".dpad-grid");
+      const examsBtn = document.getElementById("dpad-exams-btn");
+      const connectBtn = document.getElementById("dpad-connect-btn");
+      if (!grid || !examsBtn || !connectBtn) return;
+      grid.classList.toggle("has-exams", examsAvailable);
+      examsBtn.classList.toggle("hidden", !examsAvailable);
+      const qrPage = examsAvailable ? 5 : 4;
+      connectBtn.dataset.page = String(qrPage);
+      document.getElementById("dpad-connect-title").textContent = `${qrPage}. QR Bağlantı`;
+    }
+
+    async function refreshExamAvailability() {
+      try {
+        const res = await fetch("/api/exams", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const next = Boolean(data && data.available);
+        if (next !== examsAvailable) {
+          examsAvailable = next;
+          applyExamPageLayout();
+          updateUIWithState();
+        }
+      } catch (e) {}
+    }
+
+    /* UYKU VE GİZLİLİK MODLARI */
+    function togglePrivacyMode() {
+      const next = !mirrorState.privacyMode;
+      pushMirrorConfig(
+        { privacyMode: next },
+        next ? "Gizlilik Modu: Notlar buzlandı" : "Gizlilik Modu kapatıldı"
+      );
+    }
+
+    function toggleSleepMode() {
+      const next = !mirrorState.sleeping;
+      pushMirrorConfig(
+        { sleeping: next },
+        next ? "Ayna uyku moduna alındı" : "Ayna ekranı uyandırıldı"
+      );
+    }
+
+    /* CANLI NOT İĞNELEME */
+    function publishStickyNote(enable) {
+      const input = document.getElementById("sticky-note-input");
+      const text = enable ? input.value.trim() : "";
+      if (enable && !text) {
+        showHudToast("Lütfen önce bir not metni girin");
+        return;
+      }
+      if (!enable) input.value = "";
+      pushMirrorConfig(
+        { stickyNote: { enabled: enable, text: text } },
+        enable ? "Not aynaya iğnelendi" : "Not aynadan kaldırıldı"
+      );
+    }
+
+    /* TİPOGRAFİ, TEMA VE PARLAKLIK */
+    let fontScaleDebounce = null;
+    function handleFontScaleSlide(val) {
+      const pct = Number(val);
+      const scale = Math.round((pct / 100) * 100) / 100;
+      document.getElementById("font-scale-badge").textContent = `%${pct}`;
+      mirrorState.fontScale = scale;
+
+      document.querySelectorAll(".scale-pill").forEach(pill => {
+        pill.classList.toggle("active", Math.abs(Number(pill.dataset.scale) - scale) < 0.02);
+      });
+
+      updateLivePreviewBox();
+
+      clearTimeout(fontScaleDebounce);
+      fontScaleDebounce = setTimeout(() => {
+        pushMirrorConfig({ fontScale: scale }, `Yazı boyutu %${pct} yapıldı`);
+      }, 90);
+    }
+
+    function setFontScale(scale) {
+      const pct = Math.round(scale * 100);
+      const input = document.getElementById("font-scale-range");
+      if (input) input.value = pct;
+      handleFontScaleSlide(pct);
+    }
+
+    function setMirrorTheme(themeKey) {
+      mirrorState.theme = themeKey;
+      updateUIWithState();
+      pushMirrorConfig({ theme: themeKey }, themeKey === "deu_green" ? "DEÜ Yeşil teması seçildi" : "DEÜ Siyah teması seçildi");
+    }
+
+    function setMirrorOrientation(orient) {
+      pushMirrorConfig({ orientation: orient }, orient === "9:16" ? "9:16 Dikey Boy Aynası seçildi" : "16:9 Yatay Konsol seçildi");
+    }
+
+    function handleBrightnessSlide(val) {
+      document.getElementById("brightness-badge").textContent = `%${val}`;
+      mirrorState.brightness = Number(val);
+      updateLivePreviewBox();
+
+      clearTimeout(brightnessDebounce);
+      brightnessDebounce = setTimeout(() => {
+        pushMirrorConfig({ brightness: Number(val) }, `Parlaklık %${val}`);
+      }, 90);
+    }
+
+    /* MODÜL AÇ / KAPA */
+    function toggleMirrorModule(modId, isVisible) {
+      const updatedModules = { ...mirrorState.modules, [modId]: isVisible };
+      pushMirrorConfig(
+        { modules: updatedModules },
+        `${modId.replace("MMM-DEU-", "")} ${isVisible ? "açıldı" : "gizlendi"}`
+      );
+    }
+
+    /* VARSAYILANA SIFIRLA */
+    async function resetAllSettings() {
+      mirrorState = JSON.parse(JSON.stringify(DEFAULT_MIRROR_STATE));
+      updateUIWithState();
+      showHudToast("Tüm ayarlar varsayılana sıfırlandı");
+      try {
+        await fetch("/api/config/reset", { method: "POST" });
+      } catch (e) {}
+    }
+
+    /* UZAKTAN AKSIYONLAR (FORCE_REFRESH / LOGOUT) */
+    async function sendRemoteCommand(actionName) {
+      showHudToast(actionName === "FORCE_REFRESH" ? "DEBİS & Sakai verileri yenileniyor..." : "Komut gönderildi");
+      try {
+        await fetch("/api/mirror/remote-action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: actionName })
+        });
+        if (actionName === "FORCE_REFRESH") {
+          setTimeout(fetchTodayCoursesAndAttendance, 600);
+        }
+      } catch (e) {}
+    }
+
+    async function confirmLogout() {
+      if (!window.confirm("Oturum hem bu telefondan hem akıllı aynadan kapatılsın mı?")) return;
+      showHudToast("Oturum kapatılıyor...");
+
+      try {
+        const res = await fetch("/api/logout", { method: "POST" });
+        if (!res.ok) throw new Error("Logout failed");
+        const data = await res.json().catch(() => ({}));
+
+        // Sunucu yeni eşleme tokenı ürettiyse URL'yi de güncelle.
+        if (data.setup_url) {
+          try {
+            const newToken = new URL(data.setup_url).searchParams.get("token");
+            if (newToken) {
+              history.replaceState(null, "", `${window.location.pathname}?token=${encodeURIComponent(newToken)}`);
+            }
+          } catch (e) {}
+        }
+      } catch (err) {
+        showHudToast("Çıkış yapılamadı; bağlantıyı kontrol edip tekrar deneyin");
+        return;
+      }
+
+      resetLoginForm();
+      switchScreen("login");
+      showHudToast("Oturum kapatıldı, ayna QR ekrana döndü");
+    }
+
+    /**
+     * EKRAN VE SEKME YÖNETİMİ
+     */
+    function resetLoginForm() {
+      const pass = document.getElementById("user-pass");
+      if (pass) pass.value = "";
+      const err = document.getElementById("login-error");
+      if (err) err.classList.add("hidden");
+    }
+
+    function switchScreen(target) {
+      const isLogin = target === "login";
+      document.getElementById("login-screen").classList.toggle("hidden", !isLogin);
+      document.getElementById("dashboard-screen").classList.toggle("hidden", isLogin);
+      document.getElementById("hud-header").classList.toggle("hidden", isLogin);
+      document.getElementById("bottom-nav").classList.toggle("hidden", isLogin);
+    }
+
+    function switchDashboardTab(tabKey, btnEl) {
+      document.querySelectorAll(".tab-view").forEach(el => el.classList.add("hidden"));
+      document.getElementById(`tab-${tabKey}`).classList.remove("hidden");
+
+      document.querySelectorAll(".dock-tab").forEach(el => el.classList.remove("active"));
+      btnEl.classList.add("active");
+      if (tabKey === "remote") {
+        fetchTodayCoursesAndAttendance();
+      }
+    }
+
+    /* GÜNÜN DERSLERİ VE E-YOKLAMA DURUMU (DEYSİS) */
+    async function fetchTodayCoursesAndAttendance() {
+      const container = document.getElementById("today-courses-list");
+      const badge = document.getElementById("att-summary-badge");
+      if (!container || !badge) return;
+
+      try {
+        const res = await fetch("/api/sakai/assignments?limit=5", { cache: "no-store" });
+        if (!res.ok) throw new Error("Yoklama servisi yanıt vermedi");
+        const data = await res.json();
+        const courses = data.today_courses || [];
+
+        if (courses.length === 0) {
+          badge.textContent = "DERS YOK";
+          badge.style.color = "var(--text-muted)";
+          badge.style.background = "rgba(255, 255, 255, 0.05)";
+          badge.style.borderColor = "rgba(255, 255, 255, 0.1)";
+          container.innerHTML = `<div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 10px;">Bugün için planlanmış ders bulunmuyor.</div>`;
+          return;
+        }
+
+        let hasOffline = false;
+        let lastSyncTime = "";
+        container.innerHTML = "";
+
+        courses.forEach(c => {
+          const att = c.attendance || {};
+          if (att.is_offline) {
+            hasOffline = true;
+            if (att.last_sync) lastSyncTime = att.last_sync;
+          }
+
+          const item = document.createElement("div");
+          item.className = "att-course-card";
+
+          item.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;">
+              <div style="font-size: 0.76rem; font-weight: 600; color: var(--text-primary);">
+                ${c.code ? `<span style="color: var(--text-muted); font-family: var(--font-mono); font-size: 0.70rem; margin-right: 4px;">${c.code}</span>` : ""}${c.title}
+              </div>
+              ${att.is_offline ? `
+                <span class="att-badge att-badge-offline">
+                  <i class="fa-solid fa-cloud-arrow-down" style="margin-right: 3px;"></i>ÇEVRİM DIŞI${att.last_sync ? ` • ${att.last_sync}` : ""}
+                </span>
+              ` : `
+                <span class="att-badge att-badge-live">
+                  <i class="fa-solid fa-circle-check" style="margin-right: 3px;"></i>CANLI
+                </span>
+              `}
+            </div>
+            <div style="font-size: 0.65rem; color: var(--text-muted);">
+              <span>${c.location || "Derslik Bilgisi Yok"} • ${c.instructor || ""}</span>
+              ${c.time_range ? `<span style="margin-left: 6px; color: var(--text-secondary); font-family: var(--font-mono);">${c.time_range}</span>` : ""}
+            </div>
+            ${att.summary_text ? `
+              <div class="att-stats-pill">
+                <i class="fa-solid fa-clipboard-check"></i>
+                <span>${att.summary_text}</span>
+                ${att.remaining_text ? `<span style="color: var(--text-muted);">•</span><span style="color: #fca5a5; font-weight: 600;">${att.remaining_text}</span>` : ""}
+              </div>
+            ` : ""}
+          `;
+          container.appendChild(item);
+        });
+
+        badge.removeAttribute("style");
+        if (hasOffline) {
+          badge.textContent = `ÇEVRİM DIŞI${lastSyncTime ? ` • ${lastSyncTime}` : ""}`;
+          badge.className = "card-badge att-header-badge att-badge-offline";
+        } else {
+          badge.textContent = "CANLI SENKRONİZE";
+          badge.className = "card-badge att-header-badge att-badge-live";
+        }
+      } catch (err) {
+        badge.textContent = "BAĞLANTI HATASI";
+        badge.style.color = "#ef4444";
+        badge.style.background = "rgba(239, 68, 68, 0.12)";
+        badge.style.borderColor = "rgba(239, 68, 68, 0.3)";
+        container.innerHTML = `<div style="font-size: 0.70rem; color: #ef4444; text-align: center; padding: 8px;">Ders verileri alınamadı.</div>`;
+      }
+    }
+
+    /**
+     * MODÜL LİSTESİNİ SAYFA GRUPLARINA GÖRE OLUŞTUR
+     */
+    function renderModulesList() {
+      const root = document.getElementById("modules-list-root");
+      let currentGroup = "";
+      let html = "";
+
+      DEU_MODULES_CATALOG.forEach(mod => {
+        if (mod.group !== currentGroup) {
+          currentGroup = mod.group;
+          html += `<div class="module-group-header">${currentGroup}</div>`;
+        }
+        const checkedAttr = mirrorState.modules[mod.id] !== false ? "checked" : "";
+        html += `
+          <div class="module-item">
+            <div class="module-info">
+              <div class="module-icon"><i class="${mod.icon}"></i></div>
+              <div class="module-text">
+                <h4>${mod.title}</h4>
+                <p>${mod.desc}</p>
+              </div>
+            </div>
+            <label class="hud-switch">
+              <input type="checkbox" data-mod-id="${mod.id}" ${checkedAttr} onchange="toggleMirrorModule('${mod.id}', this.checked)" />
+              <span class="hud-switch-track"></span>
+            </label>
+          </div>
+        `;
+      });
+
+      root.innerHTML = html;
+    }
+
+    /**
+     * ARAYÜZ BİLEŞENLERİNİ MEVCUT DURUMLA (mirrorState) EŞİTLE
+     */
+    function updateUIWithState() {
+      // 1. Aktif Sayfa
+      const page = mirrorState.activePage || 1;
+      document.getElementById("active-page-badge").textContent = `SAYFA ${page} / ${getMirrorPageCount()}`;
+      document.querySelectorAll(".dpad-btn").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.page) === page);
+      });
+
+      // 2. Gizlilik ve Uyku Modu
+      const isPrivacy = Boolean(mirrorState.privacyMode);
+      const isSleeping = Boolean(mirrorState.sleeping);
+
+      document.getElementById("quick-privacy-btn").classList.toggle("active-privacy", isPrivacy);
+      document.getElementById("quick-sleep-btn").classList.toggle("active-sleep", isSleeping);
+      document.getElementById("switch-privacy").checked = isPrivacy;
+      document.getElementById("switch-sleep").checked = isSleeping;
+      document.getElementById("privacy-banner").classList.toggle("hidden", !isPrivacy);
+      document.getElementById("sleep-banner").classList.toggle("hidden", !isSleeping);
+
+      // 3. Canlı Not
+      const note = mirrorState.stickyNote || { enabled: false, text: "" };
+      const notePreview = document.getElementById("active-sticky-preview");
+      const stickyBadge = document.getElementById("sticky-status-badge");
+      const prevStickyRow = document.getElementById("prev-sticky-row");
+      const prevStickyText = document.getElementById("prev-sticky-text");
+
+      // Aktif tema vurgusunu CSS değişkenine ve DOM köküne aktar
+      const theme = mirrorState.theme || "deu_black";
+      document.documentElement.setAttribute("data-theme", theme);
+      document.body.setAttribute("data-theme", theme);
+      document.body.classList.remove("theme-deu-black", "theme-deu-green");
+      document.body.classList.add(theme === "deu_green" ? "theme-deu-green" : "theme-deu-black");
+      const themeColors = {
+        deu_black: "#ef4444",
+        deu_green: "#8edbd1"
+      };
+      const activeAccent = themeColors[theme] || "#ef4444";
+      document.documentElement.style.setProperty("--theme-accent", activeAccent);
+
+      // Ekran Yönü (16:9 vs 9:16)
+      const orient = mirrorState.orientation || "16:9";
+      const orientBadge = document.getElementById("orientation-badge");
+      if (orientBadge) {
+        orientBadge.textContent = orient === "9:16" ? "9:16 DİKEY" : "16:9 YATAY";
+      }
+      document.querySelectorAll(".orientation-option[data-orient]").forEach(opt => {
+        opt.classList.toggle("active", opt.dataset.orient === orient);
+      });
+
+      if (note.enabled && note.text) {
+        notePreview.classList.remove("hidden");
+        document.getElementById("active-sticky-text").textContent = note.text;
+        stickyBadge.textContent = "AYNADA AKTİF";
+        stickyBadge.style.color = activeAccent;
+        if (prevStickyRow && prevStickyText) {
+          prevStickyText.textContent = note.text;
+          prevStickyRow.classList.remove("hidden");
+        }
+      } else {
+        notePreview.classList.add("hidden");
+        stickyBadge.textContent = "PASİF";
+        stickyBadge.style.color = "var(--text-muted)";
+        if (prevStickyRow) {
+          prevStickyRow.classList.add("hidden");
+        }
+      }
+
+      // 4. Font Ölçeği
+      const scale = Number(mirrorState.fontScale || 1.0);
+      const fontPct = Math.round(scale * 100);
+      const fontBadge = document.getElementById("font-scale-badge");
+      if (fontBadge) fontBadge.textContent = `%${fontPct}`;
+      const fontRange = document.getElementById("font-scale-range");
+      if (fontRange) fontRange.value = fontPct;
+      document.querySelectorAll(".scale-pill").forEach(pill => {
+        pill.classList.toggle("active", Math.abs(Number(pill.dataset.scale) - scale) < 0.02);
+      });
+
+      // 5. Renk Teması
+      document.querySelectorAll(".theme-option[data-theme]").forEach(card => {
+        card.classList.toggle("active", card.dataset.theme === theme);
+      });
+
+      // 6. Parlaklık
+      const bright = Number(mirrorState.brightness || 100);
+      document.getElementById("brightness-range").value = bright;
+      document.getElementById("brightness-badge").textContent = `%${bright}`;
+
+      // 7. Modül Anahtarları
+      let activeCount = 0;
+      document.querySelectorAll("input[data-mod-id]").forEach(chk => {
+        const id = chk.dataset.modId;
+        const enabled = mirrorState.modules[id] !== false;
+        chk.checked = enabled;
+        if (enabled) activeCount++;
+      });
+      document.getElementById("active-modules-count").textContent = `${activeCount} / ${DEU_MODULES_CATALOG.length} AKTİF`;
+
+      // 8. Canlı Önizleme Kutusu
+      updateLivePreviewBox();
+    }
+
+    function updateLivePreviewBox() {
+      const box = document.getElementById("live-mirror-preview");
+      if (!box) return;
+      const theme = mirrorState.theme || "deu_black";
+      const orient = mirrorState.orientation || "16:9";
+      const t = THEME_PREVIEWS[theme] || THEME_PREVIEWS.deu_black;
+
+      box.style.setProperty("--prev-primary", t.primary);
+      box.style.setProperty("--prev-secondary", t.secondary);
+      box.style.setProperty("--prev-accent", t.accent);
+      box.style.setProperty("--prev-badge-bg", t.badgeBg);
+      box.style.setProperty("--prev-border", t.border);
+      box.style.setProperty("--prev-bg", t.bg);
+      box.style.setProperty("--prev-scale", mirrorState.fontScale || 1);
+      box.style.filter = `brightness(${(mirrorState.brightness || 100) / 100})`;
+      box.classList.toggle("privacy-active", Boolean(mirrorState.privacyMode));
+
+      const isVertical = (orient === "9:16");
+      box.classList.toggle("orientation-9-16", isVertical);
+      box.classList.toggle("orientation-16-9", !isVertical);
+
+      const layout169 = box.querySelector(".prev-16-9-layout");
+      const layout916 = box.querySelector(".prev-9-16-layout");
+      if (layout169 && layout916) {
+        if (isVertical) {
+          layout169.classList.add("hidden");
+          layout916.classList.remove("hidden");
+        } else {
+          layout169.classList.remove("hidden");
+          layout916.classList.add("hidden");
+        }
+      }
+    }
+
+    function showHudToast(msg) {
+      const toast = document.getElementById("hud-toast");
+      document.getElementById("hud-toast-msg").textContent = msg;
+      toast.classList.add("visible");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove("visible");
+      }, 2200);
+    }
+  </script>
+</body>
+</html>

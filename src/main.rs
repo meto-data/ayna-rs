@@ -1,0 +1,99 @@
+mod bridge;
+mod clients;
+mod config;
+mod mirror;
+mod settings;
+mod state;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::json;
+use tracing::{info, warn};
+use tracing_subscriber::EnvFilter;
+
+use crate::state::AppState;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info,deu_iot=debug,html5ever=error")),
+        )
+        .with_target(false)
+        .with_thread_ids(false)
+        .init();
+
+    let state = AppState::new();
+    info!(
+        "DEÜ IoT Rust backend starting (bridge {}:{}, mirror {}:{})",
+        state.cfg.bridge_bind,
+        state.cfg.bridge_port,
+        state.cfg.mirror_bind,
+        state.cfg.mirror_port
+    );
+
+    // Refresh or discover existing DEÜ sessions without blocking startup.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let _ = state.auth.check_existing_sessions(true).await;
+            state.broadcast(state.status_init_payload());
+            state.broadcast(state.settings_sync_payload());
+        });
+    }
+
+    // Two-minute liveness and data refresh loop, mirroring the original bridge.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(120)).await;
+                let _ = state.auth.debis.ping_heartbeat().await;
+                let _ = state.auth.sakai.ping_heartbeat().await;
+                if state.auth.is_authenticated() {
+                    let data = state.auth.get_formatted_assignments(5).await;
+                    let badge = data
+                        .get("notification_badge")
+                        .cloned()
+                        .unwrap_or_else(|| json!({}));
+                    state.broadcast(json!({
+                        "event": "DATA_REFRESH",
+                        "notification_badge": badge,
+                    }));
+                }
+            }
+        });
+    }
+
+    bridge::tunnel::spawn(state.clone());
+
+    let io = mirror::socketio::SocketIoState::new(state.clone());
+
+    let bridge_app = bridge::server::router(state.clone());
+    let mirror_app = mirror::server::router(state.clone(), io);
+
+    let bridge_addr = format!("{}:{}", state.cfg.bridge_bind, state.cfg.bridge_port);
+    let mirror_addr = format!("{}:{}", state.cfg.mirror_bind, state.cfg.mirror_port);
+
+    let bridge_listener = tokio::net::TcpListener::bind(&bridge_addr).await?;
+    let mirror_listener = tokio::net::TcpListener::bind(&mirror_addr).await?;
+    info!("Bridge listening on http://{bridge_addr}");
+    info!("MagicMirror host listening on http://{mirror_addr}");
+
+    let bridge_task = tokio::spawn(async move {
+        if let Err(e) = axum::serve(bridge_listener, bridge_app).await {
+            warn!("Bridge server stopped: {e}");
+        }
+    });
+    let mirror_task = tokio::spawn(async move {
+        if let Err(e) = axum::serve(mirror_listener, mirror_app).await {
+            warn!("Mirror server stopped: {e}");
+        }
+    });
+
+    let _ = tokio::try_join!(bridge_task, mirror_task);
+    Ok(())
+}

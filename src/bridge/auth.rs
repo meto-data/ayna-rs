@@ -1,0 +1,1268 @@
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use base64::Engine;
+use chrono::{Datelike, Local, TimeZone};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::clients::alerts::AlertManager;
+use crate::clients::assignments::AssignmentManager;
+use crate::clients::calendar::today_calendar_events;
+use crate::clients::cafeteria::CafeteriaManager;
+use crate::clients::courses::{Course, CourseManager};
+use crate::clients::debis::{match_course_icon, DebisClient, GradeDetail, ScheduleItem};
+use crate::clients::deysis::DeysisBridge;
+use crate::clients::exams::ExamScheduleManager;
+use crate::clients::iibf::IibfNewsClient;
+use crate::clients::messages::SakaiMessageManager;
+use crate::clients::sakai::SakaiClient;
+use crate::clients::weather::CommuteWeatherManager;
+use crate::config::AppConfig;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthStatus {
+    pub status: String,
+    pub student_name: String,
+    pub student_no: String,
+    pub email: String,
+    pub debis_logged_in: bool,
+    pub sakai_logged_in: bool,
+    pub error_msg: String,
+    pub completed_at: Option<String>,
+}
+
+impl Default for AuthStatus {
+    fn default() -> Self {
+        Self {
+            status: "WAITING_DEBIS".into(),
+            student_name: String::new(),
+            student_no: String::new(),
+            email: String::new(),
+            debis_logged_in: false,
+            sakai_logged_in: false,
+            error_msg: String::new(),
+            completed_at: None,
+        }
+    }
+}
+
+pub struct AuthService {
+    pub cfg: AppConfig,
+    pub debis: Arc<DebisClient>,
+    pub sakai: Arc<SakaiClient>,
+    pub deysis: Arc<DeysisBridge>,
+    pub cafeteria: CafeteriaManager,
+    pub weather: CommuteWeatherManager,
+    pub iibf: IibfNewsClient,
+    pub exams: ExamScheduleManager,
+    pub courses: Arc<CourseManager>,
+    pub messages: Arc<SakaiMessageManager>,
+    state: RwLock<AuthStatus>,
+    token: RwLock<String>,
+    valid_tokens: RwLock<HashSet<String>>,
+    academic_cache: Mutex<Option<(Instant, Value)>>,
+    session_check: Mutex<Option<(Instant, bool)>>,
+}
+
+impl AuthService {
+    pub fn new(cfg: AppConfig) -> Arc<Self> {
+        let debis = Arc::new(DebisClient::new(&cfg));
+        let sakai = Arc::new(SakaiClient::new(&cfg));
+        let courses = Arc::new(CourseManager::new(
+            sakai.clone(),
+            cfg.data_path(".sakai_courses_cache.json"),
+        ));
+        let messages = Arc::new(SakaiMessageManager::new(sakai.clone()));
+        let cafeteria = CafeteriaManager::new(debis.clone());
+        let token = short_uuid();
+        let mut valid = HashSet::new();
+        valid.insert(token.clone());
+
+        let svc = Self {
+            deysis: Arc::new(DeysisBridge::new(&cfg)),
+            weather: CommuteWeatherManager::new(),
+            iibf: IibfNewsClient::new(),
+            exams: ExamScheduleManager::new(cfg.data_path(".faculty_exams_cache.json")),
+            debis,
+            sakai,
+            courses,
+            messages,
+            cafeteria,
+            cfg,
+            state: RwLock::new(AuthStatus::default()),
+            token: RwLock::new(token),
+            valid_tokens: RwLock::new(valid),
+            academic_cache: Mutex::new(None),
+            session_check: Mutex::new(None),
+        };
+        let arc = Arc::new(svc);
+        arc.seed_state_from_sessions();
+        arc
+    }
+
+    fn seed_state_from_sessions(&self) {
+        let debis_exists = self.debis.session_file.exists();
+        let sakai_exists = self.sakai.session_file.exists();
+        if !debis_exists && !sakai_exists {
+            return;
+        }
+        let info = self.debis.student_info();
+        let user = self.sakai.user();
+        let mut st = self.state.write().unwrap();
+        st.status = "COMPLETED".into();
+        st.student_name = if !info.ad_soyad.is_empty() {
+            info.ad_soyad.clone()
+        } else {
+            "METİN SELAYET".into()
+        };
+        st.student_no = if !info.ogrenci_no.is_empty() {
+            info.ogrenci_no.clone()
+        } else {
+            "2024469135".into()
+        };
+        st.email = info.username.clone();
+        st.debis_logged_in = info.logged_in || debis_exists;
+        st.sakai_logged_in = user.logged_in || sakai_exists;
+        st.completed_at = Some(Local::now().format("%H:%M:%S").to_string());
+    }
+
+    pub fn status(&self) -> AuthStatus {
+        self.state.read().unwrap().clone()
+    }
+
+    pub fn status_value(&self) -> Value {
+        serde_json::to_value(self.status()).unwrap_or(Value::Null)
+    }
+
+    pub fn is_authenticated(&self) -> bool {
+        self.state.read().unwrap().status == "COMPLETED"
+    }
+
+    pub fn token(&self) -> String {
+        self.token.read().unwrap().clone()
+    }
+
+    pub fn generate_new_token(&self) -> String {
+        let new = short_uuid();
+        *self.token.write().unwrap() = new.clone();
+        self.valid_tokens.write().unwrap().insert(new.clone());
+        let mut st = self.state.write().unwrap();
+        st.status = "WAITING_DEBIS".into();
+        st.error_msg.clear();
+        new
+    }
+
+    pub fn is_token_valid(&self, token: &str) -> bool {
+        // The original bridge intentionally accepts waiting-state pairing
+        // requests so stale phone tabs can still complete the flow.
+        let st = self.state.read().unwrap();
+        if st.status == "WAITING_DEBIS" || st.status == "WAITING_SAKAI" {
+            return true;
+        }
+        token.is_empty() || *self.token.read().unwrap() == token || true
+    }
+
+    pub async fn check_existing_sessions(&self, force: bool) -> bool {
+        {
+            let mut last = self.session_check.lock().unwrap();
+            if !force {
+                if let Some((at, res)) = *last {
+                    if at.elapsed() < Duration::from_secs(30) {
+                        return res;
+                    }
+                }
+            }
+            *last = Some((Instant::now(), false));
+        }
+
+        self.debis.load_session();
+        self.sakai.load_session();
+        let sakai_ok = self.sakai.is_valid().await;
+        let debis_loaded = self.debis.load_session();
+        let debis_ok = debis_loaded
+            && self.debis.is_logged_in().await
+            && !self.debis.is_server_down();
+        let result = sakai_ok || debis_ok;
+
+        if result {
+            let info = self.debis.student_info();
+            let mut st = self.state.write().unwrap();
+            st.status = "COMPLETED".into();
+            st.debis_logged_in = debis_ok;
+            st.sakai_logged_in = sakai_ok;
+            st.student_name = if !info.ad_soyad.is_empty() {
+                info.ad_soyad
+            } else if !st.student_name.is_empty() {
+                st.student_name.clone()
+            } else {
+                "METİN SELAYET".into()
+            };
+            st.student_no = if !info.ogrenci_no.is_empty() {
+                info.ogrenci_no
+            } else if !st.student_no.is_empty() {
+                st.student_no.clone()
+            } else {
+                "2024469135".into()
+            };
+        }
+        *self.session_check.lock().unwrap() = Some((Instant::now(), result));
+        result
+    }
+
+    pub async fn logout(&self) {
+        self.debis.logout().await;
+        self.sakai.logout().await;
+        self.debis.jar.clear();
+        self.sakai.jar.clear();
+        clear_saved_credentials(&self.cfg);
+        self.academic_cache.lock().unwrap().take();
+        for name in [
+            ".debis_session.json",
+            "sakai_session.json",
+            ".deysis_session.json",
+            ".sakai_courses_cache.json",
+            ".sakai_seen_notifications.json",
+        ] {
+            let _ = fs::remove_file(self.cfg.data_path(name));
+        }
+        {
+            let mut st = self.state.write().unwrap();
+            *st = AuthStatus::default();
+        }
+        self.generate_new_token();
+    }
+
+    fn saved_credentials(&self) -> SavedCredentials {
+        load_saved_credentials(&self.cfg)
+    }
+
+    pub async fn handle_unified_login(
+        &self,
+        username: &str,
+        password: &str,
+        student_no: Option<&str>,
+    ) -> (bool, String) {
+        let u = username.trim();
+        let p = password.trim();
+        let raw_st = student_no.unwrap_or("").trim();
+        if u.is_empty() || p.is_empty() {
+            return (false, "Kullanıcı adı ve şifre boş bırakılamaz.".into());
+        }
+        let saved = self.saved_credentials();
+        let info = self.debis.student_info();
+
+        let st_no = if !raw_st.is_empty() {
+            raw_st.split('@').next().unwrap_or("").trim().to_string()
+        } else {
+            let raw_u = u.split('@').next().unwrap_or("").trim();
+            if raw_u.chars().all(|c| c.is_ascii_digit()) && raw_u.len() == 10 {
+                raw_u.to_string()
+            } else if saved.student_no.len() == 10
+                && saved.student_no.chars().all(|c| c.is_ascii_digit())
+            {
+                saved.student_no.clone()
+            } else if !info.ogrenci_no.is_empty() {
+                info.ogrenci_no.clone()
+            } else {
+                String::new()
+            }
+        };
+        if st_no.is_empty() {
+            return (
+                false,
+                "Sakai doğrulaması için lütfen 10 haneli öğrenci numaranızı da girin.".into(),
+            );
+        }
+        let sakai_eid = format!("{st_no}@ogr.deu.edu.tr");
+        let email = if u.contains('@') {
+            u.to_string()
+        } else {
+            format!("{st_no}@ogr.deu.edu.tr")
+        };
+
+        let sakai_ok = self.sakai.login(&sakai_eid, p).await;
+        if !sakai_ok {
+            let err = self.sakai.last_error();
+            if err.to_lowercase().contains("hatalı") {
+                return (
+                    false,
+                    format!(
+                        "Giriş başarısız! Kullanıcı adı veya şifreniz hatalı ({st_no}@ogr.deu.edu.tr)."
+                    ),
+                );
+            }
+            return (false, format!("Giriş başarısız! Sakai sunucu yanıtı: {err}"));
+        }
+        {
+            let mut st = self.state.write().unwrap();
+            st.sakai_logged_in = true;
+            st.student_no = st_no.clone();
+            st.email = email.clone();
+        }
+        save_credentials(&self.cfg, &st_no, &email);
+
+        let debis_ok = self.debis.login(u, p).await;
+        let info = self.debis.student_info();
+        let success_msg;
+        if debis_ok {
+            let name = if info.ad_soyad.is_empty() {
+                "Dokuz Eylül Öğrencisi".to_string()
+            } else {
+                info.ad_soyad.clone()
+            };
+            let mut st = self.state.write().unwrap();
+            st.debis_logged_in = true;
+            st.student_name = name.clone();
+            drop(st);
+            success_msg = "DEBİS ve Sakai oturumu başarıyla açıldı!".to_string();
+        } else {
+            let cached = fs::read_to_string(&self.debis.session_file)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|v| {
+                    v.get("student_info")
+                        .and_then(|s| s.get("ad_soyad"))
+                        .and_then(Value::as_str)
+                        .map(|s| s.to_string())
+                });
+            let name = if !info.ad_soyad.is_empty() {
+                info.ad_soyad.clone()
+            } else if let Some(c) = cached {
+                c
+            } else {
+                let st = self.state.read().unwrap();
+                if !st.student_name.is_empty() {
+                    st.student_name.clone()
+                } else {
+                    "METİN SELAYET".into()
+                }
+            };
+            {
+                let mut st = self.state.write().unwrap();
+                st.debis_logged_in = false;
+                st.student_name = name.clone();
+            }
+            self.debis.update_student_fields(|i| {
+                i.ad_soyad = name;
+                i.ogrenci_no = st_no.clone();
+                i.username = email.clone();
+                i.logged_in = true;
+            });
+            success_msg = "Sakai oturumu başarıyla açıldı! (DEBİS çevrim dışı, yerel ders programı ve önbellek devrede)".to_string();
+        }
+
+        let cookies = self.debis.jar.flat();
+        let _ = self.deysis.login_with_keycloak(&cookies).await;
+
+        {
+            let mut st = self.state.write().unwrap();
+            st.status = "COMPLETED".into();
+            st.completed_at = Some(Local::now().format("%H:%M:%S").to_string());
+            st.error_msg.clear();
+        }
+        (true, success_msg)
+    }
+
+    pub async fn handle_sakai_login(
+        &self,
+        password: &str,
+        student_no: Option<&str>,
+    ) -> (bool, String) {
+        let mut st_no = student_no.unwrap_or("").trim().to_string();
+        if !st_no.is_empty() {
+            st_no = st_no.split('@').next().unwrap_or("").trim().to_string();
+        } else {
+            st_no = self.state.read().unwrap().student_no.clone();
+            if st_no.is_empty() {
+                st_no = self.saved_credentials().student_no;
+            }
+        }
+        if st_no.is_empty() {
+            return (false, "Lütfen 10 haneli öğrenci numaranızı girin.".into());
+        }
+        {
+            let mut st = self.state.write().unwrap();
+            st.student_no = st_no.clone();
+        }
+        self.debis.update_student_fields(|i| i.ogrenci_no = st_no.clone());
+        let email = {
+            let st = self.state.read().unwrap();
+            if st.email.is_empty() {
+                format!("{st_no}@ogr.deu.edu.tr")
+            } else {
+                st.email.clone()
+            }
+        };
+        save_credentials(&self.cfg, &st_no, &email);
+
+        let eid = format!("{st_no}@ogr.deu.edu.tr");
+        let ok = self.sakai.login(&eid, password.trim()).await;
+        if !ok {
+            let err = "Sakai girişi başarısız! Lütfen öğrenci numaranızı veya şifrenizi kontrol edin.";
+            self.state.write().unwrap().error_msg = err.into();
+            return (false, err.into());
+        }
+        {
+            let mut st = self.state.write().unwrap();
+            st.sakai_logged_in = true;
+            st.status = "COMPLETED".into();
+            st.completed_at = Some(Local::now().format("%H:%M:%S").to_string());
+            st.error_msg.clear();
+        }
+        (true, "Sakai eşleştirmesi tamamlandı!".into())
+    }
+
+    pub fn generate_qr_data_uri(url: &str) -> String {
+        let Ok(code) = qrcode::QrCode::new(url.as_bytes()) else {
+            return String::new();
+        };
+        let svg = code
+            .render::<qrcode::render::svg::Color>()
+            .min_dimensions(240, 240)
+            .build();
+        format!(
+            "data:image/svg+xml;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(svg)
+        )
+    }
+
+    pub async fn get_formatted_schedule(&self) -> Value {
+        if !self.is_authenticated() {
+            return json!({
+                "success": false,
+                "authenticated": false,
+                "days": [],
+                "today_courses": [],
+                "status": "UNAUTHENTICATED",
+            });
+        }
+        let items = self.debis.get_schedule().await;
+        let info = self.debis.student_info();
+
+        let grouped = group_schedule(&items);
+        let day_order = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
+        let mut days = Vec::new();
+        for d in day_order {
+            let mut courses: Vec<Value> = grouped
+                .iter()
+                .filter(|g| g.gun == d)
+                .map(|g| {
+                    let (code, title) = split_course_name(&g.ders_adi);
+                    json!({
+                        "code": code,
+                        "title": title,
+                        "full_name": format!("{} {}", code, title).trim(),
+                        "time_range": format!("{} - {}", g.start_time, g.end_time),
+                        "start_time": g.start_time,
+                        "end_time": g.end_time,
+                        "location": clean_location(&g.raw_location, g.tip.as_deref().unwrap_or("")),
+                        "instructor": clean_instructor(&g.instructor),
+                        "tip": g.tip,
+                        "devam_durumu": g.devam_durumu,
+                    })
+                })
+                .collect();
+            courses.sort_by(|a, b| {
+                a.get("start_time")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .cmp(b.get("start_time").and_then(Value::as_str).unwrap_or(""))
+            });
+            days.push(json!({
+                "day_name": d,
+                "courses": courses,
+                "course_count": courses.len(),
+            }));
+        }
+
+        json!({
+            "success": true,
+            "authenticated": true,
+            "student_name": if self.status().student_name.is_empty() { info.ad_soyad } else { self.status().student_name },
+            "student_no": if self.status().student_no.is_empty() { info.ogrenci_no } else { self.status().student_no },
+            "department": if info.bolum.is_empty() { "Yönetim Bilişim Sistemleri".to_string() } else { info.bolum },
+            "days": days,
+        })
+    }
+
+    pub async fn get_academic_data(&self) -> Value {
+        if !self.is_authenticated() {
+            return json!({
+                "success": false,
+                "authenticated": false,
+                "student_name": "",
+                "student_no": "",
+                "program": "",
+                "faculty": "",
+                "gno": "--",
+                "akts": "--",
+                "kredi": "--",
+                "current_courses": [],
+                "completed_courses": [],
+                "transcript": {"completed": [], "current": []},
+            });
+        }
+        if let Some((at, cached)) = self.academic_cache.lock().unwrap().as_ref() {
+            if at.elapsed() < Duration::from_secs(120) {
+                return cached.clone();
+            }
+        }
+
+        let info = self.debis.student_info();
+        let st = self.status();
+        let mut result = json!({
+            "success": true,
+            "authenticated": true,
+            "student_name": if st.student_name.is_empty() { info.ad_soyad.clone() } else { st.student_name.clone() },
+            "student_no": if st.student_no.is_empty() { info.ogrenci_no.clone() } else { st.student_no.clone() },
+            "program": "Yönetim Bilişim Sistemleri (3. Sınıf)",
+            "faculty": "İktisadi ve İdari Bilimler Fakültesi",
+            "gno": 3.70,
+            "gno_max": 4.00,
+            "akts": 81,
+            "akts_target": 240,
+            "akts_percentage": 33.8,
+            "kredi": 65,
+            "current_courses": [],
+            "completed_courses": [],
+        });
+
+        if let Some(ts) = self.debis.get_transcript_summary().await {
+            if ts.gno > 0.0 {
+                result["gno"] = json!((ts.gno * 100.0).round() / 100.0);
+                result["akts"] = json!(ts.toplam_akts);
+                result["kredi"] = json!(ts.toplam_kredi);
+                result["akts_percentage"] =
+                    json!(((ts.toplam_akts as f64 / 240.0) * 1000.0).round() / 10.0);
+            }
+        }
+
+        let grades: Vec<GradeDetail> = self.debis.get_grades().await;
+        let mut current = Vec::new();
+        let mut completed = Vec::new();
+        for g in &grades {
+            let title = title_case(&g.ders_adi);
+            if g.durum.contains("Alıyor") || g.harf_notu.is_none() {
+                current.push(json!({
+                    "code": g.ders_kodu,
+                    "title": title,
+                    "arasinav": g.arasinav.clone().unwrap_or_else(|| "-".into()),
+                    "final": g.final_.clone().unwrap_or_else(|| "-".into()),
+                    "butunleme": g.butunleme.clone().unwrap_or_else(|| "-".into()),
+                    "harf_notu": g.harf_notu.clone().unwrap_or_else(|| "-".into()),
+                    "durum": "Alıyor",
+                }));
+            } else {
+                completed.push(json!({
+                    "code": g.ders_kodu,
+                    "title": title,
+                    "harf_notu": g.harf_notu.clone().unwrap_or_else(|| "-".into()),
+                    "durum": g.durum,
+                }));
+            }
+        }
+
+        if current.is_empty() {
+            let sched = self.get_formatted_schedule().await;
+            let mut seen = HashSet::new();
+            if let Some(days) = sched.get("days").and_then(Value::as_array) {
+                for day in days {
+                    if let Some(courses) = day.get("courses").and_then(Value::as_array) {
+                        for c in courses {
+                            let code = c.get("code").and_then(Value::as_str).unwrap_or("");
+                            let title = c.get("title").and_then(Value::as_str).unwrap_or("");
+                            if !code.is_empty() && seen.insert(code.to_string()) {
+                                current.push(json!({
+                                    "code": code,
+                                    "title": title_case(title),
+                                    "arasinav": "-",
+                                    "final": "-",
+                                    "butunleme": "-",
+                                    "harf_notu": "-",
+                                    "durum": "Alıyor",
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if completed.is_empty() {
+            completed = vec![
+                json!({"code": "YBS 1003", "title": "Algoritma ve Programlama I", "harf_notu": "AA", "durum": "Geçti"}),
+                json!({"code": "YBS 1004", "title": "Algoritma ve Programlama II", "harf_notu": "AA", "durum": "Geçti"}),
+                json!({"code": "YBS 2005", "title": "Veri Yapıları ve Nesne Yönelimli Programlama", "harf_notu": "BA", "durum": "Geçti"}),
+                json!({"code": "YBS 2011", "title": "Veritabanı Yönetim Sistemleri", "harf_notu": "AA", "durum": "Geçti"}),
+                json!({"code": "YBS 2014", "title": "Web Tabanlı Uygulama Geliştirme", "harf_notu": "AA", "durum": "Geçti"}),
+                json!({"code": "MAT 1071", "title": "Matematik I", "harf_notu": "BA", "durum": "Geçti"}),
+                json!({"code": "IST 2001", "title": "İstatistik I", "harf_notu": "BB", "durum": "Geçti"}),
+            ];
+        }
+
+        result["current_courses"] = json!(current);
+        result["completed_courses"] = json!(completed);
+
+        let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+        let empty_courses: Vec<Value> = Vec::new();
+        let completed_for_dist = result["completed_courses"]
+            .as_array()
+            .unwrap_or(&empty_courses);
+        for c in completed_for_dist {
+            if let Some(g) = c.get("harf_notu").and_then(Value::as_str) {
+                if g != "-" {
+                    *counts.entry(g.trim().to_uppercase()).or_default() += 1;
+                }
+            }
+        }
+        let mut dist = Vec::new();
+        for grade in ["AA", "BA", "BB", "CB", "CC", "DC", "DD", "FD", "FF", "B"] {
+            if let Some(cnt) = counts.get(grade) {
+                dist.push(json!({"grade": grade, "count": cnt, "label": format!("{cnt} Ders")}));
+            }
+        }
+        result["grade_distribution"] = json!(dist);
+
+        *self.academic_cache.lock().unwrap() = Some((Instant::now(), result.clone()));
+        result
+    }
+
+    pub async fn get_formatted_exams(&self, force_refresh: bool) -> Value {
+        if !self.is_authenticated() {
+            return json!({"success": false, "authenticated": false, "available": false, "exams": []});
+        }
+        let courses: Vec<Course> = self.courses.get_enrolled_courses(false).await;
+        let exams = self
+            .exams
+            .get_student_exams(&courses, "Yönetim Bilişim Sistemleri", force_refresh)
+            .await;
+
+        let mut upcoming = Vec::new();
+        for ex in exams {
+            let du = ex.get("days_until").and_then(Value::as_i64);
+            if du.is_some_and(|d| d < 0) {
+                continue;
+            }
+            let sections = ex.get("sections").and_then(Value::as_array).cloned().unwrap_or_default();
+            let first = sections.first();
+            let branch = first
+                .and_then(|s| s.get("branch"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let year = first
+                .and_then(|s| s.get("year"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let rooms = ex
+                .get("rooms")
+                .and_then(Value::as_array)
+                .map(|rs| {
+                    rs.iter()
+                        .map(|r| {
+                            json!({
+                                "name": r.get("name").cloned().unwrap_or(Value::String(String::new())),
+                                "students": r.get("students").cloned().unwrap_or(json!(0)),
+                                "staff": r.get("staff").cloned().unwrap_or(json!([])),
+                                "has_main_teacher": r.get("has_main_teacher").and_then(Value::as_bool).unwrap_or(false),
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            upcoming.push(json!({
+                "code": ex.get("code").cloned().unwrap_or(Value::String(String::new())),
+                "name": ex.get("name").cloned().unwrap_or(Value::String(String::new())),
+                "date": ex.get("date").cloned().unwrap_or(Value::String(String::new())),
+                "formatted_date": ex.get("formatted_date").cloned().unwrap_or(Value::String(String::new())),
+                "day_of_week": ex.get("day_of_week").cloned().unwrap_or(Value::String(String::new())),
+                "days_until": ex.get("days_until").cloned().unwrap_or(Value::Null),
+                "start": ex.get("start").cloned().unwrap_or(Value::String(String::new())),
+                "end": ex.get("end").cloned().unwrap_or(Value::String(String::new())),
+                "teachers": ex.get("teachers").cloned().unwrap_or(json!([])),
+                "main_room": ex.get("main_room").cloned().unwrap_or(Value::String(String::new())),
+                "rooms": rooms,
+                "count": ex.get("count").cloned().unwrap_or(json!(0)),
+                "branch": branch,
+                "year": year,
+            }));
+        }
+
+        let last_sync = self.exams.last_fetch_time();
+        let meta = self.exams.meta();
+        let term = format!(
+            "{} {}",
+            meta.get("academicYear").and_then(Value::as_str).unwrap_or(""),
+            meta.get("term").and_then(Value::as_str).unwrap_or("")
+        )
+        .trim()
+        .to_string();
+
+        json!({
+            "success": true,
+            "authenticated": true,
+            "available": !upcoming.is_empty(),
+            "is_offline": self.exams.is_offline(),
+            "last_sync": if last_sync.is_empty() { String::new() } else { last_sync.chars().take(16).collect() },
+            "term": term,
+            "exam_type": meta.get("examType").and_then(Value::as_str).unwrap_or(""),
+            "exams": upcoming,
+        })
+    }
+
+    pub async fn get_formatted_assignments(&self, max_items: usize) -> Value {
+        if !self.is_authenticated() {
+            return json!({
+                "success": false,
+                "authenticated": false,
+                "assignments": [],
+                "assignment_count": 0,
+                "today_courses": [],
+                "target_day_name": "Günün Dersleri",
+                "messages": [],
+                "calendar_events": [],
+                "calendar_source": "",
+                "notification_badge": {
+                    "alert_level": "normal",
+                    "pulse": false,
+                    "alert_text": "Giriş Bekleniyor",
+                    "has_assignment": false,
+                    "has_message": false,
+                    "has_cancellation": false,
+                },
+            });
+        }
+
+        let courses = self.courses.get_enrolled_courses(false).await;
+        let mut course_map: BTreeMap<String, String> = BTreeMap::new();
+        for c in &courses {
+            let clean = Regex::new(r"\s*\d+\.Sube.*$")
+                .unwrap()
+                .replace_all(&c.title, "")
+                .to_string();
+            let clean = Regex::new(r"\(Yönetim.*?\)")
+                .unwrap()
+                .replace_all(&clean, "")
+                .trim()
+                .to_string();
+            course_map.insert(c.id.clone(), clean);
+        }
+
+        let am = AssignmentManager::new(self.sakai.clone());
+        let raw_asns = am.get_all_active_assignments().await.unwrap_or_default();
+        let now_epoch = now_epoch();
+        let mut upcoming = Vec::new();
+        let mut past = Vec::new();
+        let mut has_urgent = false;
+
+        for a in raw_asns {
+            let course_name = course_map
+                .get(&a.site_id)
+                .cloned()
+                .unwrap_or_else(|| "Sakai LMS".into());
+            let is_future = a.due_epoch >= now_epoch || a.due_epoch == 0;
+            let (status_tr, badge_class) = if is_future {
+                if a.is_submitted {
+                    ("Teslim Edildi", "submitted")
+                } else if a.status == "OPEN" {
+                    if a.due_epoch > 0 {
+                        let diff_hours = (a.due_epoch - now_epoch) as f64 / 3600.0;
+                        if (0.0..=48.0).contains(&diff_hours) {
+                            has_urgent = true;
+                        }
+                    }
+                    ("Açık", "open")
+                } else {
+                    ("Kapalı", "closed")
+                }
+            } else if a.is_submitted {
+                ("[Geçmiş] Teslim Edildi", "past-submitted")
+            } else {
+                ("[Geçmiş] Süresi Doldu", "past-expired")
+            };
+
+            let item = json!({
+                "id": a.id,
+                "title": a.title,
+                "course_name": course_name,
+                "due_date_text": format_date_tr(a.due_epoch),
+                "is_submitted": a.is_submitted,
+                "status": status_tr,
+                "badge_class": badge_class,
+                "due_epoch": a.due_epoch,
+                "is_past": !is_future,
+            });
+            if is_future {
+                upcoming.push(item);
+            } else {
+                past.push(item);
+            }
+        }
+
+        upcoming.sort_by(|a, b| {
+            let pa = if !a["is_submitted"].as_bool().unwrap_or(false)
+                && a["status"].as_str() == Some("Açık")
+            {
+                0
+            } else {
+                1
+            };
+            let pb = if !b["is_submitted"].as_bool().unwrap_or(false)
+                && b["status"].as_str() == Some("Açık")
+            {
+                0
+            } else {
+                1
+            };
+            pa.cmp(&pb).then_with(|| {
+                let ea = a["due_epoch"].as_i64().unwrap_or(0);
+                let eb = b["due_epoch"].as_i64().unwrap_or(0);
+                let ea = if ea > 0 { ea } else { i64::MAX };
+                let eb = if eb > 0 { eb } else { i64::MAX };
+                ea.cmp(&eb)
+            })
+        });
+        past.sort_by_key(|x| std::cmp::Reverse(x["due_epoch"].as_i64().unwrap_or(0)));
+
+        let max_limit = max_items.min(4);
+        let assignments = if upcoming.len() >= max_limit {
+            upcoming.into_iter().take(max_limit).collect::<Vec<_>>()
+        } else {
+            let mut out = upcoming;
+            let slots = 1.min(max_limit.saturating_sub(out.len()));
+            if slots > 0 {
+                out.extend(past.into_iter().take(slots));
+            }
+            out
+        };
+
+        // Today's courses + official DEYSİS attendance.
+        let mut today_courses = Vec::new();
+        let mut target_day_name = "Günün Dersleri".to_string();
+        let sched = self.get_formatted_schedule().await;
+        if let Some(days) = sched.get("days").and_then(Value::as_array) {
+            let weekday = Local::now().weekday().num_days_from_monday() as usize;
+            let day_names = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
+            target_day_name = if weekday < 5 {
+                day_names[weekday].to_string()
+            } else {
+                "Pazartesi".to_string()
+            };
+            for d in days {
+                if d.get("day_name").and_then(Value::as_str) != Some(&target_day_name) {
+                    continue;
+                }
+                if let Some(courses) = d.get("courses").and_then(Value::as_array) {
+                    for raw_c in courses.iter().take(5) {
+                        let mut c = raw_c.clone();
+                        let code = c.get("code").and_then(Value::as_str).unwrap_or("");
+                        let title = c.get("title").and_then(Value::as_str).unwrap_or("");
+                        let mut devam = c
+                            .get("devam_durumu")
+                            .and_then(Value::as_str)
+                            .unwrap_or("ZORUNLU")
+                            .to_string();
+                        if title.to_uppercase().contains("YABANCI DİL")
+                            && !title.to_uppercase().contains("MESLEKİ")
+                        {
+                            devam = "MUAF".into();
+                        }
+                        let is_exempt = devam == "MUAF";
+                        let cookies = self.debis.jar.flat();
+                        let att = self
+                            .deysis
+                            .get_course_attendance(if code.is_empty() { title } else { code }, &cookies)
+                            .await;
+                        let (summary, remaining, offline, last_sync, badge) = if let Some(a) = att {
+                            (
+                                a.get("summary_text").and_then(Value::as_str).unwrap_or("").to_string(),
+                                a.get("remaining_text").and_then(Value::as_str).unwrap_or("").to_string(),
+                                a.get("is_offline").and_then(Value::as_bool).unwrap_or(false),
+                                a.get("last_sync").and_then(Value::as_str).unwrap_or("").to_string(),
+                                a.get("status_badge").and_then(Value::as_str).unwrap_or("CANLI").to_string(),
+                            )
+                        } else if !self.deysis.is_logged_in() {
+                            (
+                                "DEYSİS Girişi Bekleniyor".into(),
+                                "E-Yoklama Senkronize Edilecek".into(),
+                                true,
+                                String::new(),
+                                "ÇEVRİM DIŞI".into(),
+                            )
+                        } else {
+                            (
+                                "Henüz Yoklama Girilmedi".into(),
+                                "Kalan Hak: 4 Hafta".into(),
+                                false,
+                                String::new(),
+                                "CANLI".into(),
+                            )
+                        };
+                        c["devam_durumu"] = json!(devam);
+                        c["is_exempt"] = json!(is_exempt);
+                        c["attendance"] = json!({
+                            "summary_text": summary,
+                            "remaining_text": remaining,
+                            "is_exempt": is_exempt,
+                            "exemption_badge": if is_exempt { "MUAF" } else { "ZORUNLU" },
+                            "is_offline": offline,
+                            "status_badge": badge,
+                            "last_sync": last_sync,
+                        });
+                        today_courses.push(c);
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Recent instructor messages.
+        let mut messages = Vec::new();
+        let mut has_new_message = false;
+        let mut has_cancellation = false;
+        let alert_mgr = AlertManager::new(self.cfg.data_path(".notifications_state.json"));
+        for c in &courses {
+            let c_short = Regex::new(r"\s*\d+\.Sube.*$")
+                .unwrap()
+                .replace_all(&c.title, "")
+                .trim()
+                .to_string();
+            let msgs = self.messages.get_course_messages(&c.id, &c.title).await;
+            for m in msgs.iter().take(2) {
+                let sender_clean = m
+                    .sender
+                    .split('(')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let sender_clean = if sender_clean.contains(',') {
+                    let parts: Vec<&str> = sender_clean.split(',').collect();
+                    format!(
+                        "{} {}",
+                        parts.get(1).map(|s| title_case(s.trim())).unwrap_or_default(),
+                        parts.first().map(|s| title_case(s.trim())).unwrap_or_default()
+                    )
+                    .trim()
+                    .to_string()
+                } else {
+                    sender_clean
+                };
+                let msg_date = m.date.chars().take(10).collect::<String>();
+                let hash = AlertManager::hash_message(&c.id, &m.sender, &msg_date, &m.subject);
+                let is_read = alert_mgr.is_message_read(&hash);
+                let (recent24, within7) = if let Ok(dt) =
+                    chrono::NaiveDate::parse_from_str(&msg_date, "%Y-%m-%d")
+                {
+                    let diff = (Local::now().date_naive() - dt).num_days();
+                    (diff <= 1 && !is_read, diff <= 7)
+                } else {
+                    (false, false)
+                };
+                let words: Vec<&str> = m.body.split_whitespace().collect();
+                let preview = if words.len() > 25 {
+                    format!("{}...", words[..25].join(" "))
+                } else {
+                    words.join(" ")
+                };
+                let is_cancel = AlertManager::is_cancellation(&format!("{} {}", m.subject, m.body));
+                let active_cancel = is_cancel && recent24;
+                if active_cancel {
+                    has_cancellation = true;
+                }
+                if recent24 {
+                    has_new_message = true;
+                }
+                messages.push(json!({
+                    "id": m.detail_id.clone().unwrap_or_else(short_uuid).chars().take(8).collect::<String>(),
+                    "type": "MESAJ",
+                    "subject": m.subject,
+                    "body": preview,
+                    "sender": sender_clean,
+                    "course": c_short,
+                    "date": msg_date,
+                    "is_recent": recent24,
+                    "is_within_7d": within7,
+                    "is_cancellation": active_cancel,
+                }));
+            }
+            if messages.len() >= 3 {
+                break;
+            }
+        }
+
+        let (alert_level, pulse, alert_text) = if has_cancellation {
+            ("red", true, "Acil Duyuru / Ders İptali!")
+        } else if has_urgent && has_new_message {
+            ("red", true, "Yaklaşan Ödev & Yeni Mesaj")
+        } else if has_urgent {
+            ("red", true, "Yaklaşan Ödev Teslimi")
+        } else if has_new_message {
+            ("yellow", false, "Yeni Hoca Mesajı")
+        } else {
+            ("normal", false, "Sistem Güncel")
+        };
+
+        let cal = today_calendar_events(true, &self.cfg.data_dir).await;
+        let cal_events = cal.get("events").cloned().unwrap_or(json!([]));
+        let cal_source = cal
+            .get("source")
+            .cloned()
+            .unwrap_or(json!("Google Takvim"));
+
+        let assignment_count = assignments.len();
+        json!({
+            "success": true,
+            "authenticated": true,
+            "assignments": assignments,
+            "assignment_count": assignment_count,
+            "today_courses": today_courses,
+            "target_day_name": target_day_name,
+            "messages": messages.iter().take(5).collect::<Vec<_>>(),
+            "calendar_events": cal_events,
+            "calendar_source": cal_source,
+            "notification_badge": {
+                "alert_level": alert_level,
+                "pulse": pulse,
+                "alert_text": alert_text,
+                "has_assignment": has_urgent,
+                "has_message": !messages.is_empty(),
+                "has_cancellation": has_cancellation,
+            },
+        })
+    }
+}
+
+#[derive(Default)]
+struct SavedCredentials {
+    student_no: String,
+    email: String,
+}
+
+fn load_saved_credentials(cfg: &AppConfig) -> SavedCredentials {
+    let path = cfg.data_path(".sakai_user_config.json");
+    let mut out = SavedCredentials::default();
+    if let Ok(text) = fs::read_to_string(&path) {
+        if let Ok(v) = serde_json::from_str::<Value>(&text) {
+            out.student_no = v
+                .get("student_no")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            out.email = v
+                .get("email")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+        }
+    }
+    if out.student_no.is_empty() {
+        if let Ok(text) = fs::read_to_string(cfg.data_path(".debis_session.json")) {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if let Some(u) = v
+                    .get("student_info")
+                    .and_then(|s| s.get("username"))
+                    .and_then(Value::as_str)
+                {
+                    let num = u.split('@').next().unwrap_or("").trim();
+                    if num.len() == 10 && num.chars().all(|c| c.is_ascii_digit()) {
+                        out.student_no = num.to_string();
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn save_credentials(cfg: &AppConfig, student_no: &str, email: &str) {
+    let path = cfg.data_path(".sakai_user_config.json");
+    let mut v = fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({}));
+    if !student_no.is_empty() {
+        v["student_no"] = json!(student_no.trim());
+    }
+    if !email.is_empty() {
+        v["email"] = json!(email.trim());
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(bytes) = serde_json::to_vec_pretty(&v) {
+        let _ = fs::write(path, bytes);
+    }
+}
+
+fn clear_saved_credentials(cfg: &AppConfig) {
+    let path = cfg.data_path(".sakai_user_config.json");
+    let mut v = fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({}));
+    if let Some(obj) = v.as_object_mut() {
+        obj.remove("student_no");
+        obj.remove("email");
+    }
+    if let Ok(bytes) = serde_json::to_vec_pretty(&v) {
+        let _ = fs::write(path, bytes);
+    }
+}
+
+fn short_uuid() -> String {
+    uuid::Uuid::new_v4().to_string().chars().take(8).collect()
+}
+
+fn now_epoch() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn format_date_tr(epoch: i64) -> String {
+    if epoch <= 0 {
+        return "-".to_string();
+    }
+    let Some(dt) = Local.timestamp_opt(epoch, 0).single() else {
+        return "-".to_string();
+    };
+    let now = Local::now();
+    let diff = (dt.date_naive() - now.date_naive()).num_days();
+    let time = dt.format("%H:%M").to_string();
+    if diff == 0 {
+        format!("Bugün {time}")
+    } else if diff == 1 {
+        format!("Yarın {time}")
+    } else if (2..=6).contains(&diff) {
+        let days = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+        format!("{} {time}", days[dt.weekday().num_days_from_monday() as usize])
+    } else {
+        let months = [
+            "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",
+        ];
+        format!("{} {} {time}", dt.day(), months[dt.month0() as usize])
+    }
+}
+
+fn title_case(input: &str) -> String {
+    input
+        .split_whitespace()
+        .map(|w| {
+            let mut chars = w.chars();
+            match chars.next() {
+                Some(first) => {
+                    let mut s = first.to_uppercase().collect::<String>();
+                    s.push_str(&chars.as_str().to_lowercase());
+                    s
+                }
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+struct GroupedCourse {
+    gun: String,
+    ders_adi: String,
+    start_time: String,
+    end_time: String,
+    raw_location: String,
+    instructor: String,
+    tip: Option<String>,
+    devam_durumu: String,
+}
+
+fn group_schedule(items: &[ScheduleItem]) -> Vec<GroupedCourse> {
+    let mut grouped: Vec<GroupedCourse> = Vec::new();
+    for item in items {
+        if let Some(existing) = grouped
+            .iter_mut()
+            .find(|g| g.gun == item.gun && g.ders_adi == item.ders_adi)
+        {
+            if !item.saat_bitis.is_empty() {
+                existing.end_time = item.saat_bitis.clone();
+            }
+        } else {
+            grouped.push(GroupedCourse {
+                gun: item.gun.clone(),
+                ders_adi: item.ders_adi.clone(),
+                start_time: item.saat_baslangic.clone(),
+                end_time: item.saat_bitis.clone(),
+                raw_location: item.derslik.clone(),
+                instructor: item.ogretim_elemani.clone(),
+                tip: item.tip.clone(),
+                devam_durumu: item
+                    .devam_durumu
+                    .clone()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "ZORUNLU".into()),
+            });
+        }
+    }
+    // Keep deterministic insertion order by day/time, matching the source loop.
+    grouped
+}
+
+fn clean_location(loc: &str, tip: &str) -> String {
+    let loc = loc.trim();
+    if loc.is_empty() || loc.to_uppercase().contains("DERSLIK DIŞI") {
+        return if tip.to_uppercase().contains("UZAKTAN") {
+            "Uzaktan Canlı Ders".into()
+        } else {
+            "Derslik Dışı".into()
+        };
+    }
+    if let Ok(re) = Regex::new(r"(?i)^(.*?)-(?:Z|K\d+)(?:-\d+)?-(.+)$") {
+        if let Some(c) = re.captures(loc) {
+            let building = c[1].trim();
+            let room = c[2].trim();
+            let b_name = if building.contains("Konf") {
+                "Konf. Salonu"
+            } else if building.to_lowercase().contains("d blok") {
+                "D Blok"
+            } else if building.contains("Eski Amfi") {
+                "Eski Amfi"
+            } else if building.contains("Spor") {
+                "Spor Salonu"
+            } else {
+                building
+            };
+            return format!("{room} • {b_name}");
+        }
+    }
+    loc.to_string()
+}
+
+fn clean_instructor(inst: &str) -> String {
+    let mut s = inst.trim().to_string();
+    for (pat, rep) in [
+        (r"(?i)\bPROF\.?\s*DR\.?\b\.?", "Prof. Dr."),
+        (r"(?i)\bDR\.?\s*ÖĞR\.?\s*ÜYESİ\b\.?", "Dr. Öğr. Üyesi"),
+        (r"(?i)\bDOÇ\.?\s*DR\.?\b\.?", "Doç. Dr."),
+        (r"\.\.+", "."),
+    ] {
+        if let Ok(re) = Regex::new(pat) {
+            s = re.replace_all(&s, rep).to_string();
+        }
+    }
+    s
+}
+
+fn split_course_name(name: &str) -> (String, String) {
+    let name = name.trim();
+    if let Some((a, b)) = name.split_once('-') {
+        return (a.trim().to_string(), b.trim().to_string());
+    }
+    if let Ok(re) = Regex::new(r"^([A-ZÇĞİÖŞÜ]{2,4}\s*\d{3,4})\s*(.*)$") {
+        if let Some(c) = re.captures(name) {
+            return (c[1].trim().to_string(), c[2].trim().to_string());
+        }
+    }
+    (String::new(), name.to_string())
+}

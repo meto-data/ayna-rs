@@ -1,0 +1,393 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::extract::ws::Utf8Bytes;
+use axum::extract::{Query, State, WebSocketUpgrade};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{body::Bytes, Router};
+use serde_json::{json, Value};
+use tokio::sync::Notify;
+use uuid::Uuid;
+
+use crate::state::AppState;
+
+pub struct EngineSession {
+    pub id: String,
+    packets: Mutex<VecDeque<String>>,
+    notify: Notify,
+    closed: AtomicBool,
+    namespaces: Mutex<HashMap<String, String>>,
+}
+
+impl EngineSession {
+    fn new(id: String) -> Self {
+        Self {
+            id,
+            packets: Mutex::new(VecDeque::new()),
+            notify: Notify::new(),
+            closed: AtomicBool::new(false),
+            namespaces: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn push(&self, packet: String) {
+        self.packets.lock().unwrap().push_back(packet);
+        self.notify.notify_waiters();
+    }
+
+    fn drain_payload(&self) -> String {
+        let mut q = self.packets.lock().unwrap();
+        let mut out = Vec::new();
+        while let Some(p) = q.pop_front() {
+            out.push(p);
+        }
+        out.join("\u{1e}")
+    }
+
+    fn is_empty(&self) -> bool {
+        self.packets.lock().unwrap().is_empty()
+    }
+
+    fn close(&self) {
+        self.closed.store(true, Ordering::Relaxed);
+        self.notify.notify_waiters();
+    }
+}
+
+pub struct SocketIoState {
+    pub sessions: Mutex<HashMap<String, Arc<EngineSession>>>,
+    pub app: Arc<AppState>,
+}
+
+impl SocketIoState {
+    pub fn new(app: Arc<AppState>) -> Arc<Self> {
+        Arc::new(Self {
+            sessions: Mutex::new(HashMap::new()),
+            app,
+        })
+    }
+
+    fn session(&self, sid: &str) -> Option<Arc<EngineSession>> {
+        self.sessions.lock().unwrap().get(sid).cloned()
+    }
+
+    pub fn broadcast_root(&self, event: &str, payload: Value) {
+        let packet = format!(
+            "42{}",
+            serde_json::to_string(&json!([event, payload])).unwrap_or_else(|_| "[]".into())
+        );
+        let sessions: Vec<Arc<EngineSession>> =
+            self.sessions.lock().unwrap().values().cloned().collect();
+        for session in sessions {
+            if session.namespaces.lock().unwrap().contains_key("/") {
+                session.push(packet.clone());
+            }
+        }
+    }
+}
+
+pub fn router(io: Arc<SocketIoState>) -> Router {
+    Router::new()
+        .route("/socket.io/", get(engine_get).post(engine_post))
+        .route("/socket.io", get(engine_get).post(engine_post))
+        .route("/socket.io/{*rest}", get(engine_get).post(engine_post))
+        .with_state(io)
+}
+
+async fn engine_get(
+    State(io): State<Arc<SocketIoState>>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let transport = params
+        .get("transport")
+        .map(|s| s.as_str())
+        .unwrap_or("polling");
+
+    if transport == "websocket" {
+        // The browser client never upgrades because the handshake advertises
+        // no websocket upgrade. If a client insists, return a clean error
+        // rather than a half-open connection.
+        return (StatusCode::BAD_REQUEST, "websocket transport disabled").into_response();
+    }
+
+    let Some(sid) = params.get("sid") else {
+        let id = Uuid::new_v4().to_string();
+        let session = Arc::new(EngineSession::new(id.clone()));
+        io.sessions
+            .lock()
+            .unwrap()
+            .insert(id.clone(), session.clone());
+        let open = json!({
+            "sid": id,
+            "upgrades": [],
+            "pingInterval": 120000,
+            "pingTimeout": 120000,
+            "maxPayload": 1000000,
+        });
+        return text_response(format!("0{}", open));
+    };
+
+    let Some(session) = io.session(sid) else {
+        return (StatusCode::BAD_REQUEST, "Session ID unknown").into_response();
+    };
+
+    // Poll requests may come with a body-less GET; wait briefly for events.
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        if !session.is_empty() {
+            return text_response(session.drain_payload());
+        }
+        if session.closed.load(Ordering::Relaxed) {
+            return (StatusCode::BAD_REQUEST, "Session closed").into_response();
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            session.push("2".to_string());
+            continue;
+        }
+        let _ = tokio::time::timeout(remaining, session.notify.notified()).await;
+    }
+}
+
+#[axum::debug_handler]
+async fn engine_post(
+    State(io): State<Arc<SocketIoState>>,
+    Query(params): Query<HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let Some(sid) = params.get("sid") else {
+        return (StatusCode::BAD_REQUEST, "Session ID unknown").into_response();
+    };
+    let Some(session) = io.session(sid) else {
+        return (StatusCode::BAD_REQUEST, "Session ID unknown").into_response();
+    };
+    let payload = String::from_utf8_lossy(&body);
+    for packet in payload.split('\u{1e}') {
+        if packet.is_empty() {
+            continue;
+        }
+        handle_engine_packet(&io, &session, packet).await;
+    }
+    text_response("ok".to_string())
+}
+
+async fn handle_engine_packet(
+    io: &Arc<SocketIoState>,
+    session: &Arc<EngineSession>,
+    packet: &str,
+) {
+    let mut chars = packet.chars();
+    let Some(kind) = chars.next() else {
+        return;
+    };
+    match kind {
+        '1' => session.close(),
+        '2' => session.push("3".to_string()),
+        '3' => {}
+        '4' => {
+            let rest = &packet[1..];
+            handle_socketio_packet(io, session, rest).await;
+        }
+        _ => {}
+    }
+}
+
+async fn handle_socketio_packet(
+    io: &Arc<SocketIoState>,
+    session: &Arc<EngineSession>,
+    rest: &str,
+) {
+    if rest.is_empty() {
+        return;
+    }
+    let mut chars = rest.char_indices();
+    let Some((_, kind)) = chars.next() else {
+        return;
+    };
+    let mut idx = 1;
+    let mut namespace = "/".to_string();
+    if rest[idx..].starts_with('/') {
+        if let Some(comma) = rest[idx..].find(',') {
+            namespace = rest[idx..idx + comma].to_string();
+            idx += comma + 1;
+        }
+    }
+    let data = &rest[idx..];
+
+    match kind {
+        '0' => {
+            // Socket.IO CONNECT
+            let socket_sid = Uuid::new_v4().to_string();
+            session
+                .namespaces
+                .lock()
+                .unwrap()
+                .insert(namespace.clone(), socket_sid.clone());
+            let prefix = ns_prefix(&namespace);
+            let ack = json!({ "sid": socket_sid });
+            session.push(format!("40{prefix}{}", ack));
+        }
+        '1' => {
+            session.namespaces.lock().unwrap().remove(&namespace);
+        }
+        '2' => {
+            // EVENT
+            let payload: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+            if let Some(arr) = payload.as_array() {
+                if let Some(name) = arr.first().and_then(Value::as_str) {
+                    let body = arr.get(1).cloned().unwrap_or(json!({}));
+                    handle_notification(io, session, &namespace, name, body).await;
+                }
+            }
+        }
+        '3' => {}
+        '4' => {
+            // CONNECT_ERROR from client should not happen
+        }
+        _ => {}
+    }
+}
+
+async fn handle_notification(
+    io: &Arc<SocketIoState>,
+    session: &Arc<EngineSession>,
+    namespace: &str,
+    name: &str,
+    payload: Value,
+) {
+    let app = &io.app;
+    let auth = &app.auth;
+    let ns_lower = namespace.to_lowercase();
+
+    let (event, body): (&str, Value) = match name {
+        "FETCH_CAFETERIA_MENU" => {
+            let body = if auth.is_authenticated() {
+                auth.cafeteria.get_upcoming_menu().await
+            } else {
+                json!({"success": false, "authenticated": false, "dishes": [], "items": []})
+            };
+            ("CAFETERIA_MENU_DATA", body)
+        }
+        "FETCH_COMMUTE_STATUS" => {
+            if !auth.is_authenticated() {
+                (
+                    "COMMUTE_STATUS_DATA",
+                    json!({"success": false, "authenticated": false, "has_rain": false}),
+                )
+            } else {
+                let mut body = auth.weather.analyze_status().await;
+                let badge = auth
+                    .get_formatted_assignments(5)
+                    .await
+                    .get("notification_badge")
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        json!({"alert_level":"normal","pulse":false,"alert_text":"SİSTEM GÜNCEL"})
+                    });
+                body["notification_badge"] = badge;
+                body["authenticated"] = json!(true);
+                ("COMMUTE_STATUS_DATA", body)
+            }
+        }
+        "FETCH_ACADEMIC_DATA" => ("ACADEMIC_DATA", auth.get_academic_data().await),
+        "FETCH_GRADES_DATA" => ("GRADES_DATA", auth.get_academic_data().await),
+        "FETCH_SAKAI_ASSIGNMENTS" => {
+            let limit = payload
+                .get("maxAssignments")
+                .and_then(Value::as_u64)
+                .unwrap_or(5) as usize;
+            ("SAKAI_ASSIGNMENTS_DATA", auth.get_formatted_assignments(limit).await)
+        }
+        "FETCH_MESSAGES_DATA" => {
+            ("MESSAGES_DATA", auth.get_formatted_assignments(5).await)
+        }
+        "FETCH_IIBF_NEWS" => {
+            let limit = payload.get("limit").and_then(Value::as_u64).unwrap_or(3) as usize;
+            let body = if auth.is_authenticated() {
+                let items = auth.iibf.get_all_news(limit, false).await;
+                json!({"success": true, "authenticated": true, "items": items})
+            } else {
+                json!({"success": false, "authenticated": false, "items": []})
+            };
+            ("IIBF_NEWS_DATA", body)
+        }
+        "FETCH_SENSOR_DATA" => {
+            let body = if auth.is_authenticated() {
+                json!({
+                    "status": "WAITING_SENSOR",
+                    "authenticated": true,
+                    "temperature": "--",
+                    "humidity": "--",
+                    "unit": "°C",
+                    "pin": "GPIO4",
+                    "model": "DHT22 / DS18B20",
+                    "message": "Sensör Bekleniyor",
+                })
+            } else {
+                json!({
+                    "success": false,
+                    "authenticated": false,
+                    "status": "LOCKED",
+                    "temperature": "--",
+                    "humidity": "--",
+                })
+            };
+            ("SENSOR_DATA", body)
+        }
+        "REFRESH_SCHEDULE" => ("DEU_SCHEDULE_DATA", auth.get_formatted_schedule().await),
+        "REFRESH_EXAMS" => {
+            let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
+            ("DEU_EXAMS_DATA", auth.get_formatted_exams(force).await)
+        }
+        "CONFIG" => {
+            if ns_lower.contains("schedule") {
+                ("DEU_SCHEDULE_DATA", auth.get_formatted_schedule().await)
+            } else if ns_lower.contains("exams") {
+                ("DEU_EXAMS_DATA", auth.get_formatted_exams(false).await)
+            } else {
+                return;
+            }
+        }
+        _ => return,
+    };
+
+    let prefix = ns_prefix(namespace);
+    let packet = format!(
+        "42{prefix}{}",
+        serde_json::to_string(&json!([event, body])).unwrap_or_else(|_| "[]".into())
+    );
+    session.push(packet);
+}
+
+fn ns_prefix(ns: &str) -> String {
+    if ns == "/" {
+        String::new()
+    } else {
+        format!("{ns},")
+    }
+}
+
+fn text_response(body: String) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=UTF-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Optional websocket variant for tooling/tests. The official client does not
+/// use it because the polling handshake advertises no upgrades.
+pub async fn ws_upgrade(ws: WebSocketUpgrade, State(io): State<Arc<SocketIoState>>) -> Response {
+    let _ = io;
+    let _ = Utf8Bytes::from_static("");
+    ws.on_upgrade(|_socket| async move {})
+}
