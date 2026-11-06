@@ -46,6 +46,12 @@ int main(int argc, char **argv) {
     const gchar *url = argc > 1 ? argv[1] : "http://127.0.0.1:8080/";
     gboolean debug = g_getenv("AYNA_KIOSK_DEBUG") != NULL;
 
+    /* WebKitGTK'nin DMABUF render yolu bazı sürücü/kompozitör ikililerinde
+     * tam ekranı SİYAH boyar (WebKit 2.42+ bilinen sorun). Varsayılan olarak
+     * kapat; kullanıcı isterse WEBKIT_DISABLE_DMABUF_RENDERER=0 ile açar. */
+    if (!g_getenv("WEBKIT_DISABLE_DMABUF_RENDERER"))
+        g_setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", TRUE);
+
     gtk_init(&argc, &argv);
 
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
