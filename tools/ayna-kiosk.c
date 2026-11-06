@@ -28,8 +28,14 @@ static gboolean on_key(GtkWidget *widget, GdkEventKey *event, gpointer data) {
     return FALSE;
 }
 
-/* Hyprland gibi Wayland kompozitörleri eşleme anındaki fullscreen talebini
- * yok sayabiliyor; pencere ekrana çıktıktan sonra tekrar dene. */
+/* Hyprland gibi kompozitörlerde fullscreen durumu harici olaylarla düşebiliyor
+ * (odak değişimi, açılış yarışları vb.). Kiosk modunda periyodik olarak
+ * fullscreene geri kilitle; AYNA_KIOSK_LOCK_FULLSCREEN=0 ile opt-out edilir. */
+static gboolean fullscreen_keepalive(gpointer data) {
+    gtk_window_fullscreen(GTK_WINDOW(data));
+    return G_SOURCE_CONTINUE;
+}
+
 static gboolean fullscreen_later(gpointer data) {
     gtk_window_fullscreen(GTK_WINDOW(data));
     return G_SOURCE_REMOVE;
@@ -81,6 +87,9 @@ int main(int argc, char **argv) {
     gtk_window_fullscreen(GTK_WINDOW(win));
     g_timeout_add(200, fullscreen_later, win);
     g_timeout_add(1200, fullscreen_later, win);
+    if (g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN") == NULL
+        || g_strcmp0(g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN"), "0") != 0)
+        g_timeout_add_seconds(15, fullscreen_keepalive, win);
     gtk_main();
     return 0;
 }
