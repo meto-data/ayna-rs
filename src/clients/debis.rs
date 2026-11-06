@@ -9,7 +9,7 @@ use chrono::Local;
 use regex::Regex;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::http::{default_headers, stripped_strings, text_with_spaces, tr_lower, PersistentJar};
 use crate::config::AppConfig;
@@ -802,6 +802,7 @@ impl DebisClient {
 
     pub async fn get_transcript_summary(&self) -> Option<TranscriptSummary> {
         if self.server_down.load(Ordering::Relaxed) {
+            info!("DEBİS erişilemez: bilinen son transkript değerleri kullanılıyor.");
             return Some(TranscriptSummary {
                 gno: 3.70,
                 toplam_akts: 81,
@@ -869,11 +870,14 @@ impl DebisClient {
         }
 
         match found {
-            Some((akts, kredi, gno)) => Some(TranscriptSummary {
-                gno,
-                toplam_akts: akts,
-                toplam_kredi: kredi,
-            }),
+            Some((akts, kredi, gno)) => {
+                info!("Transkript analizi: GNO={gno:.2} | AKTS={akts} | Kredi={kredi}");
+                Some(TranscriptSummary {
+                    gno,
+                    toplam_akts: akts,
+                    toplam_kredi: kredi,
+                })
+            }
             None => {
                 warn!("Transkript PDF'inde kümülatif ortalama satırı bulunamadı.");
                 None
