@@ -1,0 +1,93 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Cafeteria STİL DOSYASI (SOL PANEL MONOKROM YEMEK MENÜSÜ)
+ * ==============================================================================
+ */
+
+.deu-cafeteria-box {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	width: 100%;
+	max-width: 320px;
+	margin-top: 20px;
+}
+
+.deu-caf-header {
+	border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+	padding-bottom: 4px;
+	margin-bottom: 8px;
+}
+
+.deu-caf-header-top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.72rem;
+	letter-spacing: 1px;
+	text-transform: uppercase;
+	color: var(--color-text-dimmed, #888888);
+}
+
+.deu-caf-icon {
+	font-size: 0.74rem;
+	opacity: 0.7;
+}
+
+.deu-caf-subtitle {
+	font-size: 0.65rem;
+	margin-top: 2px;
+	letter-spacing: 0.2px;
+}
+
+.deu-caf-weekend-tag {
+	opacity: 0.8;
+}
+
+.deu-caf-list {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.deu-caf-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.75rem;
+	line-height: 1.25;
+}
+
+.deu-caf-dish-icon {
+	font-size: 0.68rem;
+	opacity: 0.65;
+	flex-shrink: 0;
+	width: 14px;
+	text-align: center;
+}
+
+.deu-caf-dish-name {
+	font-weight: 400;
+	letter-spacing: 0.1px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.deu-caf-footer {
+	margin-top: 8px;
+	font-size: 0.64rem;
+	opacity: 0.6;
+	letter-spacing: 0.3px;
+	padding-top: 3px;
+	border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.deu-caf-loading, .deu-caf-empty {
+	font-style: italic;
+	opacity: 0.55;
+	font-size: 0.72rem;
+	padding: 4px 0;
+	letter-spacing: 0.2px;
+}

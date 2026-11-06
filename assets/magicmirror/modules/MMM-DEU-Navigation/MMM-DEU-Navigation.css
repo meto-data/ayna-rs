@@ -1,0 +1,82 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Navigation STİL DOSYASI (HUD MONOKROM TEMA)
+ * ==============================================================================
+ * Akıllı Ayna yansıtma prensibine uygun olarak %100 şeffaf, saf beyaz ve
+ * minimalist tipografi kuralları içerir.
+ * ==============================================================================
+ */
+
+.deu-nav-container {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 8px 16px;
+	background: transparent !important;
+	user-select: none;
+}
+
+/* SAYFA NOKTALARI (DOT INDICATORS) */
+.deu-nav-dots {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+}
+
+.deu-nav-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background-color: rgba(255, 255, 255, 0.22);
+	transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+	cursor: pointer;
+}
+
+.deu-nav-dot.active {
+	width: 18px;
+	border-radius: 3px;
+	background-color: rgba(255, 255, 255, 0.60);
+	box-shadow: none;
+}
+
+.deu-nav-dot:hover {
+	background-color: rgba(255, 255, 255, 0.5);
+}
+
+/* SAYFA BAŞLIĞI VE DETAYLARI */
+.deu-nav-info {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	letter-spacing: 0.8px;
+}
+
+.deu-nav-arrow-hint {
+	color: rgba(255, 255, 255, 0.30);
+	font-size: 0.75rem;
+	font-weight: 300;
+	padding: 0 4px;
+	transition: opacity 0.2s;
+}
+
+.deu-nav-arrow-hint:hover {
+	color: rgba(255, 255, 255, 0.60);
+}
+
+.deu-nav-title {
+	text-transform: uppercase;
+	font-weight: 400;
+	letter-spacing: 1.2px;
+	font-size: 0.78rem;
+	color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.deu-nav-subtitle {
+	color: rgba(255, 255, 255, 0.35) !important;
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	font-size: 0.68rem;
+}

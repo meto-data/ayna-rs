@@ -1,0 +1,57 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Sensor STİL DOSYASI (SOL ALT KÖŞE KOMPAKT SENSÖR TELEMETRİSİ)
+ * ==============================================================================
+ */
+
+.deu-sensor-box {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	padding: 0;
+	margin: 0;
+}
+
+.deu-sensor-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.68rem;
+	letter-spacing: 1.2px;
+	text-transform: uppercase;
+	color: var(--color-text-dimmed, #888888);
+	margin-bottom: 2px;
+}
+
+.deu-sensor-icon {
+	font-size: 0.76rem;
+	opacity: 0.7;
+}
+
+.deu-sensor-main {
+	display: flex;
+	align-items: baseline;
+	gap: 2px;
+	line-height: 1;
+}
+
+.deu-sensor-temp {
+	font-size: 1.5rem;
+	font-weight: 300;
+	letter-spacing: -0.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.deu-sensor-unit {
+	font-size: 0.9rem;
+	font-weight: 300;
+	opacity: 0.8;
+}
+
+.deu-sensor-sub {
+	font-size: 0.62rem;
+	opacity: 0.5;
+	letter-spacing: 0.2px;
+	margin-top: 3px;
+}

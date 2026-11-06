@@ -1,0 +1,759 @@
+/* global Module, Log, MM */
+
+/**
+ * ==============================================================================
+ * DOKUZ EYLÜL ÜNİVERSİTESİ - AKILLI AYNA (IoT) MODÜLÜ: MMM-DEU-Navigation
+ * ==============================================================================
+ * Proje: DEÜ Yönetim Bilişim Sistemleri (YBS) Akıllı Ayna & IoT Konsolu
+ * Modül Amacı:
+ *   Akıllı ayna ekranında klavye ok tuşları (← ve →), dokunmatik jestler veya
+ *   Raspberry Pi donanım butonları / el hareket sensörleri ile sayfalar arasında
+ *   akıcı, sinematik ve monokrom bir geçiş mimarisi sağlamak.
+ * 
+ * Akademik ve Mimari İlkeler:
+ *   1. TAM MODÜLERLİK (Full Modularity):
+ *      MagicMirror² çekirdek modül yaşam döngüsüne (Lifecycle: start, getDom,
+ *      notificationReceived) %100 uyumludur. Hiçbir dış bağımlılık (npm library)
+ *      gerektirmez; saf Web API ve Vanilla JavaScript mimarisiyle çalışır.
+ * 
+ *   2. İKİLİ ÇEVRESEL ERİŞİM (Dual Environmental Input):
+ *      - Yerel Klavye Olayları: `window.addEventListener("keydown")` ile sol/sağ ok tuşları.
+ *      - Uzaktan / Donanımsal Olaylar: WebSocket ve `PAGE_NEXT` / `PAGE_PREV` bildirimleri.
+ * 
+ *   3. DİNAMİK GÖRÜNÜRLÜK MATRİSİ (Visibility Matrix Routing):
+ *      Aynanın saat ve hava durumu gibi sabit (HUD) bileşenlerini ekranda tutarken,
+ *      ders programı, not dökümü ve Sakai ödevleri gibi içerik modüllerini
+ *      seçili sayfaya göre pürüzsüzce (fade in/out) yönetir.
+ * ==============================================================================
+ */
+
+Module.register("MMM-DEU-Navigation", {
+
+	/**
+	 * 1. MODÜL VARSAYILANLARI (DEFAULTS)
+	 * config.js üzerinden özelleştirilebilir parametreler.
+	 */
+	defaults: {
+		animationSpeed: 600,             // Sayfa geçiş animasyon süresi (milisaniye)
+		autoRotate: false,               // Belirli aralıklarla sayfaların kendi kendine dönmesi
+		autoRotateInterval: 20000,       // Otomatik dönme süresi (20 saniye)
+		showIndicator: true,             // Ekran altında sayfa noktalarını (● ○ ○) göster
+		wsUrl: "ws://127.0.0.1:5050/ws", // Donanımsal jest/buton kontrolü için yerel köprü WebSocket'i
+		
+		// Her sayfada daima görünür kalacak çekirdek HUD modülleri
+		fixedModules: [
+			"clock",
+			"weather",
+			"MMM-DEU-Auth",
+			"MMM-DEU-Navigation",
+			"MMM-DEU-Commute",
+			"alert"
+		],
+
+		// Sayfa haritası ve o sayfaya ait modül tanımları
+		pages: [
+			{
+				id: "dashboard",
+				name: "GÜNLÜK BAKIŞ",
+				subtitle: "Ödevler, Günün Dersleri, Takvim, Yemekhane & Fakülte",
+				modules: ["MMM-DEU-Commute", "MMM-DEU-Sakai", "MMM-DEU-Cafeteria", "MMM-DEU-IIBF", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
+			},
+			{
+				id: "schedule",
+				name: "DERS PROGRAMI & DUYURULAR",
+				subtitle: "5 Günlük DEBİS Çizelgesi & Sakai İletileri",
+				modules: ["MMM-DEU-Commute", "MMM-DEU-Schedule", "MMM-DEU-Messages", "MMM-DEU-Sensor"]
+			},
+			{
+				id: "grades",
+				name: "AKADEMİK NOTLAR",
+				subtitle: "DEBİS Not Dökümü & GNO",
+				modules: ["MMM-DEU-Commute", "MMM-DEU-Grades", "MMM-DEU-Sensor"]
+			},
+			{
+				id: "exams",
+				name: "SINAV TAKVİMİ",
+				subtitle: "Yaklaşan Sınavlar, Salon Dağılımı & Gözetmenler",
+				modules: ["MMM-DEU-Commute", "MMM-DEU-Exams", "MMM-DEU-Sensor"],
+				requires: "exams"
+			},
+			{
+				id: "connect",
+				name: "KONTROL TERMİNALİ",
+				subtitle: "Mobil Bağlantı & Canlı QR Kod",
+				modules: ["MMM-DEU-Auth", "MMM-DEU-Sensor"]
+			}
+		]
+	},
+
+	/**
+	 * DİNAMİK SAYFA LİSTESİ
+	 * `requires` alanı olan sayfalar (örn. "exams") yalnızca ilgili veri mevcutsa listeye girer.
+	 * Sınav verisi yoksa "SINAV TAKVİMİ" atlanır ve QR terminali yeniden 4. sayfa olur.
+	 */
+	getPages () {
+		const avail = this.availability || {};
+		return (this.config.pages || []).filter((p) => !p.requires || avail[p.requires] === true);
+	},
+
+	getPageIndexById (id) {
+		return this.getPages().findIndex((p) => p.id === id);
+	},
+
+	setAvailability (key, available) {
+		if (!this.availability) this.availability = {};
+		if (key === "exams" && typeof localStorage !== "undefined") {
+			localStorage.setItem("deu_exams_available", available ? "true" : "false");
+		}
+		if (this.availability[key] === available) return;
+
+		// Mevcut sayfayı kimliğiyle koru (liste değişince indeks kaymasın)
+		const prev = this.getPages()[this.currentPage];
+		const prevId = prev ? prev.id : null;
+		this.availability[key] = available;
+
+		let idx = prevId ? this.getPageIndexById(prevId) : -1;
+		if (idx < 0) idx = Math.min(this.currentPage, this.getPages().length - 1);
+		this.currentPage = Math.max(0, idx);
+
+		Log.info(`[MMM-DEU-Navigation] '${key}' durumu: ${available ? "VAR" : "YOK"} → ${this.getPages().length} sayfa.`);
+		this.applyPageVisibility(this.currentPage, 0);
+		this.updateDom(0);
+		const activePage = this.getPages()[this.currentPage];
+		if (activePage) {
+			this.sendNotification("DEU_PAGE_CHANGED", {
+				pageIndex: this.currentPage,
+				pageId: activePage.id,
+				pageName: activePage.name
+			});
+		}
+	},
+
+	/**
+	 * 2. STİL DOSYALARI
+	 */
+	getStyles () {
+		return ["MMM-DEU-Navigation.css"];
+	},
+
+	/**
+	 * 3. YAŞAM DÖNGÜSÜ: BAŞLANGIÇ (START)
+	 */
+	start () {
+		const cachedExamsAvail = (typeof localStorage !== "undefined")
+			? localStorage.getItem("deu_exams_available") !== "false"
+			: true;
+		this.availability = { exams: cachedExamsAvail }; // Koşullu sayfa verisi (örn. { exams: true })
+		this._initialPageApplied = false;
+		Log.info(`[MMM-DEU-Navigation] Başlatılıyor: Toplam ${this.getPages().length} sayfa kayıtlı.`);
+
+		// 1. Tema ve Yönlendirmeyi anında localStorage'dan alıp body'ye uygula (Sıfır siyah/yeşil zıplaması)
+		const cachedTheme = (typeof localStorage !== "undefined" && localStorage.getItem("deu_mirror_theme")) || "deu_green";
+		const cachedOrientation = (typeof localStorage !== "undefined" && localStorage.getItem("deu_mirror_orientation")) || "16:9";
+
+		document.body.classList.remove("theme-deu-black", "theme-deu-green");
+		document.body.classList.add(cachedTheme === "deu_black" ? "theme-deu-black" : "theme-deu-green");
+		document.documentElement.style.setProperty("--mm-accent", cachedTheme === "deu_black" ? "#ef4444" : "#8edbd1");
+
+		document.body.classList.remove("orientation-16-9", "orientation-9-16");
+		document.body.classList.add(cachedOrientation === "9:16" ? "orientation-9-16" : "orientation-16-9");
+
+		const cachedAuth = (typeof localStorage !== "undefined" && localStorage.getItem("deu_authenticated") === "true");
+		this.authenticated = cachedAuth;   // Kullanıcı oturumu açık mı?
+		this.currentPage = 0;              // Aktif sayfa indeksi (0: Günlük, 1: Program, 2: Notlar, 3: Sınav Takvimi [veri varsa], son: QR Terminal)
+		this.isTransitioning = false;       // Çift basmayı önleyen debouncing bayrağı
+		this.autoRotateTimer = null;
+		this.pingInterval = null;
+
+		// Klavye dinleyicisini global pencereye (window) bağla
+		this.initKeyboardListener();
+
+		// Arka plan köprüsünden donanım/jest sinyallerini dinlemek için WebSocket el sıkışması
+		this.initHardwareWebSocket();
+
+		// Arka plan dalga kanvasını (akilli_ayna topoğrafik silüet) başlat
+		this.initLandscapeCanvas();
+
+		// İlk açılışta REST ile ayarları çek (WebSocket beklenmeden)
+		this.fetchInitialSettings();
+
+		// Otomatik sayfa dönme istenmişse zamanlayıcıyı kur
+		if (this.config.autoRotate && this.config.autoRotateInterval > 0) {
+			this.startAutoRotate();
+		}
+	},
+
+	async fetchInitialSettings () {
+		try {
+			const host = window.location.hostname || "127.0.0.1";
+			const res = await fetch(`http://${host}:5050/api/config/mirror`);
+			if (res.ok) {
+				const data = await res.json();
+				if (data && data.settings) {
+					this.applyMirrorSettings(data.settings, null);
+				}
+			}
+		} catch (e) {
+			Log.debug("[MMM-DEU-Navigation] İlk REST ayarları okunamadı:", e);
+		}
+	},
+
+	/**
+	 * 4. KLAVYE ETKİLEŞİM DİNLEYİCİSİ (KEYBOARD EVENT LISTENER)
+	 * Kullanıcının klavye sol (←) ve sağ (→) ok tuşlarına basışını yakalar.
+	 * Ayrıca hızlı erişim için '1', '2', '3', '4' sayı tuşlarını da destekler.
+	 */
+	initKeyboardListener () {
+		window.addEventListener("keydown", (event) => {
+			if (!this.authenticated) {
+				return; // Oturum açılmadan klavye ile sayfa değiştirilemez
+			}
+
+			// Kullanıcı bir input alanı içine yazı yazıyorsa navigasyonu tetikleme
+			const tag = (event.target && event.target.tagName) ? event.target.tagName.toLowerCase() : "";
+			if (tag === "input" || tag === "textarea") {
+				return;
+			}
+
+			switch (event.key) {
+				case "ArrowRight":
+				case "Right":
+				case "l": // Vim stili gezinme desteği
+					event.preventDefault();
+					this.nextPage();
+					break;
+
+				case "ArrowLeft":
+				case "Left":
+				case "h": // Vim stili gezinme desteği
+					event.preventDefault();
+					this.prevPage();
+					break;
+
+				case "1":
+				case "2":
+				case "3":
+				case "4":
+				case "5":
+					const targetIndex = parseInt(event.key, 10) - 1;
+					if (targetIndex >= 0 && targetIndex < this.getPages().length) {
+						event.preventDefault();
+						this.setPage(targetIndex);
+					}
+					break;
+
+				default:
+					break;
+			}
+		});
+
+		Log.info("[MMM-DEU-Navigation] Klavye dinleyicisi aktif edildi: [← / →] ve [1, 2, 3, 4]");
+	},
+
+	/**
+	 * 5. DONANIMSAL KÖPRÜ BAĞLANTISI (WEBSOCKET LISTENER)
+	 * Raspberry Pi üzerindeki fiziksel butonlar, mesafe veya el hareket sensörlerinden
+	 * (gestures) gelen sayfa değiştirme sinyallerini dinler.
+	 */
+	initHardwareWebSocket () {
+		try {
+			this.socket = new WebSocket(this.config.wsUrl);
+			this.socket.onopen = () => {
+				Log.info("[MMM-DEU-Navigation] WebSocket bağlantısı açıldı.");
+				if (this.pingInterval) clearInterval(this.pingInterval);
+				this.pingInterval = setInterval(() => {
+					if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+						try { this.socket.send(JSON.stringify({ type: "ping" })); } catch (e) {}
+					}
+				}, 25000);
+			};
+
+			this.socket.onmessage = (event) => {
+				try {
+					const data = JSON.parse(event.data);
+					const evt = data.event || data.type;
+					if (evt === "SETTINGS_SYNC" && data.payload) {
+						this.applyMirrorSettings(data.payload, data.patch_keys);
+					} else if (evt === "STATUS_INIT") {
+						if (data.authenticated && !this.authenticated) {
+							this.authenticated = true;
+							this.unlockAllModules();
+						}
+						if (data.settings) {
+							this.applyMirrorSettings(data.settings, null);
+						}
+					} else if (evt === "REMOTE_ACTION" && data.payload) {
+						this.handleRemoteAction(data.payload);
+					} else if (evt === "NAV_NEXT") {
+						if (this.authenticated) this.nextPage();
+					} else if (evt === "NAV_PREV") {
+						if (this.authenticated) this.prevPage();
+					} else if (evt === "NAV_PAGE" && typeof data.pageIndex === "number") {
+						if (this.authenticated) this.setPage(data.pageIndex);
+					}
+				} catch (e) {
+					// JSON olmayan ping mesajlarını yoksay
+				}
+			};
+
+			this.socket.onclose = () => {
+				if (this.pingInterval) clearInterval(this.pingInterval);
+				// Kopma durumunda 8 sn sonra otomatik yeniden bağlan
+				setTimeout(() => this.initHardwareWebSocket(), 8000);
+			};
+		} catch (err) {
+			Log.debug("[MMM-DEU-Navigation] Donanım WebSocket soketi kurulamadı:", err);
+		}
+	},
+
+	applyMirrorSettings (settings, patchKeys) {
+		if (!settings) return;
+		this.savedSettings = settings;
+
+		// 1. Aktif Sayfa Geçişi: Açıkça activePage yaması geldiyse veya ilk yüklemede uygula
+		const isPageExplicitlyPatched = (patchKeys && patchKeys.includes("activePage")) || !this._initialPageApplied;
+		if (isPageExplicitlyPatched && typeof settings.activePage === "number") {
+			this._initialPageApplied = true;
+			const targetIndex = Math.max(0, Math.min(settings.activePage - 1, this.getPages().length - 1));
+			if (targetIndex !== this.currentPage) {
+				if (this.authenticated) {
+					this.setPage(targetIndex, false);
+				} else {
+					this.currentPage = targetIndex;
+				}
+			}
+		}
+
+		// 2. Ekran Uyku / Karartma
+		if (typeof settings.sleeping === "boolean") {
+			if (settings.sleeping) {
+				document.body.classList.add("mirror-sleeping");
+			} else {
+				document.body.classList.remove("mirror-sleeping");
+			}
+		}
+
+		// 3. Misafir / Gizlilik Modu
+		if (typeof settings.privacyMode === "boolean") {
+			if (settings.privacyMode) {
+				document.body.classList.add("privacy-mode");
+			} else {
+				document.body.classList.remove("privacy-mode");
+			}
+		}
+
+		// 4. Parlaklık (Dimmer)
+		if (typeof settings.brightness === "number") {
+			const bVal = Math.max(0.15, Math.min(1.0, settings.brightness / 100));
+			document.documentElement.style.setProperty("--mm-brightness", bVal);
+			document.body.style.filter = `brightness(${bVal})`;
+		}
+
+		// 5. Font Ölçeği (Tipografi)
+		if (typeof settings.fontScale === "number") {
+			document.documentElement.style.setProperty("--mm-font-scale", settings.fontScale);
+		}
+
+		// 6. Tema Vurgu Rengi ve Tema Sınıfı (Siyah vs Yeşil)
+		document.body.classList.remove("theme-deu-black", "theme-deu-green");
+		const theme = settings.theme || "deu_black";
+		if (theme === "deu_green") {
+			document.body.classList.add("theme-deu-green");
+			document.documentElement.style.setProperty("--mm-accent", "#8edbd1");
+		} else {
+			document.body.classList.add("theme-deu-black");
+			document.documentElement.style.setProperty("--mm-accent", "#ef4444");
+		}
+
+		// 7. Ayna Yönü (16:9 Yatay vs 9:16 Dikey)
+		document.body.classList.remove("orientation-16-9", "orientation-9-16");
+		const orient = settings.orientation || "16:9";
+		if (orient === "9:16") {
+			document.body.classList.add("orientation-9-16");
+		} else {
+			document.body.classList.add("orientation-16-9");
+		}
+
+		if (typeof localStorage !== "undefined") {
+			localStorage.setItem("deu_mirror_theme", theme);
+			localStorage.setItem("deu_mirror_orientation", orient);
+		}
+
+		// 8. Canlı Not İğneleme (Şeffaf zemin, tema rengi, sıfır emoji)
+		let overlay = document.getElementById("deu-sticky-overlay");
+		if (settings.stickyNote && settings.stickyNote.enabled && settings.stickyNote.text) {
+			if (!overlay) {
+				overlay = document.createElement("div");
+				overlay.id = "deu-sticky-overlay";
+				document.body.appendChild(overlay);
+			}
+			const safeText = settings.stickyNote.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+			overlay.innerHTML = `<span class="sticky-text">${safeText}</span>`;
+			overlay.style.display = "flex";
+		} else if (overlay) {
+			overlay.style.display = "none";
+		}
+
+		// 9. Modül Görünürlük Toggles: Tekil ve merkezi motor üzerinden uygula (0 ms animasyonsuz)
+		if (settings.modules && typeof MM !== "undefined" && MM.getModules) {
+			this.applyPageVisibility(this.currentPage, 0);
+		}
+	},
+
+	handleRemoteAction (payload) {
+		if (!payload) return;
+		if (payload.action === "FORCE_REFRESH") {
+			Log.info("[MMM-DEU-Navigation] Canlı veri yenileme sinyali alındı.");
+			this.sendNotification("DEU_FORCE_REFRESH");
+		} else if (payload.action === "LOGOUT") {
+			Log.info("[MMM-DEU-Navigation] Uzaktan çıkış sinyali alındı.");
+			this.sendNotification("DEU_AUTH_LOGOUT");
+		}
+	},
+
+	/**
+	 * 6. SİSTEM BİLDİRİM DİNLEYİCİSİ (MAGICMIRROR NOTIFICATIONS)
+	 * Diğer MagicMirror modüllerinden gelen sinyalleri dinler.
+	 */
+	notificationReceived (notification, payload, sender) {
+		if (notification === "ALL_MODULES_STARTED" || notification === "DOM_OBJECTS_CREATED") {
+			if (!this.authenticated) {
+				this.lockAllModulesHidden();
+			} else {
+				this.applyPageVisibility(this.currentPage, 0);
+			}
+		} else if (notification === "DEU_AUTH_COMPLETED") {
+			if (typeof localStorage !== "undefined") {
+				localStorage.setItem("deu_authenticated", "true");
+			}
+			const wasAuth = this.authenticated;
+			this.authenticated = true;
+			if (!wasAuth) {
+				this.unlockAllModules();
+				if (this.savedSettings && typeof this.savedSettings.activePage === "number") {
+					this.currentPage = Math.max(0, Math.min(this.savedSettings.activePage - 1, this.getPages().length - 1));
+				} else {
+					this.currentPage = 0;
+				}
+				this.applyPageVisibility(this.currentPage, 0);
+				if (this.savedSettings) {
+					this.applyMirrorSettings(this.savedSettings);
+				}
+				this.updateDom(0);
+				if (this.config.autoRotate && this.config.autoRotateInterval > 0) {
+					this.startAutoRotate();
+				}
+			}
+		} else if (notification === "DEU_AUTH_LOGOUT") {
+			if (typeof localStorage !== "undefined") {
+				localStorage.removeItem("deu_authenticated");
+			}
+			this.authenticated = false;
+			this.currentPage = 0;
+			this.stopAutoRotate();
+			this.lockAllModulesHidden();
+			this.updateDom(0);
+		} else if (notification === "DEU_EXAMS_AVAILABILITY") {
+			this.setAvailability("exams", Boolean(payload && payload.available));
+		} else if (notification === "NAV_NEXT_PAGE") {
+			if (this.authenticated) this.nextPage();
+		} else if (notification === "NAV_PREV_PAGE") {
+			if (this.authenticated) this.prevPage();
+		} else if (notification === "NAV_SET_PAGE") {
+			if (this.authenticated && payload && typeof payload.pageIndex === "number") {
+				this.setPage(payload.pageIndex);
+			}
+		}
+	},
+
+	lockAllModulesHidden () {
+		this.applyPageVisibility(this.currentPage, 0);
+	},
+
+	unlockAllModules () {
+		this.applyPageVisibility(this.currentPage, 0);
+	},
+
+	/**
+	 * 7. SAYFA DEĞİŞTİRME METOTLARI (CIRCULAR NAVIGATION)
+	 */
+	nextPage () {
+		if (!this.authenticated || this.isTransitioning) return;
+		const nextIndex = (this.currentPage + 1) % this.getPages().length;
+		this.setPage(nextIndex);
+	},
+
+	prevPage () {
+		if (!this.authenticated || this.isTransitioning) return;
+		const prevIndex = (this.currentPage - 1 + this.getPages().length) % this.getPages().length;
+		this.setPage(prevIndex);
+	},
+
+	setPage (index, notifyBridge = true) {
+		if (!this.authenticated || index < 0 || index >= this.getPages().length || index === this.currentPage) {
+			return;
+		}
+
+		this.isTransitioning = true;
+		this.currentPage = index;
+
+		// 1. Görünürlük matrisini uygula
+		this.applyPageVisibility(this.currentPage, this.config.animationSpeed);
+
+		// 2. Alt HUD göstergesini güncelle
+		this.updateDom(200);
+
+		// 3. Diğer modüllere sayfa değişim olayını duyur
+		const activePage = this.getPages()[this.currentPage];
+		this.sendNotification("DEU_PAGE_CHANGED", {
+			pageIndex: this.currentPage,
+			pageId: activePage.id,
+			pageName: activePage.name
+		});
+
+		// 4. Donanım ve Mobil Köprüye aktif sayfa değişimini bildir
+		if (notifyBridge && this.socket && this.socket.readyState === WebSocket.OPEN) {
+			try {
+				this.socket.send(JSON.stringify({
+					event: "PAGE_CHANGED",
+					type: "PAGE_CHANGED",
+					activePage: this.currentPage + 1,
+					pageId: activePage.id
+				}));
+			} catch (e) {}
+		}
+
+		// Debounce kilidini kaldır
+		setTimeout(() => {
+			this.isTransitioning = false;
+		}, this.config.animationSpeed);
+	},
+
+	/**
+	 * 8. TEK VE MERKEZİ GÖRÜNÜRLÜK MOTORU (CORE VISIBILITY ENGINE)
+	 * Modülün görünür olması için:
+	 * 1. Kullanıcı tarafından kapatılmamış olması (savedSettings.modules[m.name] !== false)
+	 * 2. Ya sabit modül (clock, commute vb.) ya da aktif sayfaya ait olması gerekir.
+	 */
+	applyPageVisibility (pageIndex, speed) {
+		if (typeof MM === "undefined" || !MM.getModules) {
+			return;
+		}
+
+		const activePage = this.getPages()[pageIndex];
+		const allowedModules = activePage ? (activePage.modules || []) : [];
+		const isModuleEnabledByUser = (modName) => {
+			if (!this.savedSettings || !this.savedSettings.modules) return true;
+			return this.savedSettings.modules[modName] !== false;
+		};
+
+		MM.getModules().enumerate((module) => {
+			// Navigasyon göstergesi ve Auth kontrolü
+			if (module.name === "MMM-DEU-Navigation") return;
+
+			const el = document.getElementById(module.identifier);
+			const isDomHidden = el ? el.classList.contains("hidden") : false;
+
+			if (module.name === "MMM-DEU-Auth") {
+				const isConnect = Boolean(activePage && activePage.id === "connect");
+				if (module.isTerminalPageActive !== isConnect) {
+					module.isTerminalPageActive = isConnect;
+					if (typeof module.updateDom === "function") module.updateDom(0);
+				}
+				const shouldShowAuth = (!this.authenticated || isConnect);
+				if (shouldShowAuth) {
+					if (module.hidden || isDomHidden) module.show(0, () => {}, { force: true });
+				} else {
+					if (!module.hidden || !isDomHidden) module.hide(0, () => {}, { force: true });
+				}
+				return;
+			}
+
+			// Oturum açılmamışsa sadece saat göster, diğerlerini gizle
+			if (!this.authenticated) {
+				if (module.name === "clock") {
+					const isClockEnabled = isModuleEnabledByUser("clock");
+					if (isClockEnabled) {
+						if (module.hidden || isDomHidden) module.show(0, () => {}, { force: true });
+					} else {
+						if (!module.hidden || !isDomHidden) module.hide(0, () => {}, { force: true });
+					}
+				} else {
+					if (!module.hidden || !isDomHidden) module.hide(0, () => {}, { force: true });
+				}
+				return;
+			}
+
+			// 1. Kullanıcı bu modülü ayarlardan kapattıysa daima gizle (saat dahil!)
+			const userEnabled = isModuleEnabledByUser(module.name);
+			if (!userEnabled) {
+				if (!module.hidden || !isDomHidden) {
+					module.hide(speed, () => {}, { force: true });
+				}
+				return;
+			}
+
+			// 2. Modül sabit HUD modülü mü (clock, commute, alert vb.)?
+			const isFixed = this.config.fixedModules.includes(module.name);
+
+			// 3. Modül aktif sayfaya ait mi?
+			const isCurrentPage = allowedModules.includes(module.name);
+			const shouldShow = isFixed || isCurrentPage;
+
+			if (shouldShow) {
+				if (module.hidden || isDomHidden) {
+					module.show(speed, () => {}, { force: true });
+				}
+			} else {
+				if (!module.hidden || !isDomHidden) {
+					module.hide(speed, () => {}, { force: true });
+				}
+			}
+		});
+	},
+
+	/**
+	 * 9. OTOMATİK DÖNME ZAMANLAYICISI (AUTO-ROTATE)
+	 */
+	startAutoRotate () {
+		this.stopAutoRotate();
+		this.autoRotateTimer = setInterval(() => {
+			this.nextPage();
+		}, this.config.autoRotateInterval);
+	},
+
+	stopAutoRotate () {
+		if (this.autoRotateTimer) {
+			clearInterval(this.autoRotateTimer);
+			this.autoRotateTimer = null;
+		}
+	},
+
+	/**
+	 * 10. AKILLI AYNA DİNAMİK TOPOĞRAFİK SİLÜET KANVASI (LANDSCAPE WAVES)
+	 * akilli_ayna.html'deki yavaş ve estetik tepe/dalga silüetlerini çizer.
+	 */
+	initLandscapeCanvas () {
+		let canvas = document.getElementById("deu-landscape-canvas");
+		if (!canvas) {
+			canvas = document.createElement("canvas");
+			canvas.id = "deu-landscape-canvas";
+			document.body.appendChild(canvas);
+		}
+
+		const ctx = canvas.getContext("2d", { alpha: true });
+		let width = 0, height = 0, dpr = 1;
+
+		const resize = () => {
+			const box = canvas.getBoundingClientRect();
+			dpr = Math.min(window.devicePixelRatio || 1, 2);
+			width = box.width || window.innerWidth;
+			height = box.height || 220;
+			canvas.width = Math.round(width * dpr);
+			canvas.height = Math.round(height * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		};
+
+		const hillY = (x, base, t, seed, amplitude) => {
+			const u = x / Math.max(width, 1);
+			return base
+				+ Math.sin(u * 6.15 + t * 0.105 + seed) * amplitude * 0.55
+				+ Math.sin(u * 12.7 - t * 0.073 + seed * 1.7) * amplitude * 0.24
+				+ Math.sin(u * 2.8 + t * 0.048 + seed * 0.6) * amplitude * 0.42
+				+ Math.sin(u * 19.4 + t * 0.037 + seed * 2.1) * amplitude * 0.08;
+		};
+
+		const drawHill = (base, t, seed, amplitude, colorTop, colorBottom, stroke) => {
+			ctx.beginPath();
+			ctx.moveTo(0, height);
+			for (let x = 0; x <= width + 4; x += 4) {
+				ctx.lineTo(x, hillY(x, base, t, seed, amplitude));
+			}
+			ctx.lineTo(width, height);
+			ctx.closePath();
+			const g = ctx.createLinearGradient(0, base - amplitude, 0, height);
+			g.addColorStop(0, colorTop);
+			g.addColorStop(1, colorBottom);
+			ctx.fillStyle = g;
+			ctx.fill();
+			if (stroke) {
+				ctx.beginPath();
+				for (let x = 0; x <= width + 4; x += 4) {
+					const y = hillY(x, base, t, seed, amplitude);
+					if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+				}
+				ctx.strokeStyle = stroke;
+				ctx.lineWidth = 0.75;
+				ctx.stroke();
+			}
+		};
+
+		const animate = (now) => {
+			if (!width || !height) resize();
+			const t = now / 1000;
+			ctx.clearRect(0, 0, width, height);
+
+			const isGreen = document.body.classList.contains("theme-deu-green");
+			if (isGreen) {
+				drawHill(height * 0.45, t, 1.1, height * 0.18, "rgba(46,103,103,.22)", "rgba(14,42,45,.02)", "rgba(81,141,137,.13)");
+				drawHill(height * 0.59, t, 3.7, height * 0.17, "rgba(31,78,80,.23)", "rgba(8,28,31,.03)", "rgba(77,129,127,.10)");
+				drawHill(height * 0.73, t, 5.2, height * 0.15, "rgba(22,58,61,.28)", "rgba(4,16,18,.03)", "rgba(75,116,115,.08)");
+			} else {
+				// Siyah temada saf ayna zeminine uyumlu ultra hafif duman/grafit silüeti
+				drawHill(height * 0.45, t, 1.1, height * 0.18, "rgba(255,255,255,.02)", "rgba(0,0,0,.0)", "rgba(255,255,255,.03)");
+				drawHill(height * 0.59, t, 3.7, height * 0.17, "rgba(255,255,255,.015)", "rgba(0,0,0,.0)", "rgba(255,255,255,.02)");
+				drawHill(height * 0.73, t, 5.2, height * 0.15, "rgba(255,255,255,.01)", "rgba(0,0,0,.0)", "rgba(255,255,255,.015)");
+			}
+			requestAnimationFrame(animate);
+		};
+
+		resize();
+		window.addEventListener("resize", resize, { passive: true });
+		requestAnimationFrame(animate);
+	},
+
+	/**
+	 * 11. DOM OLUŞTURUCU (RENDER HUD INDICATOR)
+	 * Ekranın alt kısmında saf monokrom (siyah-beyaz) HUD sayfa göstergesi üretir.
+	 */
+	getDom () {
+		const wrapper = document.createElement("div");
+		wrapper.className = "deu-nav-container";
+
+		if (!this.authenticated || !this.config.showIndicator) {
+			wrapper.style.display = "none";
+			return wrapper;
+		}
+
+		const activePage = this.getPages()[this.currentPage];
+
+		// Sayfa Noktaları (Indicators)
+		const dotsWrapper = document.createElement("div");
+		dotsWrapper.className = "deu-nav-dots";
+
+		this.getPages().forEach((page, idx) => {
+			const dot = document.createElement("span");
+			dot.className = `deu-nav-dot ${idx === this.currentPage ? "active" : ""}`;
+			dot.title = page.name;
+			// Dokunmatik ayna desteği için tıklanabilirlik
+			dot.addEventListener("click", () => this.setPage(idx));
+			dotsWrapper.appendChild(dot);
+		});
+
+		// Başlık ve Yönlendirme İmzası
+		const infoWrapper = document.createElement("div");
+		infoWrapper.className = "deu-nav-info";
+
+		infoWrapper.innerHTML = `
+			<span class="deu-nav-arrow-hint" title="Önceki Sayfa (Sol Ok)">←</span>
+			<span class="deu-nav-title">${activePage.name}</span>
+			<span class="deu-nav-subtitle">• ${activePage.subtitle}</span>
+			<span class="deu-nav-arrow-hint" title="Sonraki Sayfa (Sağ Ok)">→</span>
+		`;
+
+		wrapper.appendChild(dotsWrapper);
+		wrapper.appendChild(infoWrapper);
+
+		return wrapper;
+	}
+});

@@ -1,0 +1,181 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Schedule STİL DOSYASI (SAYFA 2: GENİŞLETİLMİŞ VE DETAYLI DERS PROGRAMI)
+ * ==============================================================================
+ */
+
+.deu-schedule-detailed {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	max-width: 580px;
+	width: 100%;
+	margin-left: auto;
+	padding: 0;
+}
+
+/* ÜST BAŞLIK */
+.deu-sc-header {
+	border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+	padding-bottom: 6px;
+	margin-bottom: 14px;
+	text-align: left;
+}
+
+.deu-sc-title-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.88rem;
+	letter-spacing: 1.5px;
+	text-transform: uppercase;
+	font-weight: 500;
+}
+
+.deu-sc-icon {
+	font-size: 0.90rem;
+	opacity: 0.8;
+}
+
+.deu-sc-subtitle {
+	margin-top: 2px;
+	opacity: 0.6;
+	letter-spacing: 0.4px;
+}
+
+/* GÜNLER LİSTESİ */
+.deu-sc-list {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+/* GÜN SATIRI */
+.deu-sc-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	line-height: 1.3;
+}
+
+/* BUGÜN VURGUSU */
+.deu-sc-row.is-today .deu-sc-day-name {
+	color: var(--color-text-bright, #ffffff) !important;
+	font-weight: 600;
+}
+
+.deu-sc-today-badge {
+	font-size: 0.58rem;
+	padding: 1px 4px;
+	background: rgba(255, 255, 255, 0.15);
+	border: 1px solid rgba(255, 255, 255, 0.3);
+	border-radius: 2px;
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+/* SOL SÜTUN: GÜN ADI */
+.deu-sc-day-col {
+	width: 86px;
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+}
+
+.deu-sc-day-name {
+	font-size: 0.84rem;
+	font-weight: 500;
+	letter-spacing: 0.3px;
+}
+
+/* SAĞ SÜTUN: DERSLER */
+.deu-sc-courses-col {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+/* TEK BİR DERS SATIRI (BORDERSIZ, SAF LİSTE STİLİ) */
+.deu-sc-card {
+	display: flex;
+	flex-direction: column;
+	background: transparent !important;
+	border: none !important;
+	border-radius: 0 !important;
+	padding: 1px 0;
+	margin-bottom: 0px;
+}
+
+/* 1. SATIR: SAAT + DERS ADI */
+.deu-sc-headline {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	line-height: 1.25;
+}
+
+.deu-sc-time {
+	font-size: 0.74rem;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.2px;
+	color: rgba(255, 255, 255, 0.85);
+	flex-shrink: 0;
+	min-width: 68px;
+}
+
+.deu-sc-title {
+	font-size: 0.84rem;
+	font-weight: 500;
+	letter-spacing: 0.2px;
+	color: #ffffff !important;
+	line-height: 1.25;
+}
+
+/* 2. SATIR: SAĞA GİRİNTİLİ KONUM VE HOCA */
+.deu-sc-subline {
+	margin-left: 76px;
+	margin-top: 1px;
+	font-size: 0.70rem;
+	line-height: 1.2;
+	color: rgba(255, 255, 255, 0.65);
+	letter-spacing: 0.2px;
+}
+
+/* DERS YOK */
+.deu-sc-empty {
+	font-size: 0.74rem;
+	font-style: italic;
+	opacity: 0.4;
+	padding: 2px 0;
+}
+
+/* DEVAM DURUMU ROZETİ (ZORUNLU / MUAF) */
+.deu-sc-badge {
+	font-size: 0.52rem;
+	padding: 1px 4px;
+	border-radius: 2px;
+	text-transform: uppercase;
+	letter-spacing: 0.3px;
+	font-weight: 500;
+	margin-left: 6px;
+	white-space: nowrap;
+	align-self: center;
+	line-height: 1;
+}
+
+.deu-sc-badge.mandatory {
+	color: #ffffff;
+	background: rgba(255, 255, 255, 0.16);
+	border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.deu-sc-badge.exempt {
+	color: rgba(255, 255, 255, 0.50);
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
