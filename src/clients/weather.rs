@@ -45,7 +45,15 @@ impl CommuteWeatherManager {
         let url = format!(
             "https://api.open-meteo.com/v1/forecast?latitude={DEFAULT_LAT}&longitude={DEFAULT_LON}&hourly=precipitation_probability,precipitation,temperature_2m,weathercode&current_weather=true&timezone=Europe%2FIstanbul"
         );
-        let data = self.http.get(url).send().await.ok()?.json::<Value>().await.ok()?;
+        let data = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .ok()?
+            .json::<Value>()
+            .await
+            .ok()?;
         *self.cache.lock().unwrap() = Some((Instant::now(), data.clone()));
         Some(data)
     }

@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
-use regex::Regex;
 use serde_json::{json, Value};
 
 use super::http::PersistentJar;
@@ -238,7 +237,11 @@ impl DeysisBridge {
         let Ok(token_body) = token_res.json::<Value>().await else {
             return false;
         };
-        if !token_body.get("sonuc").and_then(Value::as_bool).unwrap_or(false) {
+        if !token_body
+            .get("sonuc")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
             return false;
         }
 
@@ -330,7 +333,10 @@ impl DeysisBridge {
                 .ok()?;
             let y_body: Value = y_res.json().await.ok()?;
             let y_data = parse_data(y_body.get("data"))?;
-            let slots = y_data.get("öğrenci_ders_yoklama_getir")?.as_array()?.clone();
+            let slots = y_data
+                .get("öğrenci_ders_yoklama_getir")?
+                .as_array()?
+                .clone();
 
             let mut week_map: HashMap<String, Vec<String>> = HashMap::new();
             for s in slots {

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::settings::deep_merge_missing;
 
@@ -172,11 +172,4 @@ pub fn apply_placeholders(index: &str) -> String {
     index
         .replace("#VERSION#", MM_VERSION)
         .replace("#TESTMODE#", "false")
-}
-
-pub fn config_public_keys(config: &Value) -> Value {
-    if !config.is_object() {
-        return Value::Object(Map::new());
-    }
-    config.clone()
 }

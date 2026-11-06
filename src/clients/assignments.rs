@@ -96,8 +96,15 @@ impl AssignmentManager {
                 .unwrap_or(true);
             if let Some(subs) = asn.get("submissions").and_then(Value::as_array) {
                 for sub in subs {
-                    if sub.get("userSubmission").and_then(Value::as_bool).unwrap_or(false) {
-                        if sub.get("submitted").and_then(Value::as_bool).unwrap_or(false)
+                    if sub
+                        .get("userSubmission")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                    {
+                        if sub
+                            .get("submitted")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
                             || sub.get("timeSubmitted").is_some()
                         {
                             is_submitted = true;

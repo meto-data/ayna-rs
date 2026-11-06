@@ -1,5 +1,4 @@
 use std::sync::{Arc, RwLock};
-use std::time::SystemTime;
 
 use chrono::{DateTime, Local};
 use serde_json::{json, Value};
@@ -24,7 +23,6 @@ pub struct AppState {
     pub tunnel: RwLock<TunnelInfo>,
     pub bridge_tx: broadcast::Sender<Value>,
     pub started_at: DateTime<Local>,
-    pub boot_time: SystemTime,
 }
 
 impl AppState {
@@ -49,7 +47,6 @@ impl AppState {
             }),
             bridge_tx,
             started_at: Local::now(),
-            boot_time: SystemTime::now(),
         })
     }
 
@@ -68,10 +65,6 @@ impl AppState {
     pub fn active_url(&self) -> String {
         let t = self.tunnel.read().unwrap();
         t.public_url.clone().unwrap_or_else(|| t.local_url.clone())
-    }
-
-    pub fn tunnel_url(&self) -> Option<String> {
-        self.tunnel.read().unwrap().public_url.clone()
     }
 
     pub fn set_public_url(&self, url: Option<String>) {

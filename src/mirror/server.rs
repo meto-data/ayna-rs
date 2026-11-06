@@ -97,7 +97,10 @@ async fn version() -> Response {
 
 async fn startup(State(state): State<Arc<MirrorState>>) -> Json<Value> {
     Json(Value::String(
-        state.app.started_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        state
+            .app
+            .started_at
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
     ))
 }
 
@@ -109,7 +112,10 @@ async fn basepath(State(state): State<Arc<MirrorState>>) -> Response {
         .unwrap_or("/");
     (
         StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
         basepath_js(base),
     )
         .into_response()
@@ -118,7 +124,10 @@ async fn basepath(State(state): State<Arc<MirrorState>>) -> Response {
 async fn positions_js_handler(State(state): State<Arc<MirrorState>>) -> Response {
     (
         StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
         positions_js(&state.positions),
     )
         .into_response()
@@ -131,7 +140,10 @@ async fn socket_esm(State(state): State<Arc<MirrorState>>) -> Response {
     match fs::read(&path) {
         Ok(bytes) => (
             StatusCode::OK,
-            [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+            [(
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            )],
             bytes,
         )
             .into_response(),

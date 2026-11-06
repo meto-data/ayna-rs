@@ -11,10 +11,10 @@ use serde_json::{json, Value};
 
 use crate::clients::alerts::AlertManager;
 use crate::clients::assignments::AssignmentManager;
-use crate::clients::calendar::today_calendar_events;
 use crate::clients::cafeteria::CafeteriaManager;
+use crate::clients::calendar::today_calendar_events;
 use crate::clients::courses::{Course, CourseManager};
-use crate::clients::debis::{match_course_icon, DebisClient, GradeDetail, ScheduleItem};
+use crate::clients::debis::{DebisClient, GradeDetail, ScheduleItem};
 use crate::clients::deysis::DeysisBridge;
 use crate::clients::exams::ExamScheduleManager;
 use crate::clients::iibf::IibfNewsClient;
@@ -134,10 +134,6 @@ impl AuthService {
         self.state.read().unwrap().clone()
     }
 
-    pub fn status_value(&self) -> Value {
-        serde_json::to_value(self.status()).unwrap_or(Value::Null)
-    }
-
     pub fn is_authenticated(&self) -> bool {
         self.state.read().unwrap().status == "COMPLETED"
     }
@@ -183,9 +179,8 @@ impl AuthService {
         self.sakai.load_session();
         let sakai_ok = self.sakai.is_valid().await;
         let debis_loaded = self.debis.load_session();
-        let debis_ok = debis_loaded
-            && self.debis.is_logged_in().await
-            && !self.debis.is_server_down();
+        let debis_ok =
+            debis_loaded && self.debis.is_logged_in().await && !self.debis.is_server_down();
         let result = sakai_ok || debis_ok;
 
         if result {
@@ -295,7 +290,10 @@ impl AuthService {
                     ),
                 );
             }
-            return (false, format!("Giriş başarısız! Sakai sunucu yanıtı: {err}"));
+            return (
+                false,
+                format!("Giriş başarısız! Sakai sunucu yanıtı: {err}"),
+            );
         }
         {
             let mut st = self.state.write().unwrap();
@@ -388,7 +386,8 @@ impl AuthService {
             let mut st = self.state.write().unwrap();
             st.student_no = st_no.clone();
         }
-        self.debis.update_student_fields(|i| i.ogrenci_no = st_no.clone());
+        self.debis
+            .update_student_fields(|i| i.ogrenci_no = st_no.clone());
         let email = {
             let st = self.state.read().unwrap();
             if st.email.is_empty() {
@@ -402,7 +401,8 @@ impl AuthService {
         let eid = format!("{st_no}@ogr.deu.edu.tr");
         let ok = self.sakai.login(&eid, password.trim()).await;
         if !ok {
-            let err = "Sakai girişi başarısız! Lütfen öğrenci numaranızı veya şifrenizi kontrol edin.";
+            let err =
+                "Sakai girişi başarısız! Lütfen öğrenci numaranızı veya şifrenizi kontrol edin.";
             self.state.write().unwrap().error_msg = err.into();
             return (false, err.into());
         }
@@ -647,7 +647,11 @@ impl AuthService {
             if du.is_some_and(|d| d < 0) {
                 continue;
             }
-            let sections = ex.get("sections").and_then(Value::as_array).cloned().unwrap_or_default();
+            let sections = ex
+                .get("sections")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let first = sections.first();
             let branch = first
                 .and_then(|s| s.get("branch"))
@@ -695,7 +699,9 @@ impl AuthService {
         let meta = self.exams.meta();
         let term = format!(
             "{} {}",
-            meta.get("academicYear").and_then(Value::as_str).unwrap_or(""),
+            meta.get("academicYear")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
             meta.get("term").and_then(Value::as_str).unwrap_or("")
         )
         .trim()
@@ -874,15 +880,32 @@ impl AuthService {
                         let cookies = self.debis.jar.flat();
                         let att = self
                             .deysis
-                            .get_course_attendance(if code.is_empty() { title } else { code }, &cookies)
+                            .get_course_attendance(
+                                if code.is_empty() { title } else { code },
+                                &cookies,
+                            )
                             .await;
                         let (summary, remaining, offline, last_sync, badge) = if let Some(a) = att {
                             (
-                                a.get("summary_text").and_then(Value::as_str).unwrap_or("").to_string(),
-                                a.get("remaining_text").and_then(Value::as_str).unwrap_or("").to_string(),
-                                a.get("is_offline").and_then(Value::as_bool).unwrap_or(false),
-                                a.get("last_sync").and_then(Value::as_str).unwrap_or("").to_string(),
-                                a.get("status_badge").and_then(Value::as_str).unwrap_or("CANLI").to_string(),
+                                a.get("summary_text")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string(),
+                                a.get("remaining_text")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string(),
+                                a.get("is_offline")
+                                    .and_then(Value::as_bool)
+                                    .unwrap_or(false),
+                                a.get("last_sync")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string(),
+                                a.get("status_badge")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("CANLI")
+                                    .to_string(),
                             )
                         } else if !self.deysis.is_logged_in() {
                             (
@@ -932,19 +955,19 @@ impl AuthService {
                 .to_string();
             let msgs = self.messages.get_course_messages(&c.id, &c.title).await;
             for m in msgs.iter().take(2) {
-                let sender_clean = m
-                    .sender
-                    .split('(')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
+                let sender_clean = m.sender.split('(').next().unwrap_or("").trim().to_string();
                 let sender_clean = if sender_clean.contains(',') {
                     let parts: Vec<&str> = sender_clean.split(',').collect();
                     format!(
                         "{} {}",
-                        parts.get(1).map(|s| title_case(s.trim())).unwrap_or_default(),
-                        parts.first().map(|s| title_case(s.trim())).unwrap_or_default()
+                        parts
+                            .get(1)
+                            .map(|s| title_case(s.trim()))
+                            .unwrap_or_default(),
+                        parts
+                            .first()
+                            .map(|s| title_case(s.trim()))
+                            .unwrap_or_default()
                     )
                     .trim()
                     .to_string()
@@ -954,14 +977,13 @@ impl AuthService {
                 let msg_date = m.date.chars().take(10).collect::<String>();
                 let hash = AlertManager::hash_message(&c.id, &m.sender, &msg_date, &m.subject);
                 let is_read = alert_mgr.is_message_read(&hash);
-                let (recent24, within7) = if let Ok(dt) =
-                    chrono::NaiveDate::parse_from_str(&msg_date, "%Y-%m-%d")
-                {
-                    let diff = (Local::now().date_naive() - dt).num_days();
-                    (diff <= 1 && !is_read, diff <= 7)
-                } else {
-                    (false, false)
-                };
+                let (recent24, within7) =
+                    if let Ok(dt) = chrono::NaiveDate::parse_from_str(&msg_date, "%Y-%m-%d") {
+                        let diff = (Local::now().date_naive() - dt).num_days();
+                        (diff <= 1 && !is_read, diff <= 7)
+                    } else {
+                        (false, false)
+                    };
                 let words: Vec<&str> = m.body.split_whitespace().collect();
                 let preview = if words.len() > 25 {
                     format!("{}...", words[..25].join(" "))
@@ -1008,10 +1030,7 @@ impl AuthService {
 
         let cal = today_calendar_events(true, &self.cfg.data_dir).await;
         let cal_events = cal.get("events").cloned().unwrap_or(json!([]));
-        let cal_source = cal
-            .get("source")
-            .cloned()
-            .unwrap_or(json!("Google Takvim"));
+        let cal_source = cal.get("source").cloned().unwrap_or(json!("Google Takvim"));
 
         let assignment_count = assignments.len();
         json!({
@@ -1140,7 +1159,10 @@ fn format_date_tr(epoch: i64) -> String {
         format!("Yarın {time}")
     } else if (2..=6).contains(&diff) {
         let days = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
-        format!("{} {time}", days[dt.weekday().num_days_from_monday() as usize])
+        format!(
+            "{} {time}",
+            days[dt.weekday().num_days_from_monday() as usize]
+        )
     } else {
         let months = [
             "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",

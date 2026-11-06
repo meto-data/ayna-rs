@@ -1,6 +1,5 @@
 pub mod alerts;
 pub mod assignments;
-pub mod attendance;
 pub mod cafeteria;
 pub mod calendar;
 pub mod courses;

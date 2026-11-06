@@ -105,7 +105,9 @@ impl PersistentJar {
         let entry = domains.entry(host_key).or_default();
         if value.is_empty()
             || raw.to_ascii_lowercase().contains("max-age=0")
-            || raw.to_ascii_lowercase().contains("expires=thu, 01 jan 1970")
+            || raw
+                .to_ascii_lowercase()
+                .contains("expires=thu, 01 jan 1970")
         {
             entry.remove(name);
         } else {
@@ -115,11 +117,7 @@ impl PersistentJar {
 }
 
 impl reqwest::cookie::CookieStore for PersistentJar {
-    fn set_cookies(
-        &self,
-        cookie_headers: &mut dyn Iterator<Item = &HeaderValue>,
-        url: &Url,
-    ) {
+    fn set_cookies(&self, cookie_headers: &mut dyn Iterator<Item = &HeaderValue>, url: &Url) {
         for header in cookie_headers {
             if let Ok(raw) = header.to_str() {
                 // Multiple Set-Cookie values can be folded with a comma in some
@@ -156,14 +154,6 @@ pub fn default_headers() -> reqwest::header::HeaderMap {
     headers
 }
 
-pub fn form_body(pairs: &[(String, String)]) -> String {
-    let mut ser = url::form_urlencoded::Serializer::new(String::new());
-    for (k, v) in pairs {
-        ser.append_pair(k, v);
-    }
-    ser.finish()
-}
-
 pub fn text_with_spaces(el: scraper::ElementRef<'_>) -> String {
     el.text()
         .map(|s| s.trim())
@@ -189,21 +179,6 @@ pub fn tr_lower(input: &str) -> String {
             'Ü' => 'ü',
             'Ö' => 'ö',
             'Ç' => 'ç',
-            other => other.to_lowercase().next().unwrap_or(other),
-        })
-        .collect()
-}
-
-pub fn normalize_turkish(input: &str) -> String {
-    input
-        .chars()
-        .map(|c| match c {
-            'İ' | 'I' | 'ı' | 'i' => 'i',
-            'Ş' | 'ş' => 's',
-            'Ğ' | 'ğ' => 'g',
-            'Ü' | 'ü' => 'u',
-            'Ö' | 'ö' => 'o',
-            'Ç' | 'ç' => 'c',
             other => other.to_lowercase().next().unwrap_or(other),
         })
         .collect()

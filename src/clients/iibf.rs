@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike, Local, NaiveDate};
+use chrono::{Local, NaiveDate};
 use scraper::{ElementRef, Html, Selector};
 use serde_json::{json, Value};
 
@@ -87,12 +87,18 @@ impl IibfNewsClient {
 
             let (title, link) = if let Some(h2) = post.select(&h2_sel).next() {
                 if let Some(a) = h2.select(&a_sel).next() {
-                    (text_with_spaces(a), a.value().attr("href").unwrap_or("").to_string())
+                    (
+                        text_with_spaces(a),
+                        a.value().attr("href").unwrap_or("").to_string(),
+                    )
                 } else {
                     (text_with_spaces(h2), String::new())
                 }
             } else if let Some(a) = post.select(&a_sel).next() {
-                (text_with_spaces(a), a.value().attr("href").unwrap_or("").to_string())
+                (
+                    text_with_spaces(a),
+                    a.value().attr("href").unwrap_or("").to_string(),
+                )
             } else {
                 (String::new(), String::new())
             };

@@ -26,7 +26,6 @@ pub struct SakaiMessageManager {
     sakai: Arc<SakaiClient>,
     tool_id_cache: Mutex<HashMap<String, String>>,
     body_cache: Mutex<HashMap<String, String>>,
-    last_all: Mutex<Vec<CourseMessage>>,
 }
 
 impl SakaiMessageManager {
@@ -35,7 +34,6 @@ impl SakaiMessageManager {
             sakai,
             tool_id_cache: Mutex::new(HashMap::new()),
             body_cache: Mutex::new(HashMap::new()),
-            last_all: Mutex::new(Vec::new()),
         }
     }
 
@@ -299,29 +297,5 @@ impl SakaiMessageManager {
             });
         }
         messages
-    }
-
-    pub async fn get_all_courses_messages(
-        &self,
-        courses: &[super::courses::Course],
-        force_refresh: bool,
-    ) -> Vec<CourseMessage> {
-        if !force_refresh {
-            let cached = self.last_all.lock().unwrap().clone();
-            if !cached.is_empty() {
-                return cached;
-            }
-        }
-        let mut all = Vec::new();
-        for c in courses {
-            if c.id.is_empty() || c.id.contains('~') || c.id.contains("workspace") {
-                continue;
-            }
-            let msgs = self.get_course_messages(&c.id, &c.title).await;
-            all.extend(msgs);
-        }
-        all.sort_by(|a, b| b.date.cmp(&a.date));
-        *self.last_all.lock().unwrap() = all.clone();
-        all
     }
 }

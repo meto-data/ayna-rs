@@ -34,7 +34,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/cafeteria/menu", get(api_cafeteria))
         .route("/api/commute/status", get(api_commute))
         .route("/api/logout", post(api_logout))
-        .route("/api/config/mirror", get(get_mirror_config).post(update_mirror_config))
+        .route(
+            "/api/config/mirror",
+            get(get_mirror_config).post(update_mirror_config),
+        )
         .route("/api/config/reset", post(reset_mirror_config))
         .route("/api/mirror/remote-action", post(remote_action))
         .route("/api/login", post(api_login))
@@ -173,9 +176,9 @@ async fn api_commute(State(state): State<Arc<AppState>>) -> Json<Value> {
         .await
         .get("notification_badge")
         .cloned()
-        .unwrap_or_else(|| {
-            json!({"alert_level":"normal","pulse":false,"alert_text":"SİSTEM GÜNCEL"})
-        });
+        .unwrap_or_else(
+            || json!({"alert_level":"normal","pulse":false,"alert_text":"SİSTEM GÜNCEL"}),
+        );
     body["notification_badge"] = badge;
     body["authenticated"] = json!(true);
     Json(body)
@@ -236,10 +239,7 @@ async fn reset_mirror_config(State(state): State<Arc<AppState>>) -> Json<Value> 
     Json(json!({"status": "ok", "settings": defaults}))
 }
 
-async fn remote_action(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<Value>,
-) -> Json<Value> {
+async fn remote_action(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Json<Value> {
     let action = body.get("action").and_then(Value::as_str).unwrap_or("");
     if action == "LOGOUT" {
         state.auth.logout().await;
@@ -311,10 +311,7 @@ impl UnifiedLogin {
 }
 
 #[axum::debug_handler]
-async fn api_login(
-    State(state): State<Arc<AppState>>,
-    Json(req): Json<UnifiedLogin>,
-) -> Response {
+async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<UnifiedLogin>) -> Response {
     if !state.auth.is_token_valid(&req.token()) {
         return (
             StatusCode::FORBIDDEN,
@@ -327,7 +324,10 @@ async fn api_login(
         .handle_unified_login(&req.username(), &req.password, req.student_no().as_deref())
         .await;
     if !ok {
-        return (StatusCode::BAD_REQUEST, Json(json!({"success": false, "message": message})))
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"success": false, "message": message})),
+        )
             .into_response();
     }
     let st = state.auth.status();
@@ -377,7 +377,10 @@ async fn api_login_sakai(
         .handle_sakai_login(&req.password, req.student_no.as_deref())
         .await;
     if !ok {
-        return (StatusCode::BAD_REQUEST, Json(json!({"success": false, "message": message})))
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"success": false, "message": message})),
+        )
             .into_response();
     }
     let st = state.auth.status();
@@ -405,10 +408,7 @@ async fn favicon_no_content() -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<Arc<AppState>>,
-) -> Response {
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<Arc<AppState>>) -> Response {
     ws.on_upgrade(move |socket| bridge_ws(socket, state))
 }
 

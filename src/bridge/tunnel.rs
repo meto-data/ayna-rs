@@ -63,7 +63,10 @@ async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
         .kill_on_drop(true)
         .spawn()?;
 
-    let stderr = child.stderr.take().ok_or_else(|| anyhow::anyhow!("no stderr"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("no stderr"))?;
     let stdout = child.stdout.take();
     let mut lines = BufReader::new(stderr).lines();
     let url_re = Regex::new(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com").unwrap();
@@ -95,9 +98,7 @@ async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
             while let Ok(Some(_)) = lines.next_line().await {}
         });
     }
-    tokio::spawn(async move {
-        while let Ok(Some(_)) = lines.next_line().await {}
-    });
+    tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
 
     let Some(url) = discovered else {
         let _ = child.kill().await;

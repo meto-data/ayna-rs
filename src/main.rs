@@ -5,7 +5,6 @@ mod mirror;
 mod settings;
 mod state;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::json;
@@ -28,10 +27,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState::new();
     info!(
         "DEÜ IoT Rust backend starting (bridge {}:{}, mirror {}:{})",
-        state.cfg.bridge_bind,
-        state.cfg.bridge_port,
-        state.cfg.mirror_bind,
-        state.cfg.mirror_port
+        state.cfg.bridge_bind, state.cfg.bridge_port, state.cfg.mirror_bind, state.cfg.mirror_port
     );
 
     // Refresh or discover existing DEÜ sessions without blocking startup.

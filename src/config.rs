@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 /// same binary can run from a development checkout or a deployed /opt tree.
 #[derive(Clone, Debug)]
 pub struct AppConfig {
-    pub root: PathBuf,
     pub assets_dir: PathBuf,
     pub mm_dir: PathBuf,
     pub bridge_assets: PathBuf,
@@ -31,7 +30,6 @@ impl AppConfig {
         let data_dir = env_path("DEU_DATA_DIR", &root.join("data"));
 
         Self {
-            root,
             assets_dir,
             mm_dir,
             bridge_assets,
@@ -53,10 +51,6 @@ impl AppConfig {
         }
     }
 
-    pub fn bridge_local_url(&self) -> String {
-        format!("http://127.0.0.1:{}", self.bridge_port)
-    }
-
     pub fn data_path(&self, name: &str) -> PathBuf {
         self.data_dir.join(name)
     }
@@ -69,10 +63,7 @@ fn env_path(key: &str, fallback: &Path) -> PathBuf {
             if p.is_absolute() {
                 p
             } else {
-                fallback
-                    .parent()
-                    .map(|parent| parent.join(&p))
-                    .unwrap_or(p)
+                fallback.parent().map(|parent| parent.join(&p)).unwrap_or(p)
             }
         }
         None => fallback.to_path_buf(),

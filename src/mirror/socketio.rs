@@ -3,11 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use axum::extract::ws::Utf8Bytes;
-use axum::extract::{Query, State, WebSocketUpgrade};
+use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::{body::Bytes, Router};
 use serde_json::{json, Value};
 use tokio::sync::Notify;
@@ -16,7 +15,6 @@ use uuid::Uuid;
 use crate::state::AppState;
 
 pub struct EngineSession {
-    pub id: String,
     packets: Mutex<VecDeque<String>>,
     notify: Notify,
     closed: AtomicBool,
@@ -24,9 +22,8 @@ pub struct EngineSession {
 }
 
 impl EngineSession {
-    fn new(id: String) -> Self {
+    fn new() -> Self {
         Self {
-            id,
             packets: Mutex::new(VecDeque::new()),
             notify: Notify::new(),
             closed: AtomicBool::new(false),
@@ -101,7 +98,7 @@ pub fn router(io: Arc<SocketIoState>) -> Router {
 async fn engine_get(
     State(io): State<Arc<SocketIoState>>,
     Query(params): Query<HashMap<String, String>>,
-    headers: HeaderMap,
+    _headers: HeaderMap,
 ) -> Response {
     let transport = params
         .get("transport")
@@ -117,7 +114,7 @@ async fn engine_get(
 
     let Some(sid) = params.get("sid") else {
         let id = Uuid::new_v4().to_string();
-        let session = Arc::new(EngineSession::new(id.clone()));
+        let session = Arc::new(EngineSession::new());
         io.sessions
             .lock()
             .unwrap()
@@ -176,11 +173,7 @@ async fn engine_post(
     text_response("ok".to_string())
 }
 
-async fn handle_engine_packet(
-    io: &Arc<SocketIoState>,
-    session: &Arc<EngineSession>,
-    packet: &str,
-) {
+async fn handle_engine_packet(io: &Arc<SocketIoState>, session: &Arc<EngineSession>, packet: &str) {
     let mut chars = packet.chars();
     let Some(kind) = chars.next() else {
         return;
@@ -197,11 +190,7 @@ async fn handle_engine_packet(
     }
 }
 
-async fn handle_socketio_packet(
-    io: &Arc<SocketIoState>,
-    session: &Arc<EngineSession>,
-    rest: &str,
-) {
+async fn handle_socketio_packet(io: &Arc<SocketIoState>, session: &Arc<EngineSession>, rest: &str) {
     if rest.is_empty() {
         return;
     }
@@ -301,11 +290,12 @@ async fn handle_notification(
                 .get("maxAssignments")
                 .and_then(Value::as_u64)
                 .unwrap_or(5) as usize;
-            ("SAKAI_ASSIGNMENTS_DATA", auth.get_formatted_assignments(limit).await)
+            (
+                "SAKAI_ASSIGNMENTS_DATA",
+                auth.get_formatted_assignments(limit).await,
+            )
         }
-        "FETCH_MESSAGES_DATA" => {
-            ("MESSAGES_DATA", auth.get_formatted_assignments(5).await)
-        }
+        "FETCH_MESSAGES_DATA" => ("MESSAGES_DATA", auth.get_formatted_assignments(5).await),
         "FETCH_IIBF_NEWS" => {
             let limit = payload.get("limit").and_then(Value::as_u64).unwrap_or(3) as usize;
             let body = if auth.is_authenticated() {
@@ -341,7 +331,10 @@ async fn handle_notification(
         }
         "REFRESH_SCHEDULE" => ("DEU_SCHEDULE_DATA", auth.get_formatted_schedule().await),
         "REFRESH_EXAMS" => {
-            let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
+            let force = payload
+                .get("force")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             ("DEU_EXAMS_DATA", auth.get_formatted_exams(force).await)
         }
         "CONFIG" => {
@@ -382,12 +375,4 @@ fn text_response(body: String) -> Response {
         body,
     )
         .into_response()
-}
-
-/// Optional websocket variant for tooling/tests. The official client does not
-/// use it because the polling handshake advertises no upgrades.
-pub async fn ws_upgrade(ws: WebSocketUpgrade, State(io): State<Arc<SocketIoState>>) -> Response {
-    let _ = io;
-    let _ = Utf8Bytes::from_static("");
-    ws.on_upgrade(|_socket| async move {})
 }

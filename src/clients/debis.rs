@@ -9,12 +9,9 @@ use chrono::Local;
 use regex::Regex;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tracing::warn;
 
-use super::http::{
-    default_headers, stripped_strings, text_with_spaces, tr_lower, PersistentJar,
-};
+use super::http::{default_headers, stripped_strings, text_with_spaces, tr_lower, PersistentJar};
 use crate::config::AppConfig;
 
 const DASHBOARD_URL: &str = "https://debis.deu.edu.tr/debis_sso.php?token=1";
@@ -103,16 +100,6 @@ pub struct TranscriptSummary {
     pub toplam_kredi: u32,
 }
 
-impl TranscriptSummary {
-    pub fn to_json(&self) -> Value {
-        serde_json::json!({
-            "gno": self.gno,
-            "toplam_akts": self.toplam_akts,
-            "toplam_kredi": self.toplam_kredi,
-        })
-    }
-}
-
 #[derive(Deserialize)]
 struct SavedDebisSession {
     #[serde(default)]
@@ -164,20 +151,12 @@ impl DebisClient {
         self.student_info.read().unwrap().clone()
     }
 
-    pub fn set_student_info(&self, info: StudentInfo) {
-        *self.student_info.write().unwrap() = info;
-    }
-
     pub fn update_student_fields<F: FnOnce(&mut StudentInfo)>(&self, f: F) {
         f(&mut self.student_info.write().unwrap());
     }
 
     pub fn is_server_down(&self) -> bool {
         self.server_down.load(Ordering::Relaxed)
-    }
-
-    pub fn last_error(&self) -> String {
-        self.last_error.read().unwrap().clone()
     }
 
     pub fn dashboard_html(&self) -> Option<String> {
@@ -228,10 +207,8 @@ impl DebisClient {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(
-                        &self.session_file,
-                        fs::Permissions::from_mode(0o600),
-                    );
+                    let _ =
+                        fs::set_permissions(&self.session_file, fs::Permissions::from_mode(0o600));
                 }
                 true
             }
@@ -353,7 +330,8 @@ impl DebisClient {
             Ok(r) => r,
             Err(e) => {
                 self.mark_down();
-                *self.last_error.write().unwrap() = format!("DEBİS sunucusu şu an çevrim dışı (erişilemiyor): {e}");
+                *self.last_error.write().unwrap() =
+                    format!("DEBİS sunucusu şu an çevrim dışı (erişilemiyor): {e}");
                 return false;
             }
         };
@@ -429,18 +407,15 @@ impl DebisClient {
                 }
 
                 let doc = Html::parse_document(&post_text);
-                let alert_sel = Selector::parse(
-                    ".alert-error, .feedback-error, .alert-danger, .alert",
-                )
-                .unwrap();
+                let alert_sel =
+                    Selector::parse(".alert-error, .feedback-error, .alert-danger, .alert")
+                        .unwrap();
                 let msg = doc
                     .select(&alert_sel)
                     .next()
                     .map(|e| text_with_spaces(e))
                     .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| {
-                        "Giriş başarısız (Geçersiz kullanıcı adı/şifre).".into()
-                    });
+                    .unwrap_or_else(|| "Giriş başarısız (Geçersiz kullanıcı adı/şifre).".into());
                 *self.last_error.write().unwrap() = msg;
                 false
             }
@@ -519,8 +494,7 @@ impl DebisClient {
                 }
                 if let Ok(re) = Regex::new(r"ADI\s+SOYADI\s*([A-ZÇĞİÖŞÜ\s]+?)\s*BOLUM") {
                     if let Some(c) = re.captures(&table_text) {
-                        self.student_info.write().unwrap().ad_soyad =
-                            c[1].trim().to_string();
+                        self.student_info.write().unwrap().ad_soyad = c[1].trim().to_string();
                     }
                 }
             }
@@ -542,10 +516,7 @@ impl DebisClient {
                     continue;
                 }
                 let time_str = text_with_spaces(cells[0]);
-                let times: Vec<&str> = time_re
-                    .find_iter(&time_str)
-                    .map(|m| m.as_str())
-                    .collect();
+                let times: Vec<&str> = time_re.find_iter(&time_str).map(|m| m.as_str()).collect();
                 let start = times.first().copied().unwrap_or("").to_string();
                 let end = times.get(1).copied().unwrap_or("").to_string();
 
@@ -582,9 +553,18 @@ impl DebisClient {
                             course_name = line.clone();
                         } else if low.contains("şube") || low.contains("sube") {
                             sube = line.clone();
-                        } else if ["PROF", "DOÇ", "DOC", "DR", "ÖĞR", "OGR", "İSMAİL", "GÖREVLİSİ"]
-                            .iter()
-                            .any(|k| line.contains(k))
+                        } else if [
+                            "PROF",
+                            "DOÇ",
+                            "DOC",
+                            "DR",
+                            "ÖĞR",
+                            "OGR",
+                            "İSMAİL",
+                            "GÖREVLİSİ",
+                        ]
+                        .iter()
+                        .any(|k| line.contains(k))
                         {
                             instructor = line.clone();
                         } else if low.contains("derslik:") {
@@ -695,7 +675,9 @@ impl DebisClient {
 
         for (value, opt_text) in options {
             let Some(target_idx) = grades.iter().position(|g| {
-                g.donem.contains("Aktif") && !g.ders_kodu.is_empty() && opt_text.contains(&g.ders_kodu)
+                g.donem.contains("Aktif")
+                    && !g.ders_kodu.is_empty()
+                    && opt_text.contains(&g.ders_kodu)
             }) else {
                 continue;
             };
@@ -772,7 +754,14 @@ impl DebisClient {
             }
             node = n.parent();
         }
-        let card = card.or_else(|| heading.parent().and_then(scraper::ElementRef::wrap).map(|e| e)).unwrap_or(heading);
+        let card = card
+            .or_else(|| {
+                heading
+                    .parent()
+                    .and_then(scraper::ElementRef::wrap)
+                    .map(|e| e)
+            })
+            .unwrap_or(heading);
 
         let raw_date = card
             .select(&p_sel)
@@ -831,7 +820,10 @@ impl DebisClient {
             .ok()?;
         let bytes = res.bytes().await.ok()?;
         if !bytes.starts_with(b"%PDF") {
-            warn!("Transkript yanıtı geçerli bir PDF değil ({} bayt).", bytes.len());
+            warn!(
+                "Transkript yanıtı geçerli bir PDF değil ({} bayt).",
+                bytes.len()
+            );
             return None;
         }
         // pypdf akışının Rust karşılığı: belgeyi tamamen RAM'de çözüyoruz.
@@ -938,9 +930,7 @@ fn parse_grades_html(text: &str) -> Vec<GradeDetail> {
                     None => (String::new(), raw_course.clone()),
                 }
             };
-            let harf = letter_re
-                .captures(&status_text)
-                .map(|c| c[1].to_string());
+            let harf = letter_re.captures(&status_text).map(|c| c[1].to_string());
             grades.push(GradeDetail {
                 ders_kodu: code,
                 ders_adi: name,
@@ -1039,28 +1029,54 @@ pub fn match_course_icon(course_name: &str) -> &'static str {
         .any(|k| n.contains(k))
     {
         "fa-solid fa-laptop-code"
-    } else if ["yazılım", "yazilim", "kodlama"].iter().any(|k| n.contains(k)) {
-        "fa-solid fa-code"
-    } else if ["bilgisayar", "programlama", "algoritma", "veri", "donanım", "sistem"]
+    } else if ["yazılım", "yazilim", "kodlama"]
         .iter()
         .any(|k| n.contains(k))
+    {
+        "fa-solid fa-code"
+    } else if [
+        "bilgisayar",
+        "programlama",
+        "algoritma",
+        "veri",
+        "donanım",
+        "sistem",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
     {
         "fa-solid fa-microchip"
-    } else if ["işletme", "isletme", "pazarlama", "finans", "yönetim", "strateji"]
+    } else if [
+        "işletme",
+        "isletme",
+        "pazarlama",
+        "finans",
+        "yönetim",
+        "strateji",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+    {
+        "fa-solid fa-briefcase"
+    } else if ["muhasebe", "maliyet", "vergi"]
         .iter()
         .any(|k| n.contains(k))
     {
-        "fa-solid fa-briefcase"
-    } else if ["muhasebe", "maliyet", "vergi"].iter().any(|k| n.contains(k)) {
         "fa-solid fa-calculator"
     } else if ["hukuk", "borçlar", "medeni", "ticaret", "anayasa"]
         .iter()
         .any(|k| n.contains(k))
     {
         "fa-solid fa-scale-balanced"
-    } else if ["ingilizce", "english", "yabancı dil", "almanca", "fransızca"]
-        .iter()
-        .any(|k| n.contains(k))
+    } else if [
+        "ingilizce",
+        "english",
+        "yabancı dil",
+        "almanca",
+        "fransızca",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
     {
         "fa-solid fa-language"
     } else if ["matematik", "kalkülüs", "lineer", "cebir"]
@@ -1068,7 +1084,10 @@ pub fn match_course_icon(course_name: &str) -> &'static str {
         .any(|k| n.contains(k))
     {
         "fa-solid fa-square-root-variable"
-    } else if ["istatistik", "olasılık", "ekonometri"].iter().any(|k| n.contains(k)) {
+    } else if ["istatistik", "olasılık", "ekonometri"]
+        .iter()
+        .any(|k| n.contains(k))
+    {
         "fa-solid fa-chart-line"
     } else if ["beden", "spor", "jimnastik"].iter().any(|k| n.contains(k)) {
         "fa-solid fa-person-running"
@@ -1106,26 +1125,59 @@ pub fn match_food_icon(dish_name: &str) -> &'static str {
     {
         "fa-solid fa-bowl-food"
     } else if [
-        "tatlı", "tatli", "revani", "baklava", "puding", "helva", "kemalpaşa", "meyve",
-        "kavun", "karpuz", "elma", "armut",
+        "tatlı",
+        "tatli",
+        "revani",
+        "baklava",
+        "puding",
+        "helva",
+        "kemalpaşa",
+        "meyve",
+        "kavun",
+        "karpuz",
+        "elma",
+        "armut",
     ]
     .iter()
     .any(|k| n.contains(k))
     {
         "fa-solid fa-cake-candles"
-    } else if ["erişte", "eriste", "pilav", "makarna", "bulgur", "mantı", "börek", "borek"]
-        .iter()
-        .any(|k| n.contains(k))
+    } else if [
+        "erişte", "eriste", "pilav", "makarna", "bulgur", "mantı", "börek", "borek",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
     {
         "fa-solid fa-wheat-awn"
-    } else if ["ayran", "meyve suyu", "komposto", "hoşaf", "hosaf", "limonata"]
-        .iter()
-        .any(|k| n.contains(k))
+    } else if [
+        "ayran",
+        "meyve suyu",
+        "komposto",
+        "hoşaf",
+        "hosaf",
+        "limonata",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
     {
         "fa-solid fa-mug-hot"
     } else if [
-        "köfte", "kofte", "tavuk", "kebap", "et", "balık", "güveç", "karnıyarık",
-        "musakka", "nohut", "kuru fasulye", "mercimek", "yemeği", "sote", "türlü", "dolma",
+        "köfte",
+        "kofte",
+        "tavuk",
+        "kebap",
+        "et",
+        "balık",
+        "güveç",
+        "karnıyarık",
+        "musakka",
+        "nohut",
+        "kuru fasulye",
+        "mercimek",
+        "yemeği",
+        "sote",
+        "türlü",
+        "dolma",
     ]
     .iter()
     .any(|k| n.contains(k))

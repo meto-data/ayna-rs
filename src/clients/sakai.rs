@@ -9,7 +9,7 @@ use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::http::{default_headers, tr_lower, PersistentJar};
+use super::http::{default_headers, PersistentJar};
 use crate::config::AppConfig;
 
 const BASE_URL: &str = "https://online.deu.edu.tr";
@@ -77,10 +77,6 @@ impl SakaiClient {
         self.last_error.read().unwrap().clone()
     }
 
-    pub fn cookies(&self) -> BTreeMap<String, String> {
-        self.jar.flat()
-    }
-
     pub fn load_session(&self) -> bool {
         let Ok(text) = fs::read_to_string(&self.session_file) else {
             return false;
@@ -113,10 +109,8 @@ impl SakaiClient {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(
-                        &self.session_file,
-                        fs::Permissions::from_mode(0o600),
-                    );
+                    let _ =
+                        fs::set_permissions(&self.session_file, fs::Permissions::from_mode(0o600));
                 }
                 true
             }
@@ -259,18 +253,10 @@ impl SakaiClient {
             true
         } else {
             if self.last_error.read().unwrap().is_empty() {
-                *self.last_error.write().unwrap() =
-                    "Kullanıcı adı yada şifreniz hatalı!".into();
+                *self.last_error.write().unwrap() = "Kullanıcı adı yada şifreniz hatalı!".into();
             }
             false
         }
-    }
-
-    pub fn set_cookies(&self, cookies: &BTreeMap<String, String>) -> bool {
-        self.jar.clear();
-        self.jar.seed_flat(cookies);
-        self.user.write().unwrap().logged_in = true;
-        true
     }
 
     pub async fn logout(&self) {
@@ -307,10 +293,7 @@ impl SakaiClient {
         let res = self
             .http
             .get(url)
-            .header(
-                reqwest::header::ACCEPT,
-                "application/json, text/plain, */*",
-            )
+            .header(reqwest::header::ACCEPT, "application/json, text/plain, */*")
             .header(reqwest::header::REFERER, format!("{BASE_URL}/portal"))
             .timeout(self.timeout)
             .send()
@@ -328,13 +311,7 @@ impl SakaiClient {
         } else {
             format!("{BASE_URL}{path}")
         };
-        let res = self
-            .http
-            .get(url)
-            .timeout(self.timeout)
-            .send()
-            .await
-            .ok()?;
+        let res = self.http.get(url).timeout(self.timeout).send().await.ok()?;
         if !res.status().is_success() {
             return None;
         }
@@ -360,9 +337,5 @@ impl SakaiClient {
             return None;
         }
         res.text().await.ok()
-    }
-
-    pub fn login_error_is_bad_credentials(&self) -> bool {
-        tr_lower(&self.last_error()).contains("hatalı")
     }
 }

@@ -13,11 +13,17 @@ use super::courses::{Course, CourseManager};
 const API_URL: &str = "https://jeffkoljwryjjxqydfpn.supabase.co/rest/v1/rpc/get_published";
 const API_KEY: &str = "sb_publishable_MXl7jsSje1o0ZMlamFMruQ_TySt9tlK";
 const MONTHS_TR: [&str; 12] = [
-    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos",
-    "Eylül", "Ekim", "Kasım", "Aralık",
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim",
+    "Kasım", "Aralık",
 ];
 const DAYS_TR: [&str; 7] = [
-    "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar",
+    "Pazartesi",
+    "Salı",
+    "Çarşamba",
+    "Perşembe",
+    "Cuma",
+    "Cumartesi",
+    "Pazar",
 ];
 
 pub struct ExamScheduleManager {
@@ -285,10 +291,26 @@ pub fn normalize_person_name(name: &str) -> String {
 }
 
 fn enrich_exam(item: &Value) -> Value {
-    let code = item.get("code").and_then(Value::as_str).unwrap_or("").trim();
-    let name = item.get("name").and_then(Value::as_str).unwrap_or("").trim();
-    let date_str = item.get("date").and_then(Value::as_str).unwrap_or("").trim();
-    let start = item.get("start").and_then(Value::as_str).unwrap_or("").trim();
+    let code = item
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let name = item
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let date_str = item
+        .get("date")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let start = item
+        .get("start")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     let end = item.get("end").and_then(Value::as_str).unwrap_or("").trim();
     let teachers: Vec<String> = item
         .get("teachers")
@@ -318,7 +340,13 @@ fn enrich_exam(item: &Value) -> Value {
         let diff = (dt - today).num_days();
         let dow = DAYS_TR[dt.weekday().num_days_from_monday() as usize];
         (
-            format!("{} {} {} {}", dt.day(), MONTHS_TR[dt.month0() as usize], dt.year(), dow),
+            format!(
+                "{} {} {} {}",
+                dt.day(),
+                MONTHS_TR[dt.month0() as usize],
+                dt.year(),
+                dow
+            ),
             Value::from(diff),
             dow,
         )

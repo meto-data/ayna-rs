@@ -41,8 +41,8 @@ pub async fn today_calendar_events(authenticated: bool, data_dir: &PathBuf) -> V
     let mut ics_content: Option<String> = None;
     let mut source_name = "Google Takvim".to_string();
 
-    if let Ok(url) = std::env::var("GOOGLE_CALENDAR_URL")
-        .or_else(|_| std::env::var("GOOGLE_CALENDAR_ICAL_URL"))
+    if let Ok(url) =
+        std::env::var("GOOGLE_CALENDAR_URL").or_else(|_| std::env::var("GOOGLE_CALENDAR_ICAL_URL"))
     {
         if url.starts_with("http") {
             if let Ok(client) = reqwest::Client::builder()
@@ -109,7 +109,13 @@ pub async fn today_calendar_events(authenticated: bool, data_dir: &PathBuf) -> V
                     .map(|s| &s[..s.len().min(4)])
                     .unwrap_or("");
                 if !start_t.is_empty() && !end_t.is_empty() {
-                    format!("{}:{} - {}:{}", &start_t[..2], &start_t[2..], &end_t[..2], &end_t[2..])
+                    format!(
+                        "{}:{} - {}:{}",
+                        &start_t[..2],
+                        &start_t[2..],
+                        &end_t[..2],
+                        &end_t[2..]
+                    )
                 } else {
                     "Tüm Gün".into()
                 }

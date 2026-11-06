@@ -56,7 +56,9 @@ fn merge_settings(mut base: Value, patch: &Value) -> Value {
         }
         if key == "stickyNote" {
             if let (Some(target), Some(src)) = (
-                base_obj.get_mut("stickyNote").and_then(Value::as_object_mut),
+                base_obj
+                    .get_mut("stickyNote")
+                    .and_then(Value::as_object_mut),
                 value.as_object(),
             ) {
                 for (k, v) in src {
@@ -128,7 +130,9 @@ pub fn apply_settings_patch(cfg: &AppConfig, patch: &Value) -> Value {
 
     if let Some(modules) = patch_obj.remove("modules") {
         if let (Some(target), Some(src)) = (
-            current_obj.get_mut("modules").and_then(Value::as_object_mut),
+            current_obj
+                .get_mut("modules")
+                .and_then(Value::as_object_mut),
             modules.as_object(),
         ) {
             for (k, v) in src {

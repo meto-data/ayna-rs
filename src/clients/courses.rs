@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use scraper::Html;
 use serde::{Deserialize, Serialize};
@@ -50,7 +49,7 @@ impl CourseManager {
                 return c;
             }
         }
-        if let Some(mut courses) = self.fetch_online().await {
+        if let Some(courses) = self.fetch_online().await {
             if courses.is_empty() && !self.sakai.is_valid().await {
                 return self.load_cache();
             }
@@ -169,10 +168,5 @@ impl CourseManager {
             }
         }
         codes
-    }
-
-    pub async fn wait_ready(&self) {
-        let _ = self.sakai.is_valid().await;
-        tokio::time::sleep(Duration::from_millis(1)).await;
     }
 }
