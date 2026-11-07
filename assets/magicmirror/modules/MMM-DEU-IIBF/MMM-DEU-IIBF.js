@@ -92,7 +92,7 @@ Module.register("MMM-DEU-IIBF", {
 		}
 
 		if (!this.loaded) {
-			wrapper.innerHTML = `<div class="deu-iibf-loading dimmed xsmall">İİBF duyuruları taranıyor...</div>`;
+			wrapper.innerHTML = `<div class="deu-iibf-loading"><div class="deu-shimmer"><div class="deu-shimmer-line" style="width:88%"></div><div class="deu-shimmer-line" style="width:62%"></div><div class="deu-shimmer-line" style="width:44%"></div></div></div>`;
 			return wrapper;
 		}
 

@@ -39,6 +39,13 @@ async fn main() -> anyhow::Result<()> {
             if !ok && !state.auth.debis.is_server_down() {
                 state.auth.expire_sessions();
             }
+            if ok {
+                // Oturum taze ise verileri ayna ilk istekten once isit.
+                let auth = state.auth.clone();
+                tokio::spawn(async move {
+                    auth.warm_caches().await;
+                });
+            }
             state.broadcast(state.status_init_payload());
             state.broadcast(state.settings_sync_payload());
         });

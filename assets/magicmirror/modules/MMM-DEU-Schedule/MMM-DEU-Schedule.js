@@ -105,7 +105,7 @@ Module.register("MMM-DEU-Schedule", {
 		if (!this.loaded || !this.scheduleData) {
 			wrapper.innerHTML = `
 				<div class="deu-sc-header dimmed xsmall">Ders Programı</div>
-				<div class="dimmed xsmall" style="margin-top: 4px;">DEBİS ders programı yükleniyor...</div>
+				<div style="margin-top: 8px;"><div class="deu-shimmer"><div class="deu-shimmer-line" style="width:46%"></div><div class="deu-shimmer-line" style="width:92%"></div><div class="deu-shimmer-line" style="width:80%"></div><div class="deu-shimmer-line" style="width:68%"></div></div></div>
 			`;
 			return wrapper;
 		}

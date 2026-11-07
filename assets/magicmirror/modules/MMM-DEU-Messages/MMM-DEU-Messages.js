@@ -91,7 +91,7 @@ Module.register("MMM-DEU-Messages", {
 		}
 
 		if (!this.loaded) {
-			wrapper.innerHTML = `<div class="deu-msg-loading dimmed xsmall">Sakai iletileri yükleniyor...</div>`;
+			wrapper.innerHTML = `<div class="deu-msg-loading"><div class="deu-shimmer"><div class="deu-shimmer-line" style="width:82%"></div><div class="deu-shimmer-line" style="width:54%"></div><div class="deu-shimmer-line" style="width:66%"></div></div></div>`;
 			return wrapper;
 		}
 

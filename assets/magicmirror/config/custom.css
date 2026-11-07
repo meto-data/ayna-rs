@@ -838,3 +838,43 @@ body.theme-deu-green .deu-terminal-desc {
   word-break: break-all;
   opacity: 0.75;
 }
+
+/* ==================================================================
+   Yükleme shimmer — modüller için metinsiz, göz yormayan iskelet.
+   Ayına yalnızca yumuşak beyaz nabız (OLED dostu, ~%5-10 opaklık).
+   ================================================================== */
+.deu-shimmer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  animation: deu-shimmer-in .45s ease-out;
+}
+.deu-shimmer .deu-shimmer-line {
+  height: 9px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.10) 50%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  background-size: 200% 100%;
+  animation: deu-shimmer-sweep 1.8s ease-in-out infinite;
+}
+.deu-shimmer .deu-shimmer-line.deu-shimmer-head {
+  height: 11px;
+  width: 46% !important;
+}
+@keyframes deu-shimmer-sweep {
+  0%   { background-position: 150% 0; }
+  100% { background-position: -50% 0; }
+}
+@keyframes deu-shimmer-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deu-shimmer .deu-shimmer-line { animation: none; opacity: .65; }
+}

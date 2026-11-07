@@ -95,7 +95,7 @@ Module.register("MMM-DEU-Cafeteria", {
 		}
 
 		if (!this.loaded || !this.menuData) {
-			wrapper.innerHTML = `<div class="deu-caf-loading dimmed xsmall">Yemekhane menüsü yükleniyor...</div>`;
+			wrapper.innerHTML = `<div class="deu-caf-loading"><div class="deu-shimmer"><div class="deu-shimmer-line" style="width:75%"></div><div class="deu-shimmer-line" style="width:55%"></div><div class="deu-shimmer-line" style="width:64%"></div><div class="deu-shimmer-line" style="width:38%"></div></div></div>`;
 			return wrapper;
 		}
 

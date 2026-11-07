@@ -340,6 +340,11 @@ async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<UnifiedLo
         "settings": state.settings(),
     });
     state.broadcast(payload);
+    // Cevabi bloklamadan tum veri kaynaklarini arka planda isit.
+    let auth = state.auth.clone();
+    tokio::spawn(async move {
+        auth.warm_caches().await;
+    });
     Json(json!({
         "success": true,
         "message": message,
@@ -392,6 +397,10 @@ async fn api_login_sakai(
         "student_number": st.student_no,
         "settings": state.settings(),
     }));
+    let auth = state.auth.clone();
+    tokio::spawn(async move {
+        auth.warm_caches().await;
+    });
     Json(json!({
         "success": true,
         "message": message,

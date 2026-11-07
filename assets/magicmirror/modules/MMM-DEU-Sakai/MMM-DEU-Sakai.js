@@ -127,7 +127,7 @@ Module.register("MMM-DEU-Sakai", {
 		}
 
 		if (!this.loaded) {
-			wrapper.innerHTML = `<div class="deu-sk-loading dimmed xsmall">Sakai LMS senkronize ediliyor...</div>`;
+			wrapper.innerHTML = `<div class="deu-sk-loading"><div class="deu-shimmer"><div class="deu-shimmer-line" style="width:86%"></div><div class="deu-shimmer-line" style="width:58%"></div><div class="deu-shimmer-line" style="width:40%"></div></div></div>`;
 			return wrapper;
 		}
 

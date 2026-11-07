@@ -22,6 +22,7 @@ use crate::clients::iibf::IibfNewsClient;
 use crate::clients::lessons::LessonTracker;
 use crate::clients::messages::SakaiMessageManager;
 use crate::clients::resources::ResourceWatcher;
+use tracing::info;
 use crate::clients::sakai::SakaiClient;
 use crate::clients::weather::CommuteWeatherManager;
 use crate::config::AppConfig;
@@ -183,6 +184,36 @@ impl AuthService {
             }
         }
         !token.is_empty() && *self.token.read().unwrap() == token
+    }
+
+    /// Girişten hemen sonra tüm veri kaynaklarını arka planda ısıtır:
+    /// ders programı, akademik veri, ödev/ileti havuzu, sınav takvimi,
+    /// yemekhane, hava durumu ve İİBF duyuruları paralel çekilir.
+    /// Ayna açıldığında ilk istekler TTL önbelleğine düşer; "yükleniyor"
+    /// süresi dakikalar yerine saniyelere iner.
+    pub async fn warm_caches(&self) {
+        let started = std::time::Instant::now();
+        let schedule = self.get_formatted_schedule();
+        let academic = self.get_academic_data();
+        let assignments = self.get_formatted_assignments(5);
+        let exams = self.get_formatted_exams(false);
+        let cafeteria = self.cafeteria.get_upcoming_menu();
+        let weather = self.weather.analyze_status();
+        let iibf = self.iibf.get_all_news(5, false);
+        let (schedule, academic, assignments, exams, cafeteria, weather, iibf) =
+            tokio::join!(schedule, academic, assignments, exams, cafeteria, weather, iibf);
+        let empty = |v: &Value| v.as_object().map(|o| o.is_empty()).unwrap_or(false);
+        info!(
+            "On-isitma bitti ({} sn): ders programi={}, akademik={}, odev havuzu={}, sinavlar={}, yemekhane={}, hava={}, iibf={}",
+            started.elapsed().as_secs(),
+            if empty(&schedule) { "0" } else { "ok" },
+            if empty(&academic) { "0" } else { "ok" },
+            if empty(&assignments) { "0" } else { "ok" },
+            if empty(&exams) { "0" } else { "ok" },
+            if empty(&cafeteria) { "0" } else { "ok" },
+            if empty(&weather) { "0" } else { "ok" },
+            if iibf.is_empty() { "0" } else { "ok" },
+        );
     }
 
     pub async fn check_existing_sessions(&self, force: bool) -> bool {
@@ -1045,57 +1076,135 @@ impl AuthService {
         }
 
         // Ders iletileri + ders duyuruları tek havuzda; en yeni önce.
-        tracing::info!("[Sakai-Msg] mesaj taramasi: {} kurs", courses.len());
+        tracing::info!("[Sakai-Msg] mesaj taramasi: {} kurs (paralel)", courses.len());
         let mut messages: Vec<Value> = Vec::new();
+        let strip_html = Regex::new(r"<[^>]+>").unwrap();
+        let courses_owned: Vec<Course> = courses.clone();
+
+        // Her ders için ayrı asenkron görev; en fazla 4'ü aynı anda kazınır.
+        // Sıralı taramada 7 ders x (ileti + duyuru) istekleri 10-25 sn
+        // sürüyordu; paralelde 3-6 sn'ye iniyor.
+        use futures_util::stream::{self, StreamExt};
+        let mgr_all = self.messages.clone();
+        let sakai_all = self.sakai.clone();
+        let strip_re = strip_html.clone();
+        let per_course = move |c: Course| {
+            let mgr = mgr_all.clone();
+            let sakai = sakai_all.clone();
+            let strip_html = strip_re.clone();
+            async move {
+                let c_short = Regex::new(r"\s*\d+\.Sube.*$")
+                    .unwrap()
+                    .replace_all(&c.title, "")
+                    .trim()
+                    .to_string();
+                let mut items: Vec<Value> = Vec::new();
+                let msgs = mgr.get_course_messages(&c.id, &c.title).await;
+                for m in msgs.iter().take(4) {
+                    let sender_clean = m.sender.split('(').next().unwrap_or("").trim().to_string();
+                    let sender_clean = if sender_clean.contains(',') {
+                        let parts: Vec<&str> = sender_clean.split(',').collect();
+                        format!("{} {}", title_case(parts.get(1).map(|s| s.trim()).unwrap_or("")), title_case(parts.first().map(|s| s.trim()).unwrap_or(""))).trim().to_string()
+                    } else {
+                        sender_clean
+                    };
+                    let msg_date = m.date.chars().take(10).collect::<String>();
+                    let body_preview = {
+                        let words: Vec<&str> = m.body.split_whitespace().collect();
+                        if words.len() > 25 {
+                            format!("{}...", words[..25].join(" "))
+                        } else {
+                            words.join(" ")
+                        }
+                    };
+                    let is_cancel = AlertManager::is_cancellation(&format!("{} {}", m.subject, m.body));
+                    items.push(json!({
+                        "id": m.detail_id.clone().unwrap_or_else(short_uuid).chars().take(8).collect::<String>(),
+                        "type": "MESAJ",
+                        "subject": m.subject,
+                        "body": body_preview,
+                        "sender": sender_clean,
+                        "course": c_short.clone(),
+                        "date": msg_date,
+                        "derstal_id": c.id.clone(),
+                        "sender_raw": m.sender.clone(),
+                        "ders_date": m.date.clone(),
+                        "is_cancel_flag": is_cancel,
+                        "tur": "MESAJ",
+                    }));
+                }
+                // Ders duyurulari
+                if let Some(ann) = sakai
+                    .get_json(&format!("/direct/announcement/site/{}.json?count=4", c.id))
+                    .await
+                {
+                    if let Some(anns) = ann.get("announcement_collection").and_then(Value::as_array) {
+                        for a in anns.iter().take(4) {
+                            let title = a.get("title").and_then(Value::as_str).unwrap_or("Ders Duyurusu").to_string();
+                            let raw_date = a.get("createdOn").and_then(Value::as_str).or_else(|| a.get("goesLiveAt").and_then(Value::as_str)).unwrap_or("");
+                            let ann_date = raw_date.chars().take(10).collect::<String>();
+                            let creator = a.get("createdByDisplayName").and_then(Value::as_str).or_else(|| a.get("author").and_then(Value::as_str)).unwrap_or("Ders Duyurusu").to_string();
+                            let body_txt = strip_html.replace_all(a.get("body").and_then(Value::as_str).unwrap_or(""), "").trim().to_string();
+                            let body_preview = {
+                                let words: Vec<&str> = body_txt.split_whitespace().collect();
+                                if words.len() > 25 {
+                                    format!("{}...", words[..25].join(" "))
+                                } else {
+                                    words.join(" ")
+                                }
+                            };
+                            items.push(json!({
+                                "id": short_uuid().chars().take(8).collect::<String>(),
+                                "type": "DUYURU",
+                                "subject": title,
+                                "body": body_preview,
+                                "sender": creator,
+                                "course": c_short.clone(),
+                                "date": ann_date,
+                                "tur": "DUYURU",
+                            }));
+                        }
+                    }
+                }
+                items
+            }
+        };
+
+        let tasks = stream::iter(courses_owned.clone())
+            .map(|c| per_course(c))
+            .buffer_unordered(4);
+
+        let mut per: Vec<Vec<Value>> = Vec::new();
+        futures_util::pin_mut!(tasks);
+        while let Some(items) = tasks.next().await {
+            per.push(items);
+        }
+
+        // Siralama ozncesi okundu-bilgisi ve recent/cancel bayraklari tek
+        // yerde hesaplanir (AlertManager durumu tum gorevlerden sonra).
+        let alert_mgr = AlertManager::new(self.cfg.data_path(".notifications_state.json"));
+        let now_date = Local::now().date_naive();
         let mut has_new_message = false;
         let mut has_cancellation = false;
-        let alert_mgr = AlertManager::new(self.cfg.data_path(".notifications_state.json"));
-        let strip_html = Regex::new(r"<[^>]+>").unwrap();
-        let now_date = Local::now().date_naive();
-        for c in &courses {
-            let c_short = Regex::new(r"\s*\d+\.Sube.*$")
-                .unwrap()
-                .replace_all(&c.title, "")
-                .trim()
-                .to_string();
-            let msgs = self.messages.get_course_messages(&c.id, &c.title).await;
-            for m in msgs.iter().take(4) {
-                let sender_clean = m.sender.split('(').next().unwrap_or("").trim().to_string();
-                let sender_clean = if sender_clean.contains(',') {
-                    let parts: Vec<&str> = sender_clean.split(',').collect();
-                    format!(
-                        "{} {}",
-                        parts
-                            .get(1)
-                            .map(|s| title_case(s.trim()))
-                            .unwrap_or_default(),
-                        parts
-                            .first()
-                            .map(|s| title_case(s.trim()))
-                            .unwrap_or_default()
-                    )
-                    .trim()
-                    .to_string()
-                } else {
-                    sender_clean
-                };
-                let msg_date = m.date.chars().take(10).collect::<String>();
-                let hash = AlertManager::hash_message(&c.id, &m.sender, &msg_date, &m.subject);
+        for item in per.into_iter().flatten() {
+            let mut item = item;
+            let tur = item.get("tur").and_then(Value::as_str).unwrap_or("MESAJ").to_string();
+            if tur == "MESAJ" {
+                let ders_id = item.get("derstal_id").and_then(Value::as_str).unwrap_or("").to_string();
+                let ders_date = item.get("ders_date").and_then(Value::as_str).unwrap_or("").to_string();
+                let subject = item.get("subject").and_then(Value::as_str).unwrap_or("").to_string();
+                let sender = item.get("sender_raw").and_then(Value::as_str).unwrap_or("").to_string();
+                let is_cancel = item.get("is_cancel_flag").and_then(Value::as_bool).unwrap_or(false);
+                let hash_input = ders_date.chars().take(10).collect::<String>();
+                let hash = AlertManager::hash_message(&ders_id, &sender, &hash_input, &subject);
                 let is_read = alert_mgr.is_message_read(&hash);
-                let (recent24, within7) =
-                    if let Ok(dt) = chrono::NaiveDate::parse_from_str(&msg_date, "%Y-%m-%d") {
-                        let diff = (now_date - dt).num_days();
-                        (diff <= 1 && !is_read, diff <= 7)
-                    } else {
-                        (false, false)
-                    };
-                let words: Vec<&str> = m.body.split_whitespace().collect();
-                let preview = if words.len() > 25 {
-                    format!("{}...", words[..25].join(" "))
+                let msg_date = ders_date.chars().take(10).collect::<String>();
+                let (recent24, within7) = if let Ok(dt) = chrono::NaiveDate::parse_from_str(&msg_date, "%Y-%m-%d") {
+                    let diff = (now_date - dt).num_days();
+                    (diff <= 1 && !is_read, diff <= 7)
                 } else {
-                    words.join(" ")
+                    (false, false)
                 };
-                let is_cancel = AlertManager::is_cancellation(&format!("{} {}", m.subject, m.body));
                 let active_cancel = is_cancel && recent24;
                 if active_cancel {
                     has_cancellation = true;
@@ -1103,75 +1212,25 @@ impl AuthService {
                 if recent24 {
                     has_new_message = true;
                 }
-                messages.push(json!({
-                    "id": m.detail_id.clone().unwrap_or_else(short_uuid).chars().take(8).collect::<String>(),
-                    "type": "MESAJ",
-                    "subject": m.subject,
-                    "body": preview,
-                    "sender": sender_clean,
-                    "course": c_short,
-                    "date": msg_date,
-                    "is_recent": recent24,
-                    "is_within_7d": within7,
-                    "is_cancellation": active_cancel,
-                }));
+                item["is_recent"] = json!(recent24);
+                item["is_within_7d"] = json!(within7);
+                item["is_cancellation"] = json!(active_cancel);
+            } else {
+                let ann_date = item.get("date").and_then(Value::as_str).unwrap_or("").to_string();
+                let within7 = chrono::NaiveDate::parse_from_str(&ann_date, "%Y-%m-%d").map(|dt| (now_date - dt).num_days() <= 7).unwrap_or(false);
+                let recent24 = chrono::NaiveDate::parse_from_str(&ann_date, "%Y-%m-%d").map(|dt| (now_date - dt).num_days() <= 1).unwrap_or(false);
+                item["is_recent"] = json!(recent24);
+                item["is_within_7d"] = json!(within7);
+                item["is_cancellation"] = json!(false);
             }
-            // Ders duyuruları: Sakai announcement API'si iletile havuzuna katılır.
-            if let Some(ann) = self
-                .sakai
-                .get_json(&format!("/direct/announcement/site/{}.json?count=4", c.id))
-                .await
-            {
-                if let Some(anns) = ann.get("announcement_collection").and_then(Value::as_array) {
-                    for a in anns.iter().take(4) {
-                        let title = a
-                            .get("title")
-                            .and_then(Value::as_str)
-                            .unwrap_or("Ders Duyurusu")
-                            .to_string();
-                        let raw_date = a
-                            .get("createdOn")
-                            .and_then(Value::as_str)
-                            .or_else(|| a.get("goesLiveAt").and_then(Value::as_str))
-                            .unwrap_or("");
-                        let ann_date = raw_date.chars().take(10).collect::<String>();
-                        let creator = a
-                            .get("createdByDisplayName")
-                            .and_then(Value::as_str)
-                            .or_else(|| a.get("author").and_then(Value::as_str))
-                            .unwrap_or("Ders Duyurusu")
-                            .to_string();
-                        let body_txt = strip_html
-                            .replace_all(a.get("body").and_then(Value::as_str).unwrap_or(""), "")
-                            .trim()
-                            .to_string();
-                        let words: Vec<&str> = body_txt.split_whitespace().collect();
-                        let preview = if words.len() > 25 {
-                            format!("{}...", words[..25].join(" "))
-                        } else {
-                            words.join(" ")
-                        };
-                        let within7 = chrono::NaiveDate::parse_from_str(&ann_date, "%Y-%m-%d")
-                            .map(|dt| (now_date - dt).num_days() <= 7)
-                            .unwrap_or(false);
-                        let recent24 = chrono::NaiveDate::parse_from_str(&ann_date, "%Y-%m-%d")
-                            .map(|dt| (now_date - dt).num_days() <= 1)
-                            .unwrap_or(false);
-                        messages.push(json!({
-                            "id": short_uuid().chars().take(8).collect::<String>(),
-                            "type": "DUYURU",
-                            "subject": title,
-                            "body": preview,
-                            "sender": creator,
-                            "course": c_short,
-                            "date": ann_date,
-                            "is_recent": recent24,
-                            "is_within_7d": within7,
-                            "is_cancellation": false,
-                        }));
-                    }
-                }
-            }
+            item.as_object_mut().map(|o| {
+                o.remove("tur");
+                o.remove("derstal_id");
+                o.remove("sender_raw");
+                o.remove("ders_date");
+                o.remove("is_cancel_flag");
+            });
+            messages.push(item);
         }
 
         // Kaynak Izleyici (10 dk tarama kelepçeli): yeni materyaller kalıcı

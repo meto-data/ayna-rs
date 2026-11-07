@@ -102,9 +102,7 @@ Module.register("MMM-DEU-Grades", {
 
 		if (!this.loaded || !this.academicData) {
 			wrapper.innerHTML = `
-				<div class="deu-grades-loading dimmed xsmall">
-					<i class="fa fa-spinner fa-spin"></i> DEBİS transkript ve not verileri yükleniyor...
-				</div>
+				<div class="deu-grades-loading"><div class="deu-shimmer"><div class="deu-shimmer-line" style="width:52%"></div><div class="deu-shimmer-line" style="width:88%"></div><div class="deu-shimmer-line" style="width:34%"></div></div></div>
 			`;
 			return wrapper;
 		}
