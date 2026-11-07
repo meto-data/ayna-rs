@@ -489,16 +489,34 @@ impl AuthService {
     }
 
     pub fn generate_qr_data_uri(url: &str) -> String {
+        use qrcode::types::Color as ModuleColor;
         let Ok(code) = qrcode::QrCode::new(url.as_bytes()) else {
             return String::new();
         };
-        let svg = code
-            .render::<qrcode::render::svg::Color>()
-            .min_dimensions(240, 240)
-            .build();
+        // El yapımı SVG: qcrate'in svg renderer'ı sessiz bölgesiz + saydam
+        // zeminli çiziyor; siyah ayna temasında bu "siyah üstüne siyah" QR
+        // demek — telefonlar hiçbir zaman okuyamıyor. Kendi SVG'imizde
+        // 4 modül beyaz sessiz bölge + beyaz plaka + siyah modüller var.
+        let width = code.width();
+        let quiet = 4;
+        let total = width + quiet * 2;
+        let colors = code.to_colors();
+        let mut cmds = String::new();
+        for y in 0..width {
+            for x in 0..width {
+                if matches!(colors[y * width + x], ModuleColor::Dark) {
+                    cmds.push_str(&format!("M{x} {y}h1v1h-1z"));
+                }
+            }
+        }
+        let svg_string = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {total} {total}\"              width=\"{total}\" height=\"{total}\" shape-rendering=\"crispEdges\">\
+             <rect width=\"{total}\" height=\"{total}\" fill=\"#ffffff\"/>\
+             <path transform=\"translate({quiet},{quiet})\" d=\"{cmds}\" fill=\"#000000\"/></svg>"
+        );
         format!(
             "data:image/svg+xml;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(svg)
+            base64::engine::general_purpose::STANDARD.encode(svg_string)
         )
     }
 

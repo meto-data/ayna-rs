@@ -50,9 +50,11 @@
   box-shadow: none !important;
 }
 
+/* QR okunabilirliği: beyaz plakalı SVG 45x45 modül; telefon kamerası için
+   en az 5px/modül hedefliyoruz — 230px bu QR'da ≈ 5.1px/modül. */
 .deu-qr-graphic {
-  width: 190px;
-  height: 190px;
+  width: 230px;
+  height: 230px;
   display: block;
   border-radius: 6px;
   border: none !important;
