@@ -68,7 +68,8 @@ impl ExamScheduleManager {
                 *self.exams.lock().unwrap() = exams.clone();
                 *self.meta.lock().unwrap() = meta;
                 *self.last_fetch_time.lock().unwrap() = updated;
-                self.is_offline.store(false, Ordering::Relaxed);
+                // Diskten servis: is_offline bayrağına dokunmuyoruz (bilinmiyor);
+                // ilk ağ fırsatında should_retry ayarları canlı get dener.
                 return exams;
             }
         }
@@ -176,10 +177,37 @@ impl ExamScheduleManager {
         department: &str,
         force_refresh: bool,
     ) -> Vec<Value> {
-        if self.exams.lock().unwrap().is_empty() || force_refresh {
-            self.fetch_faculty_exams(force_refresh).await;
+        // OFFLINE kendini iyilestirme: son basarili fetch 30 dk'yi astiysa ve
+        // hala offline bayragi asiliysa net'i yeniden dene (force olmadan).
+        let should_retry = {
+            let last = self.last_fetch_time.lock().unwrap().clone();
+            let stale = !last.is_empty()
+                && chrono::DateTime::parse_from_rfc3339(&last)
+                    .map(|t| {
+                        (chrono::Local::now() - t.with_timezone(&chrono::Local)).num_minutes() > 30
+                    })
+                    .unwrap_or(false);
+            self.is_offline.load(Ordering::Relaxed) && stale
+        };
+        if self.exams.lock().unwrap().is_empty() || force_refresh || should_retry {
+            self.fetch_faculty_exams(force_refresh || should_retry)
+                .await;
         }
-        let exams = self.exams.lock().unwrap().clone();
+        // days_until servis aninda yeniden hesap (bayat onbellekte "bugun"
+        // yazip gecmis tarihi gostermeyelim).
+        let today = chrono::Local::now().date_naive();
+        let mut exams = self.exams.lock().unwrap().clone();
+        for ex in exams.iter_mut() {
+            if let Some(d) = ex
+                .get("date")
+                .and_then(Value::as_str)
+                .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+            {
+                if let Some(obj) = ex.as_object_mut() {
+                    obj.insert("days_until".into(), json!((d - today).num_days()));
+                }
+            }
+        }
 
         let mut target_codes = if courses.is_empty() {
             Vec::new()

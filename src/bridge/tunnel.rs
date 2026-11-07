@@ -17,10 +17,11 @@ pub fn spawn(state: Arc<AppState>) {
     tokio::spawn(async move {
         loop {
             let Some(bin) = find_cloudflared(&state.cfg.cloudflared_bin) else {
-                warn!("cloudflared bulunamadı; yerel ağ adresi kullanılacak.");
+                warn!("cloudflared bulunamadı; 60 sn sonra tekrar denenecek.");
                 state.set_tunnel_error("cloudflared bulunamadı".into());
                 state.broadcast(state.status_init_payload());
-                return;
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
             };
 
             match run_once(state.clone(), &bin).await {

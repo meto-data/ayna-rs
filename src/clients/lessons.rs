@@ -102,6 +102,12 @@ impl LessonTracker {
             }
             *self.events.lock().unwrap() = events;
             tracing::info!("[Ders-Takip] takvim etkinlikleri tazelendi");
+        } else {
+            // Bos takvim (olası ağ hatası) 6 saate mahkum edilmesin:
+            // kelepçeyi 10 dakikaya ceker; bir sonraki cağri tekrar dener.
+            *self.last_refresh.lock().unwrap() =
+                Some(Instant::now() - REFRESH_EVERY + Duration::from_secs(600));
+            tracing::warn!("[Ders-Takip] takvim bos dondu; 10 dk icinde tekrar denenecek");
         }
     }
 

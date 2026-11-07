@@ -76,6 +76,7 @@ impl AppState {
 
     pub fn set_tunnel_error(&self, err: String) {
         let mut t = self.tunnel.write().unwrap();
+        t.public_url = None;
         t.last_error = Some(err);
         t.running = false;
     }

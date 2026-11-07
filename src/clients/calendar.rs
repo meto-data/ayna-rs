@@ -101,26 +101,21 @@ pub async fn today_calendar_events(authenticated: bool, data_dir: &PathBuf) -> V
             if !dtstart.starts_with(&target_date_str) {
                 continue;
             }
-            let time_range = if let Some(start_t) = dtstart.split('T').nth(1) {
-                let start_t = &start_t[..start_t.len().min(4)];
-                let end_t = dtend
-                    .split('T')
-                    .nth(1)
-                    .map(|s| &s[..s.len().min(4)])
-                    .unwrap_or("");
-                if !start_t.is_empty() && !end_t.is_empty() {
-                    format!(
-                        "{}:{} - {}:{}",
-                        &start_t[..2],
-                        &start_t[2..],
-                        &end_t[..2],
-                        &end_t[2..]
-                    )
-                } else {
-                    "Tüm Gün".into()
+            let s4: Option<String> = dtstart
+                .split('T')
+                .nth(1)
+                .map(|t| t.chars().take(4).collect::<String>())
+                .filter(|t| t.len() == 4);
+            let e4: Option<String> = dtend
+                .split('T')
+                .nth(1)
+                .map(|t| t.chars().take(4).collect::<String>())
+                .filter(|t| t.len() == 4);
+            let time_range = match (s4, e4) {
+                (Some(s), Some(e)) if s.len() == 4 && e.len() == 4 => {
+                    format!("{}:{} - {}:{}", &s[..2], &s[2..], &e[..2], &e[2..])
                 }
-            } else {
-                "Tüm Gün".into()
+                _ => "Tüm Gün".into(),
             };
             events.push(json!({
                 "title": if summary.is_empty() { "Etkinlik" } else { &summary },

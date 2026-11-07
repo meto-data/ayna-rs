@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use regex::Regex;
 use scraper::{Html, Selector};
@@ -27,6 +28,7 @@ pub struct CourseMessage {
 pub struct SakaiMessageManager {
     sakai: Arc<SakaiClient>,
     tool_id_cache: Mutex<HashMap<String, String>>,
+    tool_id_miss: Mutex<HashMap<String, Instant>>,
     body_cache: Mutex<HashMap<String, String>>,
 }
 
@@ -35,6 +37,7 @@ impl SakaiMessageManager {
         Self {
             sakai,
             tool_id_cache: Mutex::new(HashMap::new()),
+            tool_id_miss: Mutex::new(HashMap::new()),
             body_cache: Mutex::new(HashMap::new()),
         }
     }
@@ -42,6 +45,13 @@ impl SakaiMessageManager {
     pub async fn get_tool_id_for_site(&self, site_id: &str) -> Option<String> {
         if let Some(id) = self.tool_id_cache.lock().unwrap().get(site_id).cloned() {
             return Some(id);
+        }
+        // Kısa süre önce "bulunamadı" sonucu alınmışsa aynı başarısız istek
+        // tekrar atılmasın: 1 saat negatif cache.
+        if let Some(t) = self.tool_id_miss.lock().unwrap().get(site_id) {
+            if t.elapsed() < Duration::from_secs(3600) {
+                return None;
+            }
         }
         let data = match self
             .sakai
@@ -72,6 +82,10 @@ impl SakaiMessageManager {
             }
         }
         warn!("[Sakai-Msg] {site_id}: ileti aracı bulunamadı");
+        self.tool_id_miss
+            .lock()
+            .unwrap()
+            .insert(site_id.to_string(), Instant::now());
         None
     }
 

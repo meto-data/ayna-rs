@@ -17,6 +17,7 @@ use crate::state::AppState;
 pub struct EngineSession {
     packets: Mutex<VecDeque<String>>,
     notify: Notify,
+    last_seen: Mutex<Instant>,
     closed: AtomicBool,
     namespaces: Mutex<HashMap<String, String>>,
 }
@@ -26,6 +27,7 @@ impl EngineSession {
         Self {
             packets: Mutex::new(VecDeque::new()),
             notify: Notify::new(),
+            last_seen: Mutex::new(Instant::now()),
             closed: AtomicBool::new(false),
             namespaces: Mutex::new(HashMap::new()),
         }
@@ -49,6 +51,14 @@ impl EngineSession {
         self.packets.lock().unwrap().is_empty()
     }
 
+    fn touch(&self) {
+        *self.last_seen.lock().unwrap() = Instant::now();
+    }
+
+    fn idle_for(&self) -> Duration {
+        self.last_seen.lock().unwrap().elapsed()
+    }
+
     fn close(&self) {
         self.closed.store(true, Ordering::Relaxed);
         self.notify.notify_waiters();
@@ -62,10 +72,24 @@ pub struct SocketIoState {
 
 impl SocketIoState {
     pub fn new(app: Arc<AppState>) -> Arc<Self> {
-        Arc::new(Self {
+        let io = Arc::new(Self {
             sessions: Mutex::new(HashMap::new()),
             app,
-        })
+        });
+        // Oturum hasatı: kapalı ya da 10 dakikadır sessiz kalmış engine
+        // oturumlarını haritadan düşürür (kiosk yenilemeleri/çöken
+        // istemciler bellek sızıntısı biriktirmesin).
+        let weak = Arc::downgrade(&io);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(120)).await;
+                let Some(state) = weak.upgrade() else { break };
+                state.sessions.lock().unwrap().retain(|_, s| {
+                    !s.closed.load(Ordering::Relaxed) && s.idle_for() < Duration::from_secs(600)
+                });
+            }
+        });
+        io
     }
 
     fn session(&self, sid: &str) -> Option<Arc<EngineSession>> {
@@ -131,6 +155,7 @@ async fn engine_get(
     let Some(session) = io.session(sid) else {
         return (StatusCode::BAD_REQUEST, "Session ID unknown").into_response();
     };
+    session.touch();
 
     // Poll requests may come with a body-less GET; wait briefly for events.
     let deadline = Instant::now() + Duration::from_secs(25);
@@ -139,6 +164,7 @@ async fn engine_get(
             return text_response(session.drain_payload());
         }
         if session.closed.load(Ordering::Relaxed) {
+            io.sessions.lock().unwrap().remove(sid);
             return (StatusCode::BAD_REQUEST, "Session closed").into_response();
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -162,12 +188,16 @@ async fn engine_post(
     let Some(session) = io.session(sid) else {
         return (StatusCode::BAD_REQUEST, "Session ID unknown").into_response();
     };
+    session.touch();
     let payload = String::from_utf8_lossy(&body);
     for packet in payload.split('\u{1e}') {
         if packet.is_empty() {
             continue;
         }
         handle_engine_packet(&io, &session, packet).await;
+    }
+    if session.closed.load(Ordering::Relaxed) {
+        io.sessions.lock().unwrap().remove(sid);
     }
     text_response("ok".to_string())
 }

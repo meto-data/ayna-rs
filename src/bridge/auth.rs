@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -67,9 +68,9 @@ pub struct AuthService {
     pub lessons: Arc<LessonTracker>,
     state: RwLock<AuthStatus>,
     token: RwLock<String>,
-    valid_tokens: RwLock<HashSet<String>>,
     academic_cache: Mutex<Option<(Instant, Value)>>,
     session_check: Mutex<Option<(Instant, bool)>>,
+    session_check_running: AtomicBool,
 }
 
 impl AuthService {
@@ -91,8 +92,6 @@ impl AuthService {
         ));
         let cafeteria = CafeteriaManager::new(debis.clone());
         let token = short_uuid();
-        let mut valid = HashSet::new();
-        valid.insert(token.clone());
 
         let svc = Self {
             deysis: Arc::new(DeysisBridge::new(&cfg)),
@@ -109,9 +108,9 @@ impl AuthService {
             cfg,
             state: RwLock::new(AuthStatus::default()),
             token: RwLock::new(token),
-            valid_tokens: RwLock::new(valid),
             academic_cache: Mutex::new(None),
             session_check: Mutex::new(None),
+            session_check_running: AtomicBool::new(false),
         };
         let arc = Arc::new(svc);
         arc.seed_state_from_sessions();
@@ -159,26 +158,48 @@ impl AuthService {
     pub fn generate_new_token(&self) -> String {
         let new = short_uuid();
         *self.token.write().unwrap() = new.clone();
-        self.valid_tokens.write().unwrap().insert(new.clone());
-        let mut st = self.state.write().unwrap();
-        st.status = "WAITING_DEBIS".into();
-        st.error_msg.clear();
+        {
+            let mut st = self.state.write().unwrap();
+            st.status = "WAITING_DEBIS".into();
+            st.error_msg.clear();
+            st.debis_logged_in = false;
+            st.sakai_logged_in = false;
+            st.student_name.clear();
+            st.student_no.clear();
+            st.email.clear();
+            st.completed_at = None;
+        }
         new
     }
 
     pub fn is_token_valid(&self, token: &str) -> bool {
-        // The original bridge intentionally accepts waiting-state pairing
-        // requests so stale phone tabs can still complete the flow.
-        let st = self.state.read().unwrap();
-        if st.status == "WAITING_DEBIS" || st.status == "WAITING_SAKAI" {
-            return true;
+        // Bekleme durumunda eşleştirme talepleri kabul edilir (telefondaki eski
+        // sekmeler akışı tamamlayabilsin diye); COMPLETED'de ise yalnızca
+        // güncel token geçerlidir — eski token'lar logout'ta ölür.
+        {
+            let st = self.state.read().unwrap();
+            if st.status == "WAITING_DEBIS" || st.status == "WAITING_SAKAI" {
+                return true;
+            }
         }
-        token.is_empty() || *self.token.read().unwrap() == token || true
+        !token.is_empty() && *self.token.read().unwrap() == token
     }
 
     pub async fn check_existing_sessions(&self, force: bool) -> bool {
+        // Tek-uçuş guard'ı: paralel çağrılar ikinci bir ağ sorgusu başlatmaz,
+        // mevcut kimlik durumunu okuyarak döner. Böylece "kontrol sürerken
+        // false görünme" (stampede) hatası ortadan kalkar.
+        if self.session_check_running.swap(true, Ordering::SeqCst) {
+            return self.is_authenticated();
+        }
+        let result = self.check_existing_sessions_inner(force).await;
+        self.session_check_running.store(false, Ordering::SeqCst);
+        result
+    }
+
+    async fn check_existing_sessions_inner(&self, force: bool) -> bool {
         {
-            let mut last = self.session_check.lock().unwrap();
+            let last = self.session_check.lock().unwrap();
             if !force {
                 if let Some((at, res)) = *last {
                     if at.elapsed() < Duration::from_secs(30) {
@@ -186,15 +207,12 @@ impl AuthService {
                     }
                 }
             }
-            *last = Some((Instant::now(), false));
         }
 
         self.debis.load_session();
         self.sakai.load_session();
         let sakai_ok = self.sakai.is_valid().await;
-        let debis_loaded = self.debis.load_session();
-        let debis_ok =
-            debis_loaded && self.debis.is_logged_in().await && !self.debis.is_server_down();
+        let debis_ok = self.debis.is_logged_in().await && !self.debis.is_server_down();
         let result = sakai_ok || debis_ok;
 
         if result {
@@ -222,7 +240,41 @@ impl AuthService {
         result
     }
 
+    /// Canlı teyit başarısızsa (sunucu ayakta ama çerezler ölmüşse) COMPLETED
+    /// durumunu düşürür; ayna QR moduna geçer. Sunucu erişilemezken çağrılmaz.
+    /// Otomatik yeniden-giriş kimliğini yazar (.sakai_creds.json, chmod 600).
+    /// Kullanıcı aynayı bir cihaz olarak kullanmayı seçtiği için giriş formu
+    /// doldurulduğunda kayıt yapılır; dosya git dışıdır.
+    fn save_sakai_creds(&self, eid: &str, password: &str) {
+        let eid = eid.trim();
+        if eid.is_empty() || password.is_empty() {
+            return;
+        }
+        let path = self.cfg.data_path(".sakai_creds.json");
+        let payload = serde_json::json!({ "eid": eid, "password": password });
+        if let Ok(data) = serde_json::to_vec_pretty(&payload) {
+            let tmp = path.with_extension("tmp.creds");
+            if std::fs::write(&tmp, &data).is_ok() {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+                if std::fs::rename(&tmp, &path).is_ok() {
+                    tracing::info!(
+                        "[Sakai-Oturum] otomatik yenileme kimliği kaydedildi (chmod 600)"
+                    );
+                }
+            }
+        }
+    }
+
+    pub fn expire_sessions(&self) {
+        if self.is_authenticated() {
+            tracing::warn!("[Auth] canlı oturum teyidi başarısız; ayna WAITING_DEBIS'e düşüyor");
+            self.generate_new_token();
+        }
+    }
+
     pub async fn logout(&self) {
+        self.deysis.mark_logged_out();
         self.debis.logout().await;
         self.sakai.logout().await;
         self.debis.jar.clear();
@@ -235,6 +287,9 @@ impl AuthService {
             ".deysis_session.json",
             ".sakai_courses_cache.json",
             ".sakai_seen_notifications.json",
+            // Otomatik yeniden-giriş kimliği de temizlenir: logout "gerçekten"
+            // çıkış olsun; bir dahaki form girişi kimliği yeniden kaydeder.
+            ".sakai_creds.json",
         ] {
             let _ = fs::remove_file(self.cfg.data_path(name));
         }
@@ -358,11 +413,13 @@ impl AuthService {
                 st.debis_logged_in = false;
                 st.student_name = name.clone();
             }
+            // DEBİS erişilemezken istemcinin logged_in flag'ini zorlamıyoruz:
+            // önbellek/fallback akışları logged_in'e bakmadan çalışır; flag
+            // yalancı bir "oturum var" söyleminden kurtulmuş olur.
             self.debis.update_student_fields(|i| {
                 i.ad_soyad = name;
                 i.ogrenci_no = st_no.clone();
                 i.username = email.clone();
-                i.logged_in = true;
             });
             success_msg = "Sakai oturumu başarıyla açıldı! (DEBİS çevrim dışı, yerel ders programı ve önbellek devrede)".to_string();
         }
@@ -376,6 +433,7 @@ impl AuthService {
             st.completed_at = Some(Local::now().format("%H:%M:%S").to_string());
             st.error_msg.clear();
         }
+        self.save_sakai_creds(&st_no, p);
         (true, success_msg)
     }
 

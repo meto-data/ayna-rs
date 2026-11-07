@@ -64,7 +64,7 @@ impl ResourceWatcher {
         };
         map.insert(key, merged);
         // 7 gunden eskiler budanir.
-        let hafta_once = (chrono::Local::now() - chrono::Duration::days(8))
+        let hafta_once = (chrono::Local::now() - chrono::Duration::days(7))
             .format("%Y-%m-%d")
             .to_string();
         map.retain(|_, v| {
@@ -120,6 +120,18 @@ impl ResourceWatcher {
                     }
                     st.insert(site_id.clone(), current.iter().cloned().collect::<Vec<_>>());
                 }
+            }
+        }
+
+        // Tum dersler 0 anahtar dondurduyse bu buyuk ihtimalle ag hatasidir:
+        // kelepceyi 90 dakikaya... 90 saniyeye cekip hemen tekrar denemek daha
+        // makul; "basarisiz tarayi taza sayma" tuzağına düşmeyelim.
+        if out.is_empty() && !courses.is_empty() {
+            let herhangi_dolu = self.state.lock().unwrap().values().any(|v| !v.is_empty());
+            if !herhangi_dolu {
+                *self.last_scan.lock().unwrap() =
+                    Some(Instant::now() - Duration::from_secs(600) + Duration::from_secs(90));
+                tracing::warn!("[Kaynak-İzleyici] tarama bos dondu; 90 sn icinde tekrar denenecek");
             }
         }
 

@@ -35,7 +35,10 @@ async fn main() -> anyhow::Result<()> {
         let state = state.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(2)).await;
-            let _ = state.auth.check_existing_sessions(true).await;
+            let ok = state.auth.check_existing_sessions(true).await;
+            if !ok && !state.auth.debis.is_server_down() {
+                state.auth.expire_sessions();
+            }
             state.broadcast(state.status_init_payload());
             state.broadcast(state.settings_sync_payload());
         });
@@ -47,7 +50,19 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(120)).await;
-                let _ = state.auth.debis.ping_heartbeat().await;
+                let alive_debis = state.auth.debis.ping_heartbeat().await;
+                let alive_sakai = state.auth.sakai.ping_heartbeat().await;
+                let live_ok = state.auth.check_existing_sessions(false).await;
+                if state.auth.is_authenticated()
+                    && !live_ok
+                    && !alive_debis
+                    && !alive_sakai
+                    && !state.auth.debis.is_server_down()
+                {
+                    tracing::warn!("[Auth] heartbeat: tüm oturumlar ölü; ayna QR moduna düşüyor");
+                    state.auth.expire_sessions();
+                    state.broadcast(state.status_init_payload());
+                }
                 let _ = state.auth.sakai.ping_heartbeat().await;
                 if state.auth.is_authenticated() {
                     let data = state.auth.get_formatted_assignments(5).await;

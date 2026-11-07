@@ -155,6 +155,36 @@ pub fn apply_settings_patch(cfg: &AppConfig, patch: &Value) -> Value {
     for (k, v) in patch_obj {
         current_obj.insert(k, v);
     }
+    // Ayarlar diske yazilmeden once load_settings ile ayni kurallara
+    // kelepcelenir: boylece {activePage: 99} gibi degerler calisma aninda
+    // restart sonrasindan farkli davranis uretmez.
+    if let Some(obj) = current_obj.get_mut("activePage") {
+        let page = obj.as_i64().unwrap_or(0);
+        if !(1..=5).contains(&page) {
+            *obj = json!(1);
+        }
+    } else {
+        let top: &mut serde_json::Map<String, Value> = (&mut current_obj) as &mut _;
+        top.insert("activePage".into(), json!(1));
+    }
+    let theme_ok = current_obj
+        .get("theme")
+        .and_then(Value::as_str)
+        .map(|s| s == "deu_black" || s == "deu_green")
+        .unwrap_or(false);
+    if !theme_ok {
+        let top: &mut serde_json::Map<String, Value> = (&mut current_obj) as &mut _;
+        top.insert("theme".into(), json!("deu_black"));
+    }
+    let orientation_ok = current_obj
+        .get("orientation")
+        .and_then(Value::as_str)
+        .map(|s| s == "16:9" || s == "9:16")
+        .unwrap_or(false);
+    if !orientation_ok {
+        let top: &mut serde_json::Map<String, Value> = (&mut current_obj) as &mut _;
+        top.insert("orientation".into(), json!("16:9"));
+    }
     let merged = Value::Object(current_obj);
     let _ = save_settings(cfg, &merged);
     merged

@@ -59,6 +59,12 @@ impl DeysisBridge {
         self.is_logged_in.load(Ordering::Relaxed)
     }
 
+    /// Oturum öldüğünde/logoutta flag'i düşürür; böylece "DEYSİS Girişi
+    /// Bekleniyor" pathway'i yeniden seçilebilir hale gelir.
+    pub fn mark_logged_out(&self) {
+        self.is_logged_in.store(false, Ordering::Relaxed);
+    }
+
     fn headers(&self) -> reqwest::header::HeaderMap {
         let mut h = reqwest::header::HeaderMap::new();
         h.insert(
@@ -242,6 +248,7 @@ impl DeysisBridge {
             .and_then(Value::as_bool)
             .unwrap_or(false)
         {
+            self.mark_logged_out();
             return false;
         }
 
