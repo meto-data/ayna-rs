@@ -223,3 +223,139 @@ görselleştirilebilir (P1; `attend...json` zaten aynı veriyi önbellekliyor).
 1. (Öneri) Şifre değişimi — bu gece sohbet açık-metin geçti.
 2. ogrmail servisi açıldığında tek-tur doğrulama (10 dk).
 3. P1 üçlüsünün Rust istemcileri + ayna kartları (ayrı oturum).
+
+---
+---
+
+# V2 EKİ — DERS-DERS DERİNLEMESİNE (ikinci tur, aynı gece)
+
+> Kullanıcı talebi: Sakai **her dersin** içindeki duyuru/mesaj/ödev/kaynak/notes bölümlerini
+> tek tek gez; hocanın paylaştığı **PDF/sunum** desteği değerlendir; oturum için
+> **1 dakikalık sürekli teyit + otomatik yeniden-giriş** tasarlanmalı; ogrmail'e
+> "mail zaten gelmiyor" notuyla raf.
+
+## V2.1) Tüm derslerde veri sweep'i (canlı oturum, yalnızca GET)
+
+| Ders | Duyuru | Ödev | **Kaynak** | Takvim |
+|---|---|---|---|---|
+| IBF 1001 | 0 | 0 | 2 | 0 |
+| ISL 1003 | 0 | 0 | 1 | 0 |
+| YBS 1001 | 0 | **6** | 28 | 0 |
+| YBS 2017 | 0 | 0 | 2 | 0 |
+| **YBS 2023 (Donanım)** | 0 | 1 | **93** | **19** |
+| **YBS 3017 (Yabancı Dil)** | **1 (VİZE!)** | 0 | 33 | 9 |
+| YBS 3023 | 0 | 0 | 14 | 0 |
+
+Kullanılan uçlar (hepsi 200): `/direct/announcement/site/{id}.json`,
+`/direct/assignment/site/{id}.json`, `/direct/content/site/{id}.json`,
+`/direct/calendar/site/{id}.json`.
+
+## V2.2) Kaynaklar (ders notları, PDF/sunum) — büyük bulgu
+
+YBS 2023 (Vahap Tecim'in dersi) kaynak MIME dağılımı:
+
+```
+pdf: 15 · sunum(pptx): 7 · video(mp4): 8 · png/jpg: 33 · docx: 4
+zip: 1 · C kaynak(.ino/.c): 4 · exe: 2 · dış-link(url): 16 · klasör: 10
+```
+
+- JSON alanları (sırayla kullanışlılar): `title, type(mime), size, modifiedDate, author,
+  url, description, hidden, visible,Quota, usage`.
+- İndirme kalıbı: `https://online.deu.edu.tr/access/content/group/{siteId}/...`
+  — oturum çereğiyle **birebir indirilebilir** (V2 test: `Arduino2.pdf`,
+  997.564 bayt, HTTP 200, `application/pdf`, `%PDF-` imzası, Content-Length birebir).
+- **Ayna entegrasyon modları (değerlendirme):**
+  - **(a) P1 — "Son Eklenen Ders Malzemesi" kartı:** `modifiedDate`
+    alanına göre en yeni 3-5 dosya → aynada *isim + ders + tarih*" göster, indir
+    edilmez. (ör. "Arduino2.pdf · YBS 2023 · 02 Kas"). Hoca not attığında anında görünür.
+  - **(b) P2 — Köprü indirme servisi (telefon paneli):** bridge'e
+    `/api/sakai/download?url=...` proxy ucu → telefonda ders notu tek dokunuşla açılır.
+    URL doğrulaması: sadece `/access/content/group/` öneki; şifre-korumalı değil,
+    panelin QR çereziyle korunur; aynada GÖSTERİLMEZ.
+  - **(c) — Otomatik yedekleme:** tüm kaynakları `~/ayna-kaynaklar/` gibi bir klasöre
+    senkronize etmek → mümkün ama disk baskısı var; sadece isterse.
+- **Kara liste (V2 için netleşti):** aynada PDF/sunum GÖRÜNTELLENDIRMESİ yok —
+  ayna bir bildirim cihazıdır. `(b)` modu zaten "telefonda bakmak" ihtiyacını karşılar.
+
+## V2.3) Duyuru örneği (canlı yakalanan, tipik içerik)
+
+```
+Ders   : YBS 3017
+Baslk  : "YBS3017 VİZE"
+Gövde  : "VİZE: 05 KASIM 2026 PERŞEMBE SAAT: 14:45 B1-B2 AMFİ
+          HANGİ AMFİDE SINAVA GİRECEĞİNİZİ WEB'DEN KONTROL EDİN..."
+Yazar  : ÇİĞDEM TARHAN | createdOn: epoch-ms (1793435418053)
+Ek alan: attachments[] (varsa ek dosyaları da listede geliyor)
+```
+**Sonuç:** duyuru akışı zaten aynada (bu gece canlandı) — bu örnek türün
+kalitesini doğruluyor (sınav salonu bilgisi aynada değerli).
+
+## V2.4) Takvim en az bir "haftalıl ders" esaslı
+
+`calendar_collection[]` → `type: Meeting`, `firstTime: {display: "23 Eyl 2026 13:00", epochSecond}`.
+YBS 2023 → 19 haftalık ders takvimi; YBS 3017 → 9 öğüt.
+**Ayna değeri (P2):** "Hafta N · YBS 2013" etiketiyle dersin KAÇINCI haftası
+olduğu başlıkta gösterilebilir; ayrıca ödev/quiz takvim etkinlikleri buradan gelir.
+
+## V2.5) Ödev ucu da netleşti
+
+`/direct/assignment/site/{id}.json` → `assignment_collection[]`:
+`title, openTime, dueTime, status (CLOSED/OPEN)`. YBS 1001'de 6 kapanmış ödev
+(yüklem tamamlanmış) sağlıklı listelendi. Aynadaki mevcut ödev modülüne
+takviye olarak kullanılabilir.
+
+## V2.6) DEBİS ikinci tur
+
+- **ssomesaj:** 72.9 KB sunucu-taraflı HTML; "Okunmamış Mesajlar N" HTML'e basılı
+  (kazıma kolay, JS gerekmez). (İç rota JS-yönlendirmeli, `gelen.php` gibi bir uç yok —
+  ama aynada yalnız sayı rozeti gerekiyor zaten.)
+- **Belge Talebi:** yazma-odaklı → **kara liste** (V1 ile aynı).
+- **DEÜ genel duyuruları (`www.deu.edu.tr/tum-duyurular`):** sayfa linkleri JS ile
+  istihsal ediyor (raw HTML'de `/duyuru/` href'i yok) → ayna için parse edilmesi
+  headless gerektirir veya başka bir JSON kaynağı bulunmalı → **P2'de duruyor.**
+
+## V2.7) Oturum otomasyonu — kullanıcının istediği mimari
+
+```
+60 SANİYELİK SAGLIK DÖNGÜSÜ (ayna servisinde arka plan görevi):
+  GET /direct/site.json
+  ├─ collection > 0      → oturum sağlıklı (hiçbir şey yapma)
+  └─ boş / 403 / hata    → OTOMATIK YENIDEN GIRIS:
+        POST /portal/xlogin   (eid=2024469135@ogr.deu.edu.tr, pw=creds)
+        ~200 + SAKAI2SESSIONID döndüyse:
+             data/sakai_session.json güncelle
+             [Sakai-Msg] log: "oturum 60 sn içersinde yenilendi"
+        başarısızsa: 5 dk sonra tekrar dene (hesap-kilidi koruması)
+```
+**Tasarım gerekçeleri:**
+- Login ucu **bu gece kanıtlandı** (`POST /portal/xlogin`, alanlar `eid`+`pw`,
+  eid biçimi `<öğrenci_no>@ogr.deu.edu.tr`) — dolayısıyla otomasyon sıfır riskle
+  uygulanabilir.
+- Edebilgi saklama: `data/.sakai_creds.json` (mod 600, yalnız ayna kullanıcısı;
+  README'de belirtilir, `.gitignore`'da). Alternatif: creds YOKSA mekanizma
+  kapalı kalır, mobil panel (QR) üzerinden elle giriş akışı çalışmaya devam eder.
+- 1 dakikalık teyit ucuz: tek site.json GET (XHR gibi küçük, DEÜ tarafına hafif);
+  usersüfresi asla loglanmaz, yalnız "yenilendi" olayı yazılır.
+- DEBİS oturumuun da aynısı Keycloak SSO zinciriyle yapılabilir (kullanıcı adı +
+  şifre ile debis.deu.edu.tr Keycloak form'u — V1'de zinciri doğrulandığı için.
+  Öncelik iki ucun da tek `.deu_creds` dosyasından beslenmesi).
+
+## V2.8) ogrmail — kullanıcı notuyla raf
+
+> "ogrmail'e mail gelmiyor zaten" → teknomik değer düşük; além P3 altına
+> indirilir. Depolanan tasarım (login + `_task=mail` list kazıma) raporda durur;
+> servis canlanıp gerçekten mail akmaya başlarsa tek-tur test yeter.
+
+## V2.9) Güncellenmiş yol haritası
+
+| Öncelik | Aday | Durum |
+|---|---|---|
+| **P0** | Sakai mesaj/duyuru havuzu + otomatik oturum yenileme (60 sn) | tasarım hazır, uygulama jazzgılı |
+| **P1** | **Kaynaklar "son eklenen ders notu" kartı** (modifiedDate bazlı, isim+ders+tarih) | **eklendi (V2.2a)** |
+| P1 | DEBİS Mesajlaşma okunmamış rozeti (`ssomesaj`) | V1'deki gibi |
+| P1 | DEYSİS ders-bazlı devamlılık / canlı görünüm | V1'deki gibi |
+| P2 | Köprüdern notu indirme proxy (telefon paneli) | V2.2(b) taslak |
+| P2 | "Hafta N" bilgisi + ödev takvim etkinlikleri | V2.4 doğrulandı |
+| P2 | Katkı payı mantıksal rozeti; DEÜ genel duyurular (JS-render, çözüm gerek) | V1 + V2.6 |
+| P3 | ogrmail (raf) | Not Bakan sonra yeniden değerlendir |
+| 🔴 | Aynada PDF görüntüleme, parasal veriler, yazma arayüzleri, mail gövdesi, dosya listesi tam metni | kara liste (aynı) |
