@@ -64,6 +64,32 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
+    // Sakai oturumu: 60 saniyede bir sağlık teyidi; bayatladığında kayıtlı
+    // kimlikle (data/.sakai_creds.json, chmod 600) kendiliğinden yeniden girer.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            if state.auth.sakai.read_creds().is_none() {
+                tracing::info!("[Sakai-Oturum] otomatik yenileme kapalı (creds dosyası yok)");
+                return;
+            }
+            tracing::info!("[Sakai-Oturum] otomatik oturum yenileme aktif (60 sn teyit)");
+            // Açılışta bir kez teyit; gerekirse hemen tazele.
+            if !state.auth.sakai.session_alive().await {
+                state.auth.sakai.relogin_from_creds().await;
+            }
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if !state.auth.sakai.session_alive().await {
+                    tracing::warn!("[Sakai-Oturum] oturum bayatladı; yeniden giriş deneniyor");
+                    if state.auth.sakai.relogin_from_creds().await {
+                        state.broadcast(state.status_init_payload());
+                    }
+                }
+            }
+        });
+    }
+
     bridge::tunnel::spawn(state.clone());
 
     let io = mirror::socketio::SocketIoState::new(state.clone());

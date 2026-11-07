@@ -130,7 +130,8 @@ Module.register("MMM-DEU-Messages", {
 				}
 			}
 
-			const typeLabel = isCancel ? "Ders İptali" : (isRecent ? "Yeni Mesaj" : "Duyuru");
+			const isKaynak = m.type === "KAYNAK";
+			const typeLabel = isCancel ? "Ders İptali" : (isKaynak ? "Yeni Kaynak" : (isRecent ? "Yeni Mesaj" : "Duyuru"));
 			const cardClass = isCancel ? "card-cancel" : (isOld ? "card-old" : (isRecent ? "card-recent" : "card-normal"));
 
 			const card = document.createElement("div");

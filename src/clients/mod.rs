@@ -8,6 +8,8 @@ pub mod deysis;
 pub mod exams;
 pub mod http;
 pub mod iibf;
+pub mod lessons;
 pub mod messages;
+pub mod resources;
 pub mod sakai;
 pub mod weather;

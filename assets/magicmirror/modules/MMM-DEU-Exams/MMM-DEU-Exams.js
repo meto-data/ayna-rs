@@ -114,7 +114,7 @@ Module.register("MMM-DEU-Exams", {
 			? `<span class="deu-ex-offline" title="Sınav sunucusuna ulaşılamadı, son yerel kayıt gösteriliyor"><i class="fa fa-cloud-download"></i>ÇEVRİM DIŞI${d.last_sync ? ` (${this.esc(d.last_sync)})` : ""}</span>`
 			: (d.last_sync ? `<span class="deu-ex-sync">Son senk. ${this.esc(d.last_sync)}</span>` : "");
 
-		const subParts = [d.term, d.exam_type, `${exams.length} Kayıtlı Ders Sınavı`].filter(Boolean);
+		const subParts = [d.week_label, d.term, d.exam_type, `${exams.length} Kayıtlı Ders Sınavı`].filter(Boolean);
 
 		let html = `
 			<div class="deu-ex-header">

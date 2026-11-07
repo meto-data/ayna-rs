@@ -1461,6 +1461,20 @@
           </div>
         </div>
 
+        <!-- AKTİF UYARILAR & DUYURULAR (ayna ile senkron havuz) -->
+        <div class="obsidian-card" id="card-active-alerts">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-bell"></i> AKTİF UYARILAR &amp; DUYURULAR</span>
+            <span class="card-badge att-header-badge att-badge-offline" id="alerts-badge">YÜKLENİYOR...</span>
+          </div>
+
+          <div id="alerts-pool-list" style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 12px;">
+              <i class="fa-solid fa-spinner fa-spin" style="margin-right: 5px;"></i> Ayna havuzu sorgulanıyor...
+            </div>
+          </div>
+        </div>
+
         <!-- SİSTEM VE OTURUM KOMUTLARI -->
         <div class="obsidian-card">
           <div class="card-header">
@@ -2258,6 +2272,39 @@
     }
 
     /* GÜNÜN DERSLERİ VE E-YOKLAMA DURUMU (DEYSİS) */
+    // Ayna ile ayni kaynaktan (Sakai havuzu) senkron uyarı kartları.
+    function renderAlertsPool(data) {
+      const list = document.getElementById("alerts-pool-list");
+      const badge = document.getElementById("alerts-badge");
+      if (!list || !badge) return;
+      const nb = data.notification_badge || { alert_text: "Sistem Güncel", pulse: false };
+      const msgs = (data.messages || []).slice(0, 5);
+
+      badge.textContent = nb.alert_text || "Sistem Güncel";
+      badge.className = "card-badge att-header-badge " + (nb.pulse ? "att-badge-live" : "att-badge-offline");
+
+      if (!msgs.length) {
+        list.innerHTML = `<div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 10px;">Aktif uyarı bulunmuyor. Ayna ile senkron.</div>`;
+        return;
+      }
+      list.innerHTML = "";
+      msgs.forEach((m) => {
+        const isKaynak = m.type === "KAYNAK";
+        const label = m.is_cancellation ? "DERS İPTALİ" : isKaynak ? "YENİ KAYNAK" : m.is_recent ? "YENİ MESAJ" : "DUYURU";
+        const chipStyle = "background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.22); color: var(--text-secondary);";
+        list.insertAdjacentHTML("beforeend", `
+          <div style="display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;">
+            <span style="flex-shrink: 0; font-size: 0.56rem; font-family: var(--font-mono); letter-spacing: 0.6px; padding: 2px 6px; border-radius: 3px; ${chipStyle}">${label}</span>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${(m.subject || "").replace(/</g, "&lt;")}</div>
+              <div style="font-size: 0.62rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${(m.course || "")} ${m.body ? "&bull; " + m.body.replace(/</g, "&lt;") : ""}</div>
+            </div>
+            <span style="flex-shrink: 0; font-size: 0.58rem; font-family: var(--font-mono); color: var(--text-muted);">${(m.date || "").slice(5)}</span>
+          </div>
+        `);
+      });
+    }
+
     async function fetchTodayCoursesAndAttendance() {
       const container = document.getElementById("today-courses-list");
       const badge = document.getElementById("att-summary-badge");
@@ -2267,6 +2314,7 @@
         const res = await fetch("/api/sakai/assignments?limit=5", { cache: "no-store" });
         if (!res.ok) throw new Error("Yoklama servisi yanıt vermedi");
         const data = await res.json();
+        renderAlertsPool(data);
         const courses = data.today_courses || [];
 
         if (courses.length === 0) {

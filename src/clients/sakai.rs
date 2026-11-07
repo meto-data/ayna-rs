@@ -36,11 +36,21 @@ struct SavedSakaiSession {
 
 pub struct SakaiClient {
     pub session_file: PathBuf,
+    pub creds_file: PathBuf,
     pub jar: Arc<PersistentJar>,
     pub http: reqwest::Client,
     user: RwLock<SakaiUser>,
     last_error: RwLock<String>,
     timeout: Duration,
+}
+
+/// Otomatik yeniden-giriş kımlik bilgisi (data/.sakai_creds.json, chmod 600).
+#[derive(Debug, Default, Deserialize, Clone)]
+pub struct SakaiCredentials {
+    #[serde(default)]
+    pub eid: String,
+    #[serde(default)]
+    pub password: String,
 }
 
 impl SakaiClient {
@@ -55,6 +65,7 @@ impl SakaiClient {
             .expect("Sakai HTTP client");
         let client = Self {
             session_file: cfg.data_path("sakai_session.json"),
+            creds_file: cfg.data_path(".sakai_creds.json"),
             jar,
             http,
             user: RwLock::new(SakaiUser::default()),
@@ -269,6 +280,58 @@ impl SakaiClient {
         self.jar.clear();
         *self.user.write().unwrap() = SakaiUser::default();
         let _ = fs::remove_file(&self.session_file);
+    }
+
+    /// Oturum gerçekten canlı mı? site.json koleksiyonu dolu dönüyorsa evet.
+    pub async fn session_alive(&self) -> bool {
+        let Ok(res) = self
+            .http
+            .get(format!("{BASE_URL}/direct/site.json"))
+            .timeout(self.timeout)
+            .send()
+            .await
+        else {
+            return false;
+        };
+        if !res.status().is_success() {
+            return false;
+        }
+        let Ok(body) = res.text().await else {
+            return false;
+        };
+        match serde_json::from_str::<Value>(&body) {
+            Ok(v) => {
+                let n = v
+                    .get("site_collection")
+                    .and_then(Value::as_array)
+                    .map_or(0, |a| a.len());
+                n > 0
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn read_creds(&self) -> Option<SakaiCredentials> {
+        let text = std::fs::read_to_string(&self.creds_file).ok()?;
+        let creds: SakaiCredentials = serde_json::from_str(&text).ok()?;
+        if creds.eid.trim().is_empty() || creds.password.is_empty() {
+            return None;
+        }
+        Some(creds)
+    }
+
+    /// Kayıtlı kimlikle oturumu tazeler (data/.sakai_creds.json olmalı).
+    pub async fn relogin_from_creds(&self) -> bool {
+        let Some(creds) = self.read_creds() else {
+            return false;
+        };
+        let ok = self.login(&creds.eid, &creds.password).await;
+        if ok {
+            tracing::info!("[Sakai-Oturum] otomatik yeniden giriş tamamlandı");
+        } else {
+            tracing::warn!("[Sakai-Oturum] otomatik yeniden giriş başarısız");
+        }
+        ok
     }
 
     pub async fn ping_heartbeat(&self) -> bool {

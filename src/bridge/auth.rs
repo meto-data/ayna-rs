@@ -18,7 +18,9 @@ use crate::clients::debis::{DebisClient, GradeDetail, ScheduleItem};
 use crate::clients::deysis::DeysisBridge;
 use crate::clients::exams::ExamScheduleManager;
 use crate::clients::iibf::IibfNewsClient;
+use crate::clients::lessons::LessonTracker;
 use crate::clients::messages::SakaiMessageManager;
+use crate::clients::resources::ResourceWatcher;
 use crate::clients::sakai::SakaiClient;
 use crate::clients::weather::CommuteWeatherManager;
 use crate::config::AppConfig;
@@ -61,6 +63,8 @@ pub struct AuthService {
     pub exams: ExamScheduleManager,
     pub courses: Arc<CourseManager>,
     pub messages: Arc<SakaiMessageManager>,
+    pub resources: Arc<ResourceWatcher>,
+    pub lessons: Arc<LessonTracker>,
     state: RwLock<AuthStatus>,
     token: RwLock<String>,
     valid_tokens: RwLock<HashSet<String>>,
@@ -77,6 +81,14 @@ impl AuthService {
             cfg.data_path(".sakai_courses_cache.json"),
         ));
         let messages = Arc::new(SakaiMessageManager::new(sakai.clone()));
+        let resources = Arc::new(ResourceWatcher::new(
+            sakai.clone(),
+            cfg.data_path(".sakai_material_state.json"),
+        ));
+        let lessons = Arc::new(LessonTracker::new(
+            sakai.clone(),
+            cfg.data_path(".sakai_lesson_cache.json"),
+        ));
         let cafeteria = CafeteriaManager::new(debis.clone());
         let token = short_uuid();
         let mut valid = HashSet::new();
@@ -91,6 +103,8 @@ impl AuthService {
             sakai,
             courses,
             messages,
+            resources,
+            lessons,
             cafeteria,
             cfg,
             state: RwLock::new(AuthStatus::default()),
@@ -715,6 +729,12 @@ impl AuthService {
             "last_sync": if last_sync.is_empty() { String::new() } else { last_sync.chars().take(16).collect() },
             "term": term,
             "exam_type": meta.get("examType").and_then(Value::as_str).unwrap_or(""),
+            "semester_week": self.lessons.current_week(),
+            "week_label": self
+                .lessons
+                .current_week()
+                .map(|w| json!(format!("HAFTA {w}")))
+                .unwrap_or(json!("")),
             "exams": upcoming,
         })
     }
@@ -743,6 +763,12 @@ impl AuthService {
         }
 
         let courses = self.courses.get_enrolled_courses(false).await;
+        let site_refs: Vec<(String, String)> = courses
+            .iter()
+            .map(|c| (c.id.clone(), c.title.clone()))
+            .collect();
+        self.lessons.refresh_if_stale(&site_refs).await;
+
         let mut course_map: BTreeMap<String, String> = BTreeMap::new();
         for c in &courses {
             let clean = Regex::new(r"\s*\d+\.Sube.*$")
@@ -1072,6 +1098,15 @@ impl AuthService {
             }
         }
 
+        // Kaynak Izleyici (10 dk tarama kelepçeli): yeni materyaller kalıcı
+        // uyarı dosyasına yazilir; her havuz kuruluşunda gecerli kartlar okunur.
+        {
+            let _ = self.resources.scan(&site_refs).await;
+            for card in self.resources.active_alerts() {
+                messages.push(card);
+            }
+        }
+
         // Havuzu en yeni üste sırala; kalıcı önbelleğe yaz. Canlı sonuç boşsa
         // (ör. oturum henüz yenilenmemişse) önbellekteki son bilinen havuza dön.
         messages.sort_by(|a, b| {
@@ -1119,17 +1154,38 @@ impl AuthService {
             within7_count
         );
 
-        let (alert_level, pulse, alert_text) = if has_cancellation {
-            ("red", true, "Acil Duyuru / Ders İptali!")
-        } else if has_urgent && has_new_message {
-            ("red", true, "Yaklaşan Ödev & Yeni Mesaj")
-        } else if has_urgent {
-            ("red", true, "Yaklaşan Ödev Teslimi")
-        } else if has_new_message {
-            ("yellow", false, "Yeni Hoca Mesajı")
-        } else {
-            ("normal", false, "Sistem Güncel")
-        };
+        let live = self.lessons.live_lesson();
+        let upcoming = self.lessons.upcoming_lesson();
+        let (alert_level, pulse, alert_text): (String, bool, String) =
+            if let Some((course, _)) = live.clone() {
+                (
+                    "pulse".into(),
+                    true,
+                    format!(
+                        "CANLI DERS: {}",
+                        course.split('.').next().unwrap_or(&course)
+                    ),
+                )
+            } else if let Some((course, _)) = upcoming.clone() {
+                (
+                    "pulse".into(),
+                    false,
+                    format!(
+                        "Derse Az Kaldı: {}",
+                        course.split('.').next().unwrap_or(&course)
+                    ),
+                )
+            } else if has_cancellation {
+                ("red".into(), true, "Acil Duyuru / Ders İptali!".into())
+            } else if has_urgent && has_new_message {
+                ("red".into(), true, "Yaklaşan Ödev & Yeni Mesaj".into())
+            } else if has_urgent {
+                ("red".into(), true, "Yaklaşan Ödev Teslimi".into())
+            } else if has_new_message {
+                ("yellow".into(), false, "Yeni Hoca Mesajı".into())
+            } else {
+                ("normal".into(), false, "Sistem Güncel".into())
+            };
 
         let cal = today_calendar_events(true, &self.cfg.data_dir).await;
         let cal_events = cal.get("events").cloned().unwrap_or(json!([]));
@@ -1141,6 +1197,9 @@ impl AuthService {
             "authenticated": true,
             "assignments": assignments,
             "assignment_count": assignment_count,
+            "live_lesson": if let Some((c, t)) = live { json!({"active": true, "course": c, "title": t}) } else { json!({"active": false}) },
+            "upcoming_lesson": if let Some((c, t)) = upcoming { json!({"active": true, "course": c, "title": t}) } else { json!({"active": false}) },
+            "semester_week": self.lessons.current_week(),
             "today_courses": today_courses,
             "target_day_name": target_day_name,
             "messages": messages.iter().take(5).collect::<Vec<_>>(),

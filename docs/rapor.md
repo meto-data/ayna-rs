@@ -220,6 +220,11 @@ görselleştirilebilir (P1; `attend...json` zaten aynı veriyi önbellekliyor).
 - Kullanıcıdan eylem gerektirecek hiçbir "buraya tıkla" tarifi
 
 ## 8) Sıradaki adımlar
+
+> **TO-DO (ertelendi, kullanıcı talebiyle):** Mobilde ders kaynaklarını
+> toplu indirme — köprü `/api/sakai/download?url=...` proxy servisi
+> (yalnız `/access/content/group/` önekine izinli, aynada gösterim yok).
+> Kaynak İzleyici altyapısı hazır olduğunda tek oturumluk iş.
 1. (Öneri) Şifre değişimi — bu gece sohbet açık-metin geçti.
 2. ogrmail servisi açıldığında tek-tur doğrulama (10 dk).
 3. P1 üçlüsünün Rust istemcileri + ayna kartları (ayrı oturum).
