@@ -57,8 +57,9 @@ Module.register("MMM-DEU-Mail", {
 			return wrapper;
 		}
 		const unread = Number(d.unread_count || 0);
+		// Kompakt rozet: "(15)" — okunmamış sayısı parantez içinde.
 		const badge = this.config.showUnreadBadge && unread > 0
-			? `<span class="deu-mail-count">${unread} OKUNMAMIS</span>`
+			? `<span class="deu-mail-count">(${unread})</span>`
 			: "";
 		const rows = d.mails.map((m) => `
 			<div class="deu-mail-item">

@@ -653,7 +653,7 @@ Module.register("MMM-DEU-Navigation", {
 
 		const resize = () => {
 			const box = canvas.getBoundingClientRect();
-			dpr = Math.min(window.devicePixelRatio || 1, 2);
+			dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 			width = box.width || window.innerWidth;
 			height = box.height || 220;
 			canvas.width = Math.round(width * dpr);
@@ -695,7 +695,18 @@ Module.register("MMM-DEU-Navigation", {
 			}
 		};
 
+		// Geçiş akıcılığı: dalga silüeti çok yavaş hareket eder — 10 FPS
+		// görsel olarak birebir aynıdır; 60 FPS isteyen kanvas WebKitGTK'nın
+		// yazılım_renderer'ında sayfa geçişlerini kastırıyordu.
+		let lastDraw = 0;
+		const FRAME_BUDGET = 95; // ms (~10 FPS)
+
 		const animate = (now) => {
+			requestAnimationFrame(animate);
+			if (now - lastDraw < FRAME_BUDGET) return;
+			lastDraw = now;
+			// Ekran uyku modundaysa çizmeye gerek yok.
+			if (document.body.classList.contains("mirror-sleeping")) return;
 			if (!width || !height) resize();
 			const t = now / 1000;
 			ctx.clearRect(0, 0, width, height);
@@ -711,7 +722,6 @@ Module.register("MMM-DEU-Navigation", {
 				drawHill(height * 0.59, t, 3.7, height * 0.17, "rgba(255,255,255,.015)", "rgba(0,0,0,.0)", "rgba(255,255,255,.02)");
 				drawHill(height * 0.73, t, 5.2, height * 0.15, "rgba(255,255,255,.01)", "rgba(0,0,0,.0)", "rgba(255,255,255,.015)");
 			}
-			requestAnimationFrame(animate);
 		};
 
 		resize();

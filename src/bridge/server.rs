@@ -33,6 +33,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     .route("/api/sakai/resources", get(api_sakai_resources))
     .route("/api/sakai/resources/download", post(api_sakai_resources_download))
     .route("/api/mail/latest", get(api_mail_latest))
+    .route("/api/mail/mark", post(api_mail_mark))
     .route("/api/config/calendar", get(get_calendar_config).post(set_calendar_config))
         .route("/api/iibf/news", get(api_iibf))
         .route("/api/sensor/temperature", get(api_sensor))
@@ -327,6 +328,44 @@ async fn api_mail_latest(
         .unwrap_or(5)
         .clamp(1, 10);
     let body = state.auth.mail_summary(limit).await;
+    Json(body).into_response()
+}
+
+/// POST /api/mail/mark {token, uids:[…]} → iletileri OKUNDU sayar.
+/// `uids` boşsa kutudaki tüm iletiler okundu sayılır; yanıt güncel özettir.
+async fn api_mail_mark(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<Value>,
+) -> Response {
+    let token = req.get("token").and_then(Value::as_str).unwrap_or("");
+    if !state.auth.is_token_valid(token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"detail": "Geçersiz veya süresi dolmuş token."})),
+        )
+            .into_response();
+    }
+    let limit = req
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(5)
+        .clamp(1, 10) as usize;
+    let uids: Vec<u64> = req
+        .get("uids")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_u64())
+                .take(200)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let body = state.auth.mail_mark_and_refresh(&uids, limit).await;
+    // Aynadaki mail kartı da taze veriyi alsın.
+    state.broadcast(json!({
+        "event": "DATA_REFRESH",
+        "type": "DATA_REFRESH",
+    }));
     Json(body).into_response()
 }
 

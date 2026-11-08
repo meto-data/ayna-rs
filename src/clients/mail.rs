@@ -189,15 +189,32 @@ impl OgrMailClient {
         student_no: &str,
         password: &str,
     ) -> Value {
-        if let Some((at, v)) = self.cache.lock().unwrap().clone() {
-            if at.elapsed() < TTL {
-                return v;
+        self.latest_mails_inner(limit, false, student_name, student_no, password)
+            .await
+    }
+
+    /// `force`: TTL'i yok sayar (okundu işaretlemesinden hemen sonra).
+    pub async fn latest_mails_inner(
+        &self,
+        limit: usize,
+        force: bool,
+        student_name: &str,
+        student_no: &str,
+        password: &str,
+    ) -> Value {
+        if !force {
+            if let Some((at, v)) = self.cache.lock().unwrap().clone() {
+                if at.elapsed() < TTL {
+                    return v;
+                }
             }
         }
         let _guard = self.inflight.lock().await;
-        if let Some((at, v)) = self.cache.lock().unwrap().clone() {
-            if at.elapsed() < TTL {
-                return v;
+        if !force {
+            if let Some((at, v)) = self.cache.lock().unwrap().clone() {
+                if at.elapsed() < TTL {
+                    return v;
+                }
             }
         }
 
@@ -348,6 +365,103 @@ impl OgrMailClient {
             "total_inbox": total,
             "mails": mails,
         }))
+    }
+
+    /// Postaları OKUNDU sayar (Roundcube `mark` aksiyonu; CSRF request_token
+    /// gövdede taşınır). `uids` boşsa kutudaki tüm iletiler okundu sayılır.
+    /// Başarıda liste önbelleği düşürülür; bir sonraki özet taze gelir.
+    pub async fn mark_read(&self, uids: &[u64]) -> bool {
+        // Oturum yoksa önce gir.
+        if !self.logged_in.load(Ordering::Relaxed) {
+            tracing::warn!("[Ogrmail] okundu işaretleme için oturum yok; önce özet çağrılmalı");
+            return false;
+        }
+        // request_token: /?_task=mail sayfasından ayrıştırılır.
+        let Ok(resp) = self.http.get(format!("{BASE}/?_task=mail")).send().await else {
+            return false;
+        };
+        let Ok(body) = resp.text().await else {
+            return false;
+        };
+        let flat: String = body.chars().filter(|c| *c != '\n').collect();
+        let token = Regex::new(r#"request_token":"([^"]+)""#)
+            .ok()
+            .and_then(|re| re.captures(&flat))
+            .map(|c| c[1].to_string());
+        let Some(token) = token else {
+            // Sayfa JSON değilse oturum düşmüş olabilir.
+            self.logged_in.store(false, Ordering::Relaxed);
+            return false;
+        };
+        // uid listesi: boşsa tüm kutu (ilk sayfa) — değilsse verilen küme.
+        let uid_param = if uids.is_empty() {
+            "all".to_string()
+        } else {
+            uids.iter()
+                .map(|u| u.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        if uid_param == "all" {
+            // Tüm kutu: listeyi çek, uyduğumuz uid'leri topla.
+            match self.fetch_all_uids().await {
+                Some(list) if !list.is_empty() => {
+                    let csv = list.join(",");
+                    return self.mark_read_post(&token, &csv).await;
+                }
+                _ => return false,
+            }
+        }
+        self.mark_read_post(&token, &uid_param).await
+    }
+
+    async fn mark_read_post(&self, token: &str, uid_csv: &str) -> bool {
+        let res = self
+            .http
+            .post(format!("{BASE}/?_task=mail&_action=mark&_remote=1"))
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&[
+                ("_token", token),
+                ("_mbox", "INBOX"),
+                ("_uid", uid_csv),
+                ("_flag", "read"),
+            ])
+            .send()
+            .await;
+        match res {
+            Ok(r) if r.status().is_success() => {
+                self.cache.lock().unwrap().take();
+                tracing::info!("[Ogrmail] {uid_csv} → okundu işaretlendi");
+                true
+            }
+            _ => {
+                tracing::warn!("[Ogrmail] okundu işaretleme başarısız");
+                false
+            }
+        }
+    }
+
+    /// INBOX ilk sayfanın tüm ileti uid'leri.
+    async fn fetch_all_uids(&self) -> Option<Vec<String>> {
+        let body = self
+            .http
+            .get(format!(
+                "{BASE}/?_task=mail&_action=list&_refresh=1&_mbox=INBOX&_remote=1"
+            ))
+            .header("X-Requested-With", "XMLHttpRequest")
+            .send()
+            .await
+            .ok()?
+            .text()
+            .await
+            .ok()?;
+        let exec = serde_json::from_str::<Value>(&body).ok()?.get("exec")?.to_string();
+        let re = Regex::new(r"add_message_row\((\d+),").ok()?;
+        Some(
+            re.captures_iter(&exec)
+                .filter_map(|c| c[1].parse::<u64>().ok().map(|_| c[1].to_string()))
+                .collect(),
+        )
     }
 }
 

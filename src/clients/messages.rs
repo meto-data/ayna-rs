@@ -302,10 +302,12 @@ impl SakaiMessageManager {
                                 .filter(|s| !s.is_empty())
                                 .collect::<Vec<_>>()
                                 .join("\n");
-                            self.body_cache
-                                .lock()
-                                .unwrap()
-                                .insert(cache_key.clone(), body.clone());
+                            let mut bc = self.body_cache.lock().unwrap();
+                            // Bellek disiplini: gövde önbelleği sınırsız büyümez.
+                            if bc.len() >= 2000 {
+                                bc.clear();
+                            }
+                            bc.insert(cache_key.clone(), body.clone());
                         }
                     }
                 }

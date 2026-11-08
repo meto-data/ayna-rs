@@ -109,7 +109,10 @@ int main(int argc, char **argv) {
             || g_strcmp0(g_getenv("AYNA_KIOSK_LOCK_FULLSCREEN"), "0") != 0)
             g_timeout_add_seconds(15, fullscreen_keepalive, win);
     }
-    g_timeout_add(1500, redraw_keepalive, view);
+    /* Yazılım boyamada tam pencere yeniden çizimi pahalı: 3 sn_lik
+     * sakin nefes yeterli (Hyprland geri-dönüş uyanması için).
+     */
+    g_timeout_add(3000, redraw_keepalive, view);
     gtk_main();
     return 0;
 }

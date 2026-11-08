@@ -721,6 +721,23 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .mail-read-btn {
+      background: none;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      transition: color 0.18s ease, border-color 0.18s ease;
+    }
+    .mail-read-btn:hover { color: var(--text-primary); border-color: var(--border-focus); }
+    .mail-read-btn.pending { color: var(--theme-accent, #8edbd1); border-color: rgba(142, 219, 209, 0.35); }
     .mail-row .mail-from {
       font-size: 0.6rem;
       color: var(--text-muted);
@@ -1673,6 +1690,12 @@
           <div class="card-header">
             <span class="card-title"><i class="fa-solid fa-envelope"></i> SON E-POSTALAR (ogrmail)</span>
             <span class="card-badge" id="mail-unread-badge">—</span>
+          </div>
+          <div class="res-bar" style="margin-bottom: 6px;">
+            <button type="button" class="btn-secondary-action" onclick="markAllMailsRead()" id="mail-markall-btn" style="display:none;">
+              <i class="fa-solid fa-check-double"></i>
+              <span>Tümünü Okundu Say</span>
+            </button>
           </div>
           <div id="mail-list-root">
             <div class="res-loading">Gelen kutusu okunuyor…</div>
@@ -2733,9 +2756,13 @@
       if (!root) return;
       const badge = document.getElementById("mail-unread-badge");
       if (badge) {
-        badge.textContent = data && data.success ? `${data.unread_count} OKUNMAMIS\u015e` : "KAPALI";
-        badge.style.color = data && data.unread_count > 0 ? "var(--theme-accent, #ef4444)" : "var(--text-muted)";
+        badge.textContent = data && data.success
+          ? (data.unread_count > 0 ? `(${data.unread_count})` : "okunmamış yok")
+          : "KAPALI";
+        badge.style.color = data && data.unread_count > 0 ? "var(--theme-accent, #8edbd1)" : "var(--text-muted)";
       }
+      const markAllBtn = document.getElementById("mail-markall-btn");
+      if (markAllBtn) markAllBtn.style.display = (data && data.success && data.unread_count > 0) ? "flex" : "none";
       if (!data || !data.success) {
         root.innerHTML = `<div class="res-loading">${(data && data.reason) || "Oturum kapal\u0131; \u00f6nce QR ile girin."}</div>`;
         return;
@@ -2748,10 +2775,42 @@
         <div class="mail-row">
           <span class="mail-dot${m.is_new ? " new" : ""}"></span>
           <div style="min-width:0; flex:1;">
-            <div class="mail-subject" title="${m.subject}">${m.subject}</div>
-            <div class="mail-from">${m.from_name || m.from_email} \u2022 ${m.date}</div>
+            <div class="mail-subject" title="${panelEscape(m.subject)}">${panelEscape(m.subject)}</div>
+            <div class="mail-from">${panelEscape(m.from_name || m.from_email)} \u2022 ${panelEscape(m.date)}</div>
           </div>
+          <button type="button" class="mail-read-btn${m.is_new ? " pending" : ""}"
+                  title="Okundu say" onclick="markMailRead(${m.uid})">
+            <i class="fa-solid fa-check"></i>
+          </button>
         </div>`).join("");
+    }
+
+    /* Postayi OKUNDU sayar (tek ileti) ve listeyi tazeler. */
+    async function markMailRead(uid) {
+      try {
+        const res = await fetch("/api/mail/mark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: panelToken(), uids: [uid], limit: 5 })
+        });
+        const data = await res.json();
+        if (data && data.success) { renderMailList(data); mailLoadedAt = Date.now(); }
+        else showHudToast((data && data.reason) || "Isaretlenemedi");
+      } catch (e) { showHudToast("Sunucuya ulasilamadi"); }
+    }
+
+    /* Kutudaki TUM iletileri okundu sayar. */
+    async function markAllMailsRead() {
+      try {
+        const res = await fetch("/api/mail/mark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: panelToken(), uids: [], limit: 5 })
+        });
+        const data = await res.json();
+        if (data && data.success) { renderMailList(data); mailLoadedAt = Date.now(); showHudToast("Hepsi okundu sayildi"); }
+        else showHudToast((data && data.reason) || "Isaretlenemedi");
+      } catch (e) { showHudToast("Sunucuya ulasilamadi"); }
     }
 
     /* ====================================================================

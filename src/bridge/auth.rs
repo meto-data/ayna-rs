@@ -206,6 +206,35 @@ impl AuthService {
     /// ogrmail (Roundcube) gelen kutusu özeti: son postalar + okunmamış
     /// sayısı. Kimlik, otomatik yeniden-giriş dosyasından (chmod 600);
     /// posta gövdesi asla çekilmez — yalnız gönderen/konu/tarih.
+    /// Postaları OKUNDU sayar ve güncel özeti döndürür (panel "okudum" akışı).
+    pub async fn mail_mark_and_refresh(&self, uids: &[u64], limit: usize) -> Value {
+        if !self.is_authenticated() {
+            return json!({
+                "success": false,
+                "locked": true,
+                "mails": [],
+                "unread_count": 0,
+            });
+        }
+        let password = self
+            .sakai
+            .read_creds()
+            .map(|c| c.password)
+            .unwrap_or_default();
+        let st = self.status();
+        let ok = self.mail.mark_read(uids).await;
+        if !ok {
+            return json!({
+                "success": false,
+                "reason": "Okundu işaretlenemedi; oturum yenilenecek.",
+                "mails": [],
+            });
+        }
+        self.mail
+            .latest_mails_inner(limit, true, st.student_name.trim(), &st.student_no, &password)
+            .await
+    }
+
     pub async fn mail_summary(&self, limit: usize) -> Value {
         if !self.is_authenticated() {
             return json!({
