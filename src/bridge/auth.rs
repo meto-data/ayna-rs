@@ -72,6 +72,14 @@ pub struct AuthService {
     academic_cache: Mutex<Option<(Instant, Value)>>,
     session_check: Mutex<Option<(Instant, bool)>>,
     session_check_running: AtomicBool,
+    // Tek-ucus (singleflight) + kisa TTL: ayna modulleri, on-isitma ve REST
+    // ayni andan ayni agir kaynagi istediginde tek ag kazimasi yapilir.
+    schedule_cache: Mutex<Option<(Instant, Value)>>,
+    assignments_cache: Mutex<Option<(Instant, usize, Value)>>,
+    schedule_inflight: tokio::sync::Mutex<()>,
+    assignments_inflight: tokio::sync::Mutex<()>,
+    exams_inflight: tokio::sync::Mutex<()>,
+    academic_inflight: tokio::sync::Mutex<()>,
 }
 
 impl AuthService {
@@ -110,6 +118,12 @@ impl AuthService {
             state: RwLock::new(AuthStatus::default()),
             token: RwLock::new(token),
             academic_cache: Mutex::new(None),
+            schedule_cache: Mutex::new(None),
+            assignments_cache: Mutex::new(None),
+            schedule_inflight: tokio::sync::Mutex::new(()),
+            assignments_inflight: tokio::sync::Mutex::new(()),
+            exams_inflight: tokio::sync::Mutex::new(()),
+            academic_inflight: tokio::sync::Mutex::new(()),
             session_check: Mutex::new(None),
             session_check_running: AtomicBool::new(false),
         };
@@ -312,6 +326,8 @@ impl AuthService {
         self.sakai.jar.clear();
         clear_saved_credentials(&self.cfg);
         self.academic_cache.lock().unwrap().take();
+        self.schedule_cache.lock().unwrap().take();
+        self.assignments_cache.lock().unwrap().take();
         for name in [
             ".debis_session.json",
             "sakai_session.json",
@@ -379,7 +395,11 @@ impl AuthService {
             format!("{st_no}@ogr.deu.edu.tr")
         };
 
-        let sakai_ok = self.sakai.login(&sakai_eid, p).await;
+        // Sakai ve DEBIS girisleri birbirinden bagimsiz: paralel acilirsa
+        // login suresi ikisinin toplami degil, en yavasi kadar olur.
+        // DEYSIS, DEBIS cerezlerine muhtac oldugundan ondan sonra calisir.
+        let (sakai_ok, debis_ok) =
+            tokio::join!(self.sakai.login(&sakai_eid, p), self.debis.login(u, p));
         if !sakai_ok {
             let err = self.sakai.last_error();
             if err.to_lowercase().contains("hatalı") {
@@ -403,7 +423,6 @@ impl AuthService {
         }
         save_credentials(&self.cfg, &st_no, &email);
 
-        let debis_ok = self.debis.login(u, p).await;
         let info = self.debis.student_info();
         let success_msg;
         if debis_ok {
@@ -552,6 +571,25 @@ impl AuthService {
     }
 
     pub async fn get_formatted_schedule(&self) -> Value {
+        // Kisa TTL (30 sn) + tek-ucus: paralel cagrilar DEBIS kazimasini
+        // paylasir; ikinci gelen ilk bitene dek bekleyip onbellek okur.
+        if let Some((at, v)) = self.schedule_cache.lock().unwrap().clone() {
+            if at.elapsed() < Duration::from_secs(30) {
+                return v;
+            }
+        }
+        let _inflight = self.schedule_inflight.lock().await;
+        if let Some((at, v)) = self.schedule_cache.lock().unwrap().clone() {
+            if at.elapsed() < Duration::from_secs(30) {
+                return v;
+            }
+        }
+        let v = self.schedule_uncached().await;
+        *self.schedule_cache.lock().unwrap() = Some((Instant::now(), v.clone()));
+        v
+    }
+
+    async fn schedule_uncached(&self) -> Value {
         if !self.is_authenticated() {
             return json!({
                 "success": false,
@@ -627,6 +665,14 @@ impl AuthService {
                 "transcript": {"completed": [], "current": []},
             });
         }
+        if let Some((at, cached)) = self.academic_cache.lock().unwrap().as_ref() {
+            if at.elapsed() < Duration::from_secs(120) {
+                return cached.clone();
+            }
+        }
+        // Tek-ucus: transkript PDF cozumleme agirdir; paralel cagri
+        // ikinci bir PDF indirimi baslatmaz.
+        let _inflight = self.academic_inflight.lock().await;
         if let Some((at, cached)) = self.academic_cache.lock().unwrap().as_ref() {
             if at.elapsed() < Duration::from_secs(120) {
                 return cached.clone();
@@ -753,6 +799,14 @@ impl AuthService {
     }
 
     pub async fn get_formatted_exams(&self, force_refresh: bool) -> Value {
+        // Tek-ucus kilidi: ayni anda gelen iki istem sirinav sayfasini iki
+        // kez kazimaz. force gectiginde TTL yok; alt katman 4 saatlik disk
+        // onbellegi tazelemekten sorumlu.
+        let _inflight = self.exams_inflight.lock().await;
+        self.exams_uncached(force_refresh).await
+    }
+
+    async fn exams_uncached(&self, force_refresh: bool) -> Value {
         if !self.is_authenticated() {
             return json!({"success": false, "authenticated": false, "available": false, "exams": []});
         }
@@ -847,6 +901,31 @@ impl AuthService {
     }
 
     pub async fn get_formatted_assignments(&self, max_items: usize) -> Value {
+        // Havuz taramasi (7 ders x ileti/duyuru) en agir kaynak: 20 sn TTL
+        // + tek-ucus. Sakai/Mesajlar/Gano ayni havuza baglanir; tek tarama yeter.
+        {
+            let c = self.assignments_cache.lock().unwrap().clone();
+            if let Some((at, n, v)) = c {
+                if n == max_items && at.elapsed() < Duration::from_secs(20) {
+                    return v;
+                }
+            }
+        }
+        let _inflight = self.assignments_inflight.lock().await;
+        {
+            let c = self.assignments_cache.lock().unwrap().clone();
+            if let Some((at, n, v)) = c {
+                if n == max_items && at.elapsed() < Duration::from_secs(20) {
+                    return v;
+                }
+            }
+        }
+        let v = self.assignments_uncached(max_items).await;
+        *self.assignments_cache.lock().unwrap() = Some((Instant::now(), max_items, v.clone()));
+        v
+    }
+
+    async fn assignments_uncached(&self, max_items: usize) -> Value {
         if !self.is_authenticated() {
             return json!({
                 "success": false,

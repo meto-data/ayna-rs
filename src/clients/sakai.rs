@@ -334,6 +334,21 @@ impl SakaiClient {
         ok
     }
 
+    /// Açılışta bağlantı havuzunu ısıtır: DNS + TCP + TLS el sıkışması
+    /// kurulur, kimlik bilgisi hiçbir yere gönderilmez.
+    pub async fn prewarm(&self) {
+        match self
+            .http
+            .get("https://online.deu.edu.tr/portal")
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        {
+            Ok(r) => tracing::info!("[Sakai] bağlantı ön-ısınması: HTTP {}", r.status()),
+            Err(e) => tracing::warn!("[Sakai] bağlantı ön-ısınması başarısız: {e}"),
+        }
+    }
+
     pub async fn ping_heartbeat(&self) -> bool {
         match self
             .http

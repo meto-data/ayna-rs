@@ -257,10 +257,17 @@ async fn remote_action(State(state): State<Arc<AppState>>, Json(body): Json<Valu
     if action == "FORCE_REFRESH" {
         let data = state.auth.get_formatted_assignments(5).await;
         let badge = data.get("notification_badge").cloned().unwrap_or(json!({}));
+        // DATA_REFRESH: mobil panelin kendi arabirimini günceller.
         state.broadcast(json!({
             "event": "DATA_REFRESH",
             "type": "DATA_REFRESH",
             "notification_badge": badge,
+        }));
+        // FORCE_REFRESH: Auth modülü bunu DEU_FORCE_REFRESH olarak ayna
+        // modüllerine aktarır; her modül kendi kaynağını taze veriyle çeker.
+        state.broadcast(json!({
+            "event": "FORCE_REFRESH",
+            "type": "FORCE_REFRESH",
         }));
         return Json(json!({"status":"ok","action":action}));
     }

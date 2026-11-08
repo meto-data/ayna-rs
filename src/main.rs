@@ -30,6 +30,43 @@ async fn main() -> anyhow::Result<()> {
         state.cfg.bridge_bind, state.cfg.bridge_port, state.cfg.mirror_bind, state.cfg.mirror_port
     );
 
+    // Açılışta hemen (sıralı değil, bekleme yok): geçerlilik gerektirmeyen
+    // kaynaklar — hava durumu (open-meteo), yemekhane menüsü ve İİBF
+    // duyuruları — önceden çekilir. Bu sırada DNS+TCP+TLS bağlantıları da
+    // havuzda kurulur; QR okutulduğunda ilk kart istekleri sıfır el sıkışma
+    // ile, sıcak önbellekten döner.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let (a, b, c, d, e) = tokio::join!(
+                state.auth.debis.prewarm(),
+                state.auth.sakai.prewarm(),
+                state.auth.weather.analyze_status(),
+                state.auth.cafeteria.get_upcoming_menu(),
+                state.auth.iibf.get_all_news(5, true),
+            );
+            let _ = (a, b, c, d, e);
+            info!("[On-isitma] açılış: bağlantılar + hava + yemekhane + İİBF hazır");
+        });
+    }
+
+    // Sıcak tutma döngüsü: hava 10 dk, İİBF duyuruları 10 dk'da bir yenilenir;
+    // yalnızca giriş yapılmışsa yemekhane sayfası tazelenir. Böylece bir
+    // sonraki modül isteği ağ yerine sıcak bellekten döner.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(600)).await;
+                let _ = state.auth.weather.analyze_status().await;
+                let _ = state.auth.iibf.get_all_news(5, true).await;
+                if state.auth.is_authenticated() {
+                    let _ = state.auth.cafeteria.get_upcoming_menu().await;
+                }
+            }
+        });
+    }
+
     // Refresh or discover existing DEÜ sessions without blocking startup.
     {
         let state = state.clone();

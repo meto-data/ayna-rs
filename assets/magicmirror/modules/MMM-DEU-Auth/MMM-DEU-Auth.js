@@ -260,17 +260,25 @@ Module.register("MMM-DEU-Auth", {
 					if (this.studentNo) localStorage.setItem("deu_student_no", this.studentNo);
 				}
 
+				// Diğer ayna modüllerine oturumun açıldığı bildirimi
+				// ANINDA yayınla: modüller veri çekmeye 2.2 sn beklemeden
+				// başlar. hideDelayOnSuccess yalnızca görsel geçişi geciktirir.
+				this.sendNotification("DEU_AUTH_COMPLETED", {
+					studentName: this.studentName,
+					studentNo: this.studentNo
+				});
+
 				// Başarı mesajını kısa süre gösterip modülü şeffafça kapat
 				setTimeout(() => {
 					this.authenticated = true;
 					this.hide(this.config.animationSpeed);
-
-					// Diğer ayna modüllerine oturumun açıldığını yayınla
-					this.sendNotification("DEU_AUTH_COMPLETED", {
-						studentName: this.studentName,
-						studentNo: this.studentNo
-					});
 				}, this.config.hideDelayOnSuccess);
+				break;
+
+			case "FORCE_REFRESH":
+				// Mobil panelden gelen manuel tazeleme: tüm modüller kendi
+				// kaynağını yeniden çeker (köprü tarafında önbellek sıcak).
+				this.sendNotification("DEU_FORCE_REFRESH");
 				break;
 
 			case "AUTH_LOGOUT":

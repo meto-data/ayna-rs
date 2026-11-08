@@ -828,15 +828,27 @@ impl DebisClient {
             return None;
         }
         // pypdf akışının Rust karşılığı: belgeyi tamamen RAM'de çözüyoruz.
-        let extracted = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem(&bytes));
+        // PDF cozumleme CPU-yogun senkron istir: engelleme havuzuna
+        // (spawn_blocking) devredilir ki async calisma orduyu tikamasin;
+        // panik durumunda sadece bu gorev duser, surec devam eder.
+        let extracted = tokio::task::spawn_blocking(move || {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                pdf_extract::extract_text_from_mem(&bytes)
+            }))
+        })
+        .await;
         let text = match extracted {
-            Ok(Ok(text)) => text,
-            Ok(Err(e)) => {
+            Ok(Ok(Ok(text))) => text,
+            Ok(Ok(Err(e))) => {
                 warn!("Transkript PDF metni çözülemedi: {e}");
                 return None;
             }
-            Err(_) => {
+            Ok(Err(_)) => {
                 warn!("Transkript PDF çözümleyicisi panikledi; varsayılan değerler korunuyor.");
+                return None;
+            }
+            Err(_) => {
+                warn!("Transkript PDF görevi iptal edildi; varsayılan değerler korunuyor.");
                 return None;
             }
         };
@@ -882,6 +894,22 @@ impl DebisClient {
                 warn!("Transkript PDF'inde kümülatif ortalama satırı bulunamadı.");
                 None
             }
+        }
+    }
+
+    /// Açılışta bağlantı havuzunu ısıtır: DNS + TCP + TLS el sıkışması
+    /// kurulur, kimlik bilgisi hiçbir yere gönderilmez. İlk gerçek istek
+    /// (login) böylece el sıkışma maliyeti ödemeden başlar.
+    pub async fn prewarm(&self) {
+        match self
+            .http
+            .get("https://debis.deu.edu.tr/debis.php")
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        {
+            Ok(r) => info!("[DEBİS] bağlantı ön-ısınması: HTTP {}", r.status()),
+            Err(e) => warn!("[DEBİS] bağlantı ön-ısınması başarısız: {e}"),
         }
     }
 
