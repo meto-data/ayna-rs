@@ -77,10 +77,14 @@ async fn main() -> anyhow::Result<()> {
                 state.auth.expire_sessions();
             }
             if ok {
-                // Oturum taze ise verileri ayna ilk istekten once isit.
+                // Oturum taze ise verileri ayna ilk istekten once isit;
+                // ardindan sayfa listesi (sınav sayfası var mı) kesinlesir.
                 let auth = state.auth.clone();
+                let st = state.clone();
                 tokio::spawn(async move {
                     auth.warm_caches().await;
+                    let exams = auth.get_formatted_exams(false).await;
+                    crate::bridge::server::sync_pages_availability(&st, &exams);
                 });
             }
             state.broadcast(state.status_init_payload());
@@ -109,6 +113,10 @@ async fn main() -> anyhow::Result<()> {
                 }
                 let _ = state.auth.sakai.ping_heartbeat().await;
                 if state.auth.is_authenticated() {
+                    // Sınav sayfası var/yok durumu 2 dakikada bir teyit edilir:
+                    // son sınav geçtiğinde sayfa panelle birlikte düşer.
+                    let exams = state.auth.get_formatted_exams(false).await;
+                    crate::bridge::server::sync_pages_availability(&state, &exams);
                     let data = state.auth.get_formatted_assignments(5).await;
                     let badge = data
                         .get("notification_badge")

@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Local};
@@ -5,6 +6,7 @@ use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
 use crate::bridge::auth::AuthService;
+use crate::bridge::snapshot::SnapshotCache;
 use crate::config::AppConfig;
 use crate::settings::load_settings;
 
@@ -23,6 +25,11 @@ pub struct AppState {
     pub tunnel: RwLock<TunnelInfo>,
     pub bridge_tx: broadcast::Sender<Value>,
     pub started_at: DateTime<Local>,
+    /// Ayna sayfa listesi "exams" kullanılabilirliğine bağlıdır (panel ile
+    /// tek doğruluk kaynağı). Sınavlar bitince sayfa otomatik düşer.
+    pub exams_available: AtomicBool,
+    /// Kiosk ekranının gerçek karesi (mobil panel önizlemesi).
+    pub snapshot: SnapshotCache,
 }
 
 impl AppState {
@@ -47,6 +54,8 @@ impl AppState {
             }),
             bridge_tx,
             started_at: Local::now(),
+            exams_available: AtomicBool::new(false),
+            snapshot: SnapshotCache::new(),
         })
     }
 
@@ -104,6 +113,7 @@ impl AppState {
             "student_no": st.student_no,
             "student_number": st.student_no,
             "settings": self.settings(),
+            "pages": self.pages_payload(),
         })
     }
 
@@ -121,7 +131,52 @@ impl AppState {
             "qr_data_uri": AuthService::generate_qr_data_uri(&setup_url),
             "setup_url": setup_url,
             "settings": self.settings(),
+            "pages": self.pages_payload(),
         })
+    }
+
+    /// Ayna sayfaları — Mirror modülündeki Navigation tanımıyla birebir
+    /// aynı sıra: [günlük, program, notlar, sınavlar?, terminal]. Sınav
+    /// verisi yoksa "exams" düşer, terminal yeniden numaralanır.
+    pub fn pages_payload(&self) -> Value {
+        const PAGES: &[(&str, &str, &str)] = &[
+            ("dashboard", "GÜNLÜK BAKIŞ", "Günlük"),
+            ("schedule", "DERS PROGRAMI & DUYURULAR", "Program"),
+            ("grades", "AKADEMİK NOTLAR", "Notlar"),
+            ("exams", "SINAV TAKVİMİ", "Sınavlar"),
+            ("connect", "KONTROL TERMİNALİ", "QR Bağlantı"),
+        ];
+        let exams = self
+            .exams_available
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let mut arr = Vec::new();
+        let mut index = 1;
+        for (id, name, short) in PAGES {
+            if *id == "exams" && !exams {
+                continue;
+            }
+            arr.push(json!({
+                "id": id,
+                "name": name,
+                "short": short,
+                "index": index,
+            }));
+            index += 1;
+        }
+        json!(arr)
+    }
+
+    /// Sınav kullanılabilirliğini günceller; değiştiyse `true` döner ki
+    /// çağıran taraf PAGES_SYNC yayınlayabilsin.
+    pub fn set_exams_available(&self, available: bool) -> bool {
+        self.exams_available
+            .compare_exchange(
+                !available,
+                available,
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
     }
 
     pub fn settings_sync_payload(&self) -> Value {
@@ -133,6 +188,16 @@ impl AppState {
     }
 
     pub fn broadcast(&self, payload: Value) {
+        // Ayar değişti (sayfa, tema, parlaklık...): panelin gördüğü son
+        // kare eski aynayı temsil eder — bir sonraki istekte taze çekilir.
+        let kind = payload
+            .get("event")
+            .or_else(|| payload.get("type"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if kind == "SETTINGS_SYNC" {
+            self.snapshot.invalidate();
+        }
         let _ = self.bridge_tx.send(payload);
     }
 }

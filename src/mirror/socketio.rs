@@ -364,13 +364,18 @@ async fn handle_notification(
                 .get("force")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            ("DEU_EXAMS_DATA", auth.get_formatted_exams(force).await)
+            let body = auth.get_formatted_exams(force).await;
+            // Sınav sayfası var/yok durumu panelle paylaşılır (tek doğruluk kaynağı).
+            crate::bridge::server::sync_pages_availability(&app, &body);
+            ("DEU_EXAMS_DATA", body)
         }
         "CONFIG" => {
             if ns_lower.contains("schedule") {
                 ("DEU_SCHEDULE_DATA", auth.get_formatted_schedule().await)
             } else if ns_lower.contains("exams") {
-                ("DEU_EXAMS_DATA", auth.get_formatted_exams(false).await)
+                let body = auth.get_formatted_exams(false).await;
+                crate::bridge::server::sync_pages_availability(&app, &body);
+                ("DEU_EXAMS_DATA", body)
             } else {
                 return;
             }

@@ -29,6 +29,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/sakai/assignments", get(api_assignments))
         .route("/api/exams", get(api_exams))
         .route("/api/calendar/today", get(api_calendar))
+    .route("/api/preview/snapshot", get(super::snapshot::api_preview_snapshot))
         .route("/api/iibf/news", get(api_iibf))
         .route("/api/sensor/temperature", get(api_sensor))
         .route("/api/cafeteria/menu", get(api_cafeteria))
@@ -105,7 +106,33 @@ async fn api_exams(
         .get("refresh")
         .map(|v| v == "true" || v == "1")
         .unwrap_or(false);
-    Json(state.auth.get_formatted_exams(refresh).await)
+    let payload = state.auth.get_formatted_exams(refresh).await;
+    sync_pages_availability(&state, &payload);
+    Json(payload)
+}
+
+/// Sınav sayfasının varlığını hem `pages` listesine hem (değişirse)
+/// PAGES_SYNC yayınına işler. Panel ile ayna tek doğruluk kaynağını
+/// paylaşır: sınavlar bitince "4. Sınavlar" düğmesi kendiliğinden kalkar.
+pub fn sync_pages_availability(state: &Arc<AppState>, exams_payload: &Value) {
+    let has = exams_payload.get("available").and_then(Value::as_bool) == Some(true)
+        && exams_payload
+            .get("exams")
+            .and_then(Value::as_array)
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+    if state.set_exams_available(has) {
+        tracing::info!(
+            "[Sayfalar] sınav sayfası {}: ayna artık {} sayfa",
+            if has { "VAR" } else { "YOK" },
+            if has { 5 } else { 4 }
+        );
+        state.broadcast(json!({
+            "event": "PAGES_SYNC",
+            "type": "PAGES_SYNC",
+            "pages": state.pages_payload(),
+        }));
+    }
 }
 
 async fn api_calendar(State(state): State<Arc<AppState>>) -> Json<Value> {
@@ -186,6 +213,15 @@ async fn api_commute(State(state): State<Arc<AppState>>) -> Json<Value> {
 
 async fn api_logout(State(state): State<Arc<AppState>>) -> Json<Value> {
     state.auth.logout().await;
+    // Ayna oturumda sınav modülü kullanılabilirliği false'a çeker
+    // (DEU_AUTH_LOGOUT); panel de pages listesiyle aynı davransın.
+    if state.set_exams_available(false) {
+        state.broadcast(json!({
+            "event": "PAGES_SYNC",
+            "type": "PAGES_SYNC",
+            "pages": state.pages_payload(),
+        }));
+    }
     let setup_url = state.setup_url();
     let qr = AuthService::generate_qr_data_uri(&setup_url);
     let payload = json!({
@@ -468,14 +504,20 @@ async fn bridge_ws(socket: WebSocket, state: Arc<AppState>) {
                                     if (1..=5).contains(&p) && !is_connect {
                                         let mut current = state.settings();
                                         current["activePage"] = json!(p);
+                                        // Kimlik de taşınır: sınav sayfası
+                                        // düşerse indeks kayarken sayfanın
+                                        // kimliği ayarlarda korunur.
+                                        if let Some(id) = page_id {
+                                            current["activePageId"] = json!(id);
+                                        }
                                         let _ = save_settings(&state.cfg, &current);
                                         state.set_settings(current.clone());
-                                        let _ = sender.send(Message::Text(json!({
+                                        state.broadcast(json!({
                                             "event": "SETTINGS_SYNC",
                                             "type": "SETTINGS_SYNC",
                                             "payload": current,
-                                            "patch_keys": ["activePage"],
-                                        }).to_string().into())).await;
+                                            "patch_keys": ["activePage", "activePageId"],
+                                        }));
                                     }
                                 }
                             }

@@ -455,14 +455,10 @@
     /* D-PAD SAYFA SEÇİCİ */
     .dpad-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      /* Sayfa sayısı değişkendir (sınavlar bitince 4 olur): kolonlar
+         kendini saysıza göre dizer, JS'te sütun hesabı tutulmaz. */
+      grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
       gap: 6px;
-    }
-    .dpad-grid.has-exams {
-      grid-template-columns: repeat(5, 1fr);
-    }
-    .dpad-grid.has-exams .dpad-btn {
-      padding: 12px 4px;
     }
     .dpad-btn.hidden {
       display: none;
@@ -600,203 +596,72 @@
       font-size: 0.76rem;
     }
 
-    /* MİNİ CANLI AYNA ÖNİZLEMESİ (GÖRÜNÜM SEKMESİNDE) */
-    .mirror-hud-preview {
-      background: var(--prev-bg, #000000);
-      border: 1px solid var(--prev-border, rgba(255, 255, 255, 0.18));
-      border-radius: var(--radius-md);
-      padding: 14px;
-      margin-bottom: 14px;
-      position: relative;
-      overflow: hidden;
-      aspect-ratio: 16 / 9;
-      width: 100%;
-      min-height: 180px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      transition: all 0.3s ease;
-    }
-    .mirror-hud-preview.orientation-9-16 {
-      aspect-ratio: 9 / 16;
-      max-width: 260px;
-      min-height: 440px;
-      margin: 0 auto 16px auto;
-      padding: 16px 12px;
-    }
-
-    /* 9:16 Dikey Önizleme Bileşenleri (akilli_ayna İkili Sütun Mimarisi) */
-    .prev-vertical-dashboard {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 7px;
-      margin: 10px 0;
-      flex: 1;
-    }
-    .prev-v-col {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-    .prev-v-section {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--prev-border, rgba(255, 255, 255, 0.1));
-      border-radius: 6px;
-      padding: 6px;
-    }
-    .prev-v-title {
-      font-size: 0.55rem;
-      font-weight: 600;
-      letter-spacing: 0.5px;
-      color: var(--prev-accent, #8edbd1);
-      margin-bottom: 3px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      padding-bottom: 2px;
-      text-transform: uppercase;
-    }
-    .prev-v-text {
-      font-size: 0.58rem;
-      color: var(--prev-primary, #ffffff);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .prev-v-tag {
-      display: inline-block;
-      font-size: 0.5rem;
-      border: 1px solid var(--prev-accent, #8edbd1);
-      color: var(--prev-accent, #8edbd1);
-      padding: 1px 4px;
-      border-radius: 3px;
-      margin-top: 3px;
-    }
-    .prev-v-bottom {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      padding-top: 6px;
-      border-top: 1px solid var(--prev-border, rgba(255, 255, 255, 0.1));
-      margin-bottom: 5px;
-    }
-    .prev-v-stat {
-      display: flex;
-      flex-direction: column;
-    }
-    .prev-v-nav {
-      display: flex;
-      justify-content: center;
-      gap: 4px;
-      margin-bottom: 3px;
-    }
-    .prev-v-dot {
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background: var(--prev-secondary, #8da2a4);
-      opacity: 0.4;
-    }
-    .prev-v-dot.active {
-      width: 12px;
-      border-radius: 2px;
-      background: var(--prev-accent, #8edbd1);
-      opacity: 1;
-    }
-
-    /* Ekran Yönü Seçici Grid */
-    .orientation-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 9px;
-    }
-    .orientation-option {
-      background: var(--bg-input);
+    /* GERÇEK AYNA ÖNİZLEMESİ — kiosk ekranının anlık karesi (birebir) */
+    .mirror-preview-real {
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
-      padding: 12px;
+      padding: 10px;
+      margin-bottom: 14px;
+      background: var(--bg-input);
+    }
+    .preview-toolbar {
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      cursor: pointer;
-      transition: 0.2s;
+      padding: 2px 4px 8px 4px;
     }
-    .orientation-option:hover {
-      border-color: var(--border-focus);
-    }
-    .orientation-option.active {
-      border-color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.06);
-    }
-    .orientation-option i {
-      font-size: 1.25rem;
+    .preview-title {
+      font-size: 0.68rem;
+      letter-spacing: 0.8px;
+      font-weight: 600;
       color: var(--text-secondary);
     }
-    .orientation-option.active i {
-      color: var(--text-primary);
+    .preview-refresh-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      width: 30px;
+      height: 30px;
+      cursor: pointer;
+      transition: 0.18s;
     }
-    .orient-meta h4 {
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    .orient-meta p {
-      font-size: 0.65rem;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-
-    .preview-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      border-bottom: 1px solid var(--prev-border, rgba(255,255,255,0.12));
-      padding-bottom: 8px;
-      margin-bottom: 8px;
-    }
-    .preview-clock {
-      font-family: var(--font-sans);
-      font-weight: 300;
-      font-size: calc(1.35rem * var(--prev-scale, 1));
-      color: var(--prev-primary, #ffffff);
-      line-height: 1;
-    }
-    .preview-badge {
-      font-size: calc(0.62rem * var(--prev-scale, 1));
-      font-weight: 600;
-      letter-spacing: 0.6px;
-      color: var(--prev-accent, #ef4444);
-      background: var(--prev-badge-bg, rgba(255,255,255,0.08));
-      padding: 3px 7px;
-      border-radius: 4px;
-      text-transform: uppercase;
-    }
-    .preview-body {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: calc(0.74rem * var(--prev-scale, 1));
-      color: var(--prev-secondary, #9ca3af);
-    }
-    .preview-gano {
-      font-family: var(--font-mono);
-      font-weight: 600;
-      color: var(--prev-primary, #ffffff);
-      transition: filter 0.3s ease;
-    }
-    .mirror-hud-preview.privacy-active .preview-gano {
-      filter: blur(6px);
-    }
-    .preview-sticky {
-      background: transparent;
-      color: var(--prev-accent, #ef4444);
-      font-family: var(--font-sans);
-      font-size: calc(0.74rem * var(--prev-scale, 1));
-      font-weight: 600;
-      text-align: center;
-      margin-top: 6px;
-      white-space: nowrap;
+    .preview-refresh-btn:hover { color: var(--text-primary); border-color: var(--border-focus); }
+    .preview-refresh-btn.loading i { animation: preview-spin 0.9s linear infinite; }
+    @keyframes preview-spin { to { transform: rotate(360deg); } }
+    .preview-frame {
+      position: relative;
+      border-radius: var(--radius-sm);
       overflow: hidden;
-      text-overflow: ellipsis;
-      letter-spacing: 0.02em;
+      background: #000;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+    }
+    .preview-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .preview-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      text-align: center;
+      padding: 12px;
+    }
+    .preview-fallback i { font-size: 1.6rem; opacity: 0.6; }
+    .preview-note {
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+      padding: 0 4px;
     }
 
     /* HAP BUTONLAR (FONT ÖLÇEĞİ) */
@@ -1329,32 +1194,8 @@
           <span class="card-badge" id="active-page-badge">SAYFA 1 / 4</span>
         </div>
 
-        <div class="dpad-grid">
-          <button type="button" class="dpad-btn active" data-page="1" onclick="selectMirrorPage(1)">
-            <i class="fa-solid fa-table-columns"></i>
-            <span class="dpad-title">1. Günlük</span>
-            <span class="dpad-sub">Ödev & Menü</span>
-          </button>
-          <button type="button" class="dpad-btn" data-page="2" onclick="selectMirrorPage(2)">
-            <i class="fa-regular fa-calendar-days"></i>
-            <span class="dpad-title">2. Program</span>
-            <span class="dpad-sub">Ders & İleti</span>
-          </button>
-          <button type="button" class="dpad-btn" data-page="3" onclick="selectMirrorPage(3)">
-            <i class="fa-solid fa-graduation-cap"></i>
-            <span class="dpad-title">3. Notlar</span>
-            <span class="dpad-sub">GANO & Harf</span>
-          </button>
-          <button type="button" class="dpad-btn hidden" id="dpad-exams-btn" data-page="4" data-page-id="exams" onclick="selectMirrorPage(4)">
-            <i class="fa-solid fa-file-signature"></i>
-            <span class="dpad-title">4. Sınavlar</span>
-            <span class="dpad-sub">Tarih &amp; Salon</span>
-          </button>
-          <button type="button" class="dpad-btn" id="dpad-connect-btn" data-page="4" data-page-id="connect" onclick="selectMirrorPage(Number(this.dataset.page))">
-            <i class="fa-solid fa-qrcode"></i>
-            <span class="dpad-title" id="dpad-connect-title">4. QR Bağlantı</span>
-            <span class="dpad-sub">Terminal &amp; Link</span>
-          </button>
+        <div class="dpad-grid" id="dpad-grid">
+          <!-- Dugmeler sunucudaki sayfa listesinden JS ile uretilir -->
         </div>
 
         <div class="page-step-row">
@@ -1500,90 +1341,24 @@
            ==================================================================== -->
       <div id="tab-appearance" class="tab-view hidden">
 
-        <!-- CANLI MİNİ AYNA ÖNİZLEMESİ (DİNAMİK 16:9 / 9:16) -->
-        <div id="live-mirror-preview" class="mirror-hud-preview orientation-16-9">
-          <!-- 16:9 Yatay Önizleme Düzeni -->
-          <div class="prev-16-9-layout">
-            <div class="preview-top">
-              <div>
-                <div style="font-size:0.62rem; color:var(--prev-secondary, #9ca3af); font-family:var(--font-mono);">18.10.2026 • ÖNİZLEME</div>
-                <div class="preview-clock">17:34</div>
-              </div>
-              <span class="preview-badge"><i class="fa-solid fa-cloud-sun"></i> İZMİR 18°C</span>
-            </div>
-            <div class="preview-mid" style="margin: 8px 0; font-size: calc(0.72rem * var(--prev-scale, 1)); color: var(--prev-primary, #ffffff); display: flex; flex-direction: column; gap: 4px;">
-              <div style="font-weight: 600; color: var(--prev-accent, #ef4444);"><i class="fa-solid fa-bell"></i> SAKAI: YAKLAŞAN ÖDEV</div>
-              <div style="color: var(--prev-secondary, #9ca3af); font-size: 0.65rem;">YBS1001 - Ödev 3 (Bugün 23:45)</div>
-            </div>
-            <div class="preview-body">
-              <span style="font-size: 0.68rem; color: var(--prev-secondary, #9ca3af);"><i class="fa-solid fa-utensils"></i> Menü: Mercimek Çorba</span>
-              <span class="preview-gano">GANO: 3.70</span>
+        <!-- CANLI AYNA ÖNİZLEMESİ: kiosk ekranının gerçek karesi -->
+        <div id="live-mirror-preview" class="mirror-preview-real">
+          <div class="preview-toolbar">
+            <span class="preview-title"><i class="fa-solid fa-display"></i> AYNANIN GERÇEK KARESİ</span>
+            <button type="button" class="preview-refresh-btn" id="preview-refresh-btn" onclick="refreshMirrorSnapshot(true)" title="Kareyi tazele">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          </div>
+          <div class="preview-frame" id="mirror-snapshot-frame">
+            <img id="mirror-snapshot" alt="Ayna ekranının anlık görüntüsü" />
+            <div id="preview-fallback" class="preview-fallback">
+              <i class="fa-solid fa-video-slash"></i>
+              <span>Ayna önizlemesi alınamadı.<br />Kiosk ya da görüntü oturumu kapalı olabilir.</span>
             </div>
           </div>
-
-          <!-- 9:16 Dikey Önizleme Düzeni (akilli_ayna 2-Sütunlu Ayna Mimarisi) -->
-          <div class="prev-9-16-layout hidden">
-            <div class="preview-top">
-              <div>
-                <div style="font-size:0.58rem; color:var(--prev-secondary, #9ca3af); font-family:var(--font-mono);">18.10.2026</div>
-                <div class="preview-clock" style="font-size:1.45rem;">17:34</div>
-              </div>
-              <div style="text-align:right;">
-                <div style="font-size:0.65rem; color:var(--prev-primary, #ffffff); font-weight:600;"><i class="fa-solid fa-cloud-sun"></i> İzmir 18°C</div>
-                <div style="font-size:0.55rem; color:var(--prev-secondary, #9ca3af);">Parçalı Bulutlu</div>
-              </div>
-            </div>
-
-            <div class="prev-vertical-dashboard">
-              <div class="prev-v-col">
-                <div class="prev-v-section">
-                  <div class="prev-v-title"><i class="fa-solid fa-utensils"></i> YEMEKHANE</div>
-                  <div class="prev-v-text">Mercimek Çorba</div>
-                  <div class="prev-v-text">İzmir Köfte</div>
-                </div>
-                <div class="prev-v-section">
-                  <div class="prev-v-title"><i class="fa-regular fa-newspaper"></i> İİBF DUYURU</div>
-                  <div class="prev-v-text">Tek Ders Sınavı</div>
-                </div>
-              </div>
-              <div class="prev-v-col">
-                <div class="prev-v-section">
-                  <div class="prev-v-title"><i class="fa-solid fa-list-check"></i> ÖDEVLER</div>
-                  <div class="prev-v-text">YBS1001 Ödev 3</div>
-                  <div class="prev-v-tag">AÇIK</div>
-                </div>
-                <div class="prev-v-section">
-                  <div class="prev-v-title"><i class="fa-regular fa-calendar"></i> GÜNÜN DERSİ</div>
-                  <div class="prev-v-text">YBS 3023 (13:00)</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="prev-v-bottom">
-              <div class="prev-v-stat">
-                <span style="font-size:0.52rem; color:var(--prev-secondary); text-transform:uppercase;">ODA</span>
-                <span style="font-size:0.75rem; font-weight:600; color:var(--prev-primary);">--°C</span>
-              </div>
-              <div class="prev-v-stat" style="text-align:right;">
-                <span style="font-size:0.52rem; color:var(--prev-secondary); text-transform:uppercase;">GANO</span>
-                <span style="font-size:0.75rem; font-weight:600; color:var(--prev-primary);">3.70</span>
-              </div>
-            </div>
-
-            <div class="prev-v-nav">
-              <span class="prev-v-dot active"></span>
-              <span class="prev-v-dot"></span>
-              <span class="prev-v-dot"></span>
-            </div>
-            <div style="font-size:0.55rem; text-align:center; color:var(--prev-secondary); letter-spacing:0.5px;">
-              ← GÜNLÜK BAKIŞ →
-            </div>
-          </div>
-
-          <div id="prev-sticky-row" class="preview-sticky hidden">
-            <span id="prev-sticky-text"></span>
-          </div>
+          <div class="preview-note">Kiosk ekranının anlık fotoğrafı — tema, parlaklık, sayfa ve veriler birebir aynayı yansır.</div>
         </div>
+
 
         <!-- AYNA YÖNÜ VE EN-BOY ORANI (16:9 YATAY VS 9:16 DİKEY) -->
         <div class="obsidian-card">
@@ -1776,25 +1551,6 @@
       { id: "MMM-DEU-Exams", title: "İİBF Sınav Takvimi & Salonlar", desc: "Yaklaşan sınavlar, salon dağılımı ve gözetmenler (veri varsa Sayfa 4)", icon: "fa-solid fa-file-signature", group: "Sayfa 4 • Sınav Takvimi" }
     ];
 
-    const THEME_PREVIEWS = {
-      deu_black: {
-        primary: "#ffffff",
-        secondary: "#9ca3af",
-        accent: "#ef4444",
-        badgeBg: "rgba(255,255,255,0.08)",
-        border: "rgba(255,255,255,0.14)",
-        bg: "#000000"
-      },
-      deu_green: {
-        primary: "#e4efee",
-        secondary: "#8da2a4",
-        accent: "#8edbd1",
-        badgeBg: "rgba(142,219,209,0.12)",
-        border: "#1b3b40",
-        bg: "radial-gradient(ellipse at 70% 38%, rgba(14, 47, 51, .45), transparent 54%), linear-gradient(154deg, #061114 0%, #061012 49%, #040d0f 100%)"
-      }
-    };
-
     const DEFAULT_MIRROR_STATE = {
       activePage: 1,
       sleeping: false,
@@ -1851,9 +1607,17 @@
           switchScreen("dashboard");
           await fetchMirrorConfig();
           fetchTodayCoursesAndAttendance();
-          refreshExamAvailability();
-          if (!window.__examAvailTimer) {
-            window.__examAvailTimer = setInterval(refreshExamAvailability, 600000);
+          // Sayfa listesi sunucudan gelir (/api/status). Sınav sayfasının
+          // varlığı sunucu tarafından PAGES_SYNC ile anında duyurulur;
+          // ayrıca 10 dk'da bir tazelemek dağıtık durumu tamamlar.
+          normalizePages(data.pages);
+          if (!window.__pagesTimer) {
+            window.__pagesTimer = setInterval(async () => {
+              try {
+                const r = await fetch("/api/status", { cache: "no-store" });
+                if (r.ok) normalizePages((await r.json()).pages);
+              } catch (e) {}
+            }, 600000);
           }
         } else {
           switchScreen("login");
@@ -1910,9 +1674,14 @@
                 modules: { ...mirrorState.modules, ...(msg.payload.modules || {}) }
               };
               updateUIWithState();
+              refreshMirrorSnapshot(false);
+            } else if (msgType === "PAGES_SYNC" && Array.isArray(msg.pages)) {
+              // Sınav sayfası doğdu/düştü: düğmeler yeniden çizilir.
+              normalizePages(msg.pages);
             } else if (msgType === "DATA_REFRESH") {
               fetchTodayCoursesAndAttendance();
             } else if (msgType === "STATUS_INIT") {
+              if (Array.isArray(msg.pages)) normalizePages(msg.pages);
               // Yeniden bağlanınca ekranı sunucudaki gerçek oturum durumuna getir.
               if (msg.authenticated === true) {
                 switchScreen("dashboard");
@@ -2054,53 +1823,105 @@
       } catch (e) {}
     }
 
-    /* SAYFA GEÇİŞLERİ */
-    function selectMirrorPage(pageNum) {
-      pushMirrorConfig({ activePage: pageNum }, `Ayna Sayfa ${pageNum} açıldı`);
+    /* SAYFA LİSTESİ — TEK DOĞRULUK KAYNAĞI SUNUCUDUR (/api/status + PAGES_SYNC).
+       "3. Notlar / 4. QR" gibi numara sapmaları tarihe karışır: sınavlar
+       bitince sunucu exams sayfasını düşürür, panel aynı listeyi çizer. */
+    const PAGE_META = {
+      dashboard: { sub: "Ödev & Menü", icon: "fa-solid fa-table-columns" },
+      schedule:  { sub: "Ders & İleti", icon: "fa-regular fa-calendar-days" },
+      grades:   { sub: "GANO & Harf", icon: "fa-solid fa-graduation-cap" },
+      exams:    { sub: "Tarih & Salon", icon: "fa-solid fa-file-signature" },
+      connect:  { sub: "Terminal & Link", icon: "fa-solid fa-qrcode" }
+    };
+    let mirrorPages = [
+      { id: "dashboard", short: "Günlük", index: 1 },
+      { id: "schedule", short: "Program", index: 2 },
+      { id: "grades", short: "Notlar", index: 3 },
+      { id: "connect", short: "QR Bağlantı", index: 4 }
+    ];
+
+    function panelToken() {
+      return new URLSearchParams(window.location.search).get("token") || "";
+    }
+
+    /** Sunucudan gelen sayfa listesini benimser, dugmeleri yeniden cizer. */
+    function normalizePages(list) {
+      if (Array.isArray(list) && list.length) {
+        mirrorPages = list.map((p) => ({
+          id: p.id,
+          short: p.short || p.name || p.id,
+          index: p.index,
+          sub: (PAGE_META[p.id] && PAGE_META[p.id].sub) || "Sayfa",
+          icon: (PAGE_META[p.id] && PAGE_META[p.id].icon) || "fa-solid fa-circle"
+        }));
+        renderDpadPanel();
+        updateUIWithState();
+      }
+    }
+
+    function renderDpadPanel() {
+      const grid = document.getElementById("dpad-grid");
+      if (!grid) return;
+      const activeId = mirrorState.activePageId || "";
+      const activeIndex = Number(mirrorState.activePage || 0);
+      grid.innerHTML = mirrorPages.map((p) => `
+        <button type="button" class="dpad-btn${(activeId === p.id) || (!activeId && activeIndex === p.index) ? " active" : ""}"
+                data-page="${p.index}" data-page-id="${p.id}" onclick="selectMirrorPage('${p.id}')" title="${p.short}">
+          <i class="${p.icon}"></i>
+          <span class="dpad-title">${p.index}. ${p.short}</span>
+          <span class="dpad-sub">${p.sub}</span>
+        </button>`).join("");
+    }
+
+    function getMirrorPageCount() {
+      return mirrorPages.length;
+    }
+
+    /* SAYFA GEÇİŞLERİ — kimlik (id) temelli: sınav sayfası düşse de yanlış
+       sayfaya atlamaz; indeks sunucuda yeniden numaralanır. */
+    function selectMirrorPage(pageId) {
+      const p = mirrorPages.find((x) => x.id === pageId);
+      if (!p) return;
+      pushMirrorConfig({ activePage: p.index, activePageId: p.id }, `Ayna: ${p.short} açıldı`);
     }
 
     function stepMirrorPage(delta) {
-      const total = getMirrorPageCount();
-      let next = (mirrorState.activePage || 1) + delta;
-      if (next > total) next = 1;
-      if (next < 1) next = total;
-      selectMirrorPage(next);
+      if (!mirrorPages.length) return;
+      const activeId = mirrorState.activePageId || "";
+      let pos = mirrorPages.findIndex((p) => p.id === activeId);
+      if (pos < 0) pos = Math.max(0, Number(mirrorState.activePage || 1) - 1);
+      const next = (pos + delta + mirrorPages.length) % mirrorPages.length;
+      selectMirrorPage(mirrorPages[next].id);
     }
 
-    /* KOŞULLU SINAV SAYFASI: Sınav verisi varsa ayna 5 sayfa (4. Sınavlar, 5. QR), yoksa 4 sayfa */
-    let examsAvailable = false;
-
-    function getMirrorPageCount() {
-      return examsAvailable ? 5 : 4;
+    /**
+     * GERÇEK AYNA KARESİ — kioskun o anki ekran fotoğrafı.
+     * Sunucuda ~6 sn önbellek; SETTINGS_SYNC gelince kare orada düşer,
+     * panel burada debounce ile bir kez tazeler.
+     */
+    let snapshotTimer = null;
+    function refreshMirrorSnapshot(force) {
+      const img = document.getElementById("mirror-snapshot");
+      const fallback = document.getElementById("preview-fallback");
+      const btn = document.getElementById("preview-refresh-btn");
+      if (!img) return;
+      if (force !== true) {
+        clearTimeout(snapshotTimer);
+        snapshotTimer = setTimeout(() => refreshMirrorSnapshot(true), 900);
+        return;
+      }
+      img.onload = () => {
+        if (fallback) fallback.classList.add("hidden");
+        if (btn) btn.classList.remove("loading");
+      };
+      img.onerror = () => {
+        if (fallback) fallback.classList.remove("hidden");
+        if (btn) btn.classList.remove("loading");
+      };
+      if (btn) btn.classList.add("loading");
+      img.src = `/api/preview/snapshot?token=${encodeURIComponent(panelToken())}&w=720&v=${Date.now()}`;
     }
 
-    function applyExamPageLayout() {
-      const grid = document.querySelector(".dpad-grid");
-      const examsBtn = document.getElementById("dpad-exams-btn");
-      const connectBtn = document.getElementById("dpad-connect-btn");
-      if (!grid || !examsBtn || !connectBtn) return;
-      grid.classList.toggle("has-exams", examsAvailable);
-      examsBtn.classList.toggle("hidden", !examsAvailable);
-      const qrPage = examsAvailable ? 5 : 4;
-      connectBtn.dataset.page = String(qrPage);
-      document.getElementById("dpad-connect-title").textContent = `${qrPage}. QR Bağlantı`;
-    }
-
-    async function refreshExamAvailability() {
-      try {
-        const res = await fetch("/api/exams", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const next = Boolean(data && data.available);
-        if (next !== examsAvailable) {
-          examsAvailable = next;
-          applyExamPageLayout();
-          updateUIWithState();
-        }
-      } catch (e) {}
-    }
-
-    /* UYKU VE GİZLİLİK MODLARI */
     function togglePrivacyMode() {
       const next = !mirrorState.privacyMode;
       pushMirrorConfig(
@@ -2269,6 +2090,10 @@
       if (tabKey === "remote") {
         fetchTodayCoursesAndAttendance();
       }
+      // Görünüm sekmesi açıldığında aynanın canlı karesi tazelenir.
+      if (tabKey === "appearance") {
+        refreshMirrorSnapshot(true);
+      }
     }
 
     /* GÜNÜN DERSLERİ VE E-YOKLAMA DURUMU (DEYSİS) */
@@ -2425,11 +2250,20 @@
      * ARAYÜZ BİLEŞENLERİNİ MEVCUT DURUMLA (mirrorState) EŞİTLE
      */
     function updateUIWithState() {
-      // 1. Aktif Sayfa
-      const page = mirrorState.activePage || 1;
-      document.getElementById("active-page-badge").textContent = `SAYFA ${page} / ${getMirrorPageCount()}`;
+      // 1. Aktif Sayfa: listede varsa adı da yazılır (id temelli, sayma yok).
+      const activeId = mirrorState.activePageId || "";
+      const activePageObj = mirrorPages.find((p) => p.id === activeId);
+      const page = activePageObj
+        ? activePageObj.index
+        : Math.min(Number(mirrorState.activePage || 1), getMirrorPageCount());
+      const pageBadge = document.getElementById("active-page-badge");
+      if (pageBadge) {
+        pageBadge.textContent = activePageObj
+          ? `SAYFA ${activePageObj.index}/${getMirrorPageCount()} • ${String(activePageObj.short).toUpperCase()}`
+          : `SAYFA ${page} / ${getMirrorPageCount()}`;
+      }
       document.querySelectorAll(".dpad-btn").forEach(btn => {
-        btn.classList.toggle("active", Number(btn.dataset.page) === page);
+        btn.classList.toggle("active", btn.dataset.pageId === activeId || (!activeId && Number(btn.dataset.page) === page));
       });
 
       // 2. Gizlilik ve Uyku Modu
@@ -2447,8 +2281,6 @@
       const note = mirrorState.stickyNote || { enabled: false, text: "" };
       const notePreview = document.getElementById("active-sticky-preview");
       const stickyBadge = document.getElementById("sticky-status-badge");
-      const prevStickyRow = document.getElementById("prev-sticky-row");
-      const prevStickyText = document.getElementById("prev-sticky-text");
 
       // Aktif tema vurgusunu CSS değişkenine ve DOM köküne aktar
       const theme = mirrorState.theme || "deu_black";
@@ -2478,17 +2310,10 @@
         document.getElementById("active-sticky-text").textContent = note.text;
         stickyBadge.textContent = "AYNADA AKTİF";
         stickyBadge.style.color = activeAccent;
-        if (prevStickyRow && prevStickyText) {
-          prevStickyText.textContent = note.text;
-          prevStickyRow.classList.remove("hidden");
-        }
       } else {
         notePreview.classList.add("hidden");
         stickyBadge.textContent = "PASİF";
         stickyBadge.style.color = "var(--text-muted)";
-        if (prevStickyRow) {
-          prevStickyRow.classList.add("hidden");
-        }
       }
 
       // 4. Font Ölçeği
@@ -2526,37 +2351,14 @@
       updateLivePreviewBox();
     }
 
+    /**
+     * Önizleme = aynanın gerçek karesi: görünüm sekmesi açıksa yüklenir,
+     * kapalıyken bant harcanmaz.
+     */
     function updateLivePreviewBox() {
-      const box = document.getElementById("live-mirror-preview");
-      if (!box) return;
-      const theme = mirrorState.theme || "deu_black";
-      const orient = mirrorState.orientation || "16:9";
-      const t = THEME_PREVIEWS[theme] || THEME_PREVIEWS.deu_black;
-
-      box.style.setProperty("--prev-primary", t.primary);
-      box.style.setProperty("--prev-secondary", t.secondary);
-      box.style.setProperty("--prev-accent", t.accent);
-      box.style.setProperty("--prev-badge-bg", t.badgeBg);
-      box.style.setProperty("--prev-border", t.border);
-      box.style.setProperty("--prev-bg", t.bg);
-      box.style.setProperty("--prev-scale", mirrorState.fontScale || 1);
-      box.style.filter = `brightness(${(mirrorState.brightness || 100) / 100})`;
-      box.classList.toggle("privacy-active", Boolean(mirrorState.privacyMode));
-
-      const isVertical = (orient === "9:16");
-      box.classList.toggle("orientation-9-16", isVertical);
-      box.classList.toggle("orientation-16-9", !isVertical);
-
-      const layout169 = box.querySelector(".prev-16-9-layout");
-      const layout916 = box.querySelector(".prev-9-16-layout");
-      if (layout169 && layout916) {
-        if (isVertical) {
-          layout169.classList.add("hidden");
-          layout916.classList.remove("hidden");
-        } else {
-          layout169.classList.remove("hidden");
-          layout916.classList.add("hidden");
-        }
+      const tab = document.getElementById("tab-appearance");
+      if (tab && !tab.classList.contains("hidden")) {
+        refreshMirrorSnapshot(false);
       }
     }
 

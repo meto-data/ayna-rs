@@ -310,12 +310,19 @@ Module.register("MMM-DEU-Navigation", {
 		if (!settings) return;
 		this.savedSettings = settings;
 
-		// 1. Aktif Sayfa Geçişi: Açıkça activePage yaması geldiyse veya ilk yüklemede uygula
-		const isPageExplicitlyPatched = (patchKeys && patchKeys.includes("activePage")) || !this._initialPageApplied;
-		if (isPageExplicitlyPatched && typeof settings.activePage === "number") {
+		// 1. Aktif Sayfa Geçişi: Kimlik (activePageId) önceye alınır —
+		// sınav sayfası düşüp indeksler kaydığında bile doğru sayfa açılır.
+		const isPageExplicitlyPatched = (patchKeys && (patchKeys.includes("activePage") || patchKeys.includes("activePageId"))) || !this._initialPageApplied;
+		if (isPageExplicitlyPatched) {
 			this._initialPageApplied = true;
-			const targetIndex = Math.max(0, Math.min(settings.activePage - 1, this.getPages().length - 1));
-			if (targetIndex !== this.currentPage) {
+			let targetIndex = -1;
+			if (settings.activePageId) {
+				targetIndex = this.getPageIndexById(settings.activePageId);
+			}
+			if (targetIndex < 0 && typeof settings.activePage === "number") {
+				targetIndex = Math.max(0, Math.min(settings.activePage - 1, this.getPages().length - 1));
+			}
+			if (targetIndex >= 0 && targetIndex !== this.currentPage) {
 				if (this.authenticated) {
 					this.setPage(targetIndex, false);
 				} else {
