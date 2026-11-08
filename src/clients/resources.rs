@@ -51,16 +51,20 @@ impl ResourceWatcher {
     }
 
     /// Uyarıları diske yazar; 7 günden eski olanları budar.
-    fn push_alert(&self, course: &str, count: usize) {
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    ///
+    /// `date` kaynağın GERÇEK Sakai tarihidir (modifiedDate); yalnızca
+    /// tarihi bilinemeyen (Lesson Builder) kaynaklarda tarama gününe
+    /// düşer. Kart böylece "kaç gün önce eklendiğini" doğru söyler ve
+    /// 7 günlük ömür gerçek yükleme tarihinden sayılır.
+    fn push_alert(&self, course: &str, count: usize, date: &str) {
         let mut map = self.load_alerts();
-        let key = format!("{course}|{today}");
+        let key = format!("{course}|{date}");
         let merged = match map.get(&key) {
             Some(v) => {
                 let c = v.get("count").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
-                json_card(course, count + c, &today)
+                json_card(course, count + c, date)
             }
-            None => json_card(course, count, &today),
+            None => json_card(course, count, date),
         };
         map.insert(key, merged);
         // 7 gunden eskiler budanir.
@@ -96,6 +100,7 @@ impl ResourceWatcher {
             *last = Some(Instant::now());
         }
 
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         let mut out = Vec::new();
         for (site_id, title) in courses {
             let current = self.course_keys(site_id).await;
@@ -106,19 +111,41 @@ impl ResourceWatcher {
             match st.get(site_id).cloned() {
                 // Baseline: ders ilk kez taranıyor — sinyal yok.
                 None => {
-                    st.insert(site_id.clone(), current.iter().cloned().collect::<Vec<_>>());
+                    st.insert(
+                        site_id.clone(),
+                        current.keys().cloned().collect::<Vec<_>>(),
+                    );
                 }
                 Some(prev) => {
                     let prev_set: HashSet<String> = prev.into_iter().collect();
-                    let new_count = current.iter().filter(|k| !prev_set.contains(*k)).count();
+                    // Yeni materyalleri GERCEK tarihlerine göre grupla:
+                    // her tarih kendi kartını alır ("2 Kas: 1 yeni materyal").
+                    let mut by_date: BTreeMap<String, usize> = BTreeMap::new();
+                    for (k, modified) in current.iter() {
+                        if !prev_set.contains(k) {
+                            let date = modified.clone().unwrap_or_else(|| today.clone());
+                            *by_date.entry(date).or_insert(0) += 1;
+                        }
+                    }
+                    let new_count: usize = by_date.values().sum();
                     if new_count > 0 {
                         tracing::info!(
-                            "[Kaynak-İzleyici] {title}: {new_count} yeni materyal tespit edildi"
+                            "[Kaynak-İzleyici] {title}: {new_count} yeni materyal (tarihler: {tarihler})",
+                            tarihler = by_date
+                                .iter()
+                                .map(|(d, c)| format!("{d} x{c}"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
                         );
-                        self.push_alert(title, new_count);
+                        for (date, count) in &by_date {
+                            self.push_alert(title, *count, date);
+                        }
                         out.push((title.clone(), new_count));
                     }
-                    st.insert(site_id.clone(), current.iter().cloned().collect::<Vec<_>>());
+                    st.insert(
+                        site_id.clone(),
+                        current.keys().cloned().collect::<Vec<_>>(),
+                    );
                 }
             }
         }
@@ -163,10 +190,13 @@ impl ResourceWatcher {
     }
 
     /// Bir dersin iki kaynağından (Kaynaklar + Ders İçerikleri) imza kümeleri.
-    async fn course_keys(&self, site_id: &str) -> HashSet<String> {
-        let mut keys: HashSet<String> = HashSet::new();
+    /// Değer: kaynağın Sakai'deki gerçek değişim tarihi ("YYYY-MM-DD");
+    /// Lesson Builder kaynaklarında tarih yoktur (None).
+    async fn course_keys(&self, site_id: &str) -> std::collections::HashMap<String, Option<String>> {
+        let mut keys: std::collections::HashMap<String, Option<String>> =
+            std::collections::HashMap::new();
 
-        // 1) Kaynaklar (Content API)
+        // 1) Kaynaklar (Content API): modifiedDate gerçek yükleme tarihidir.
         if let Some(j) = self
             .get_json(&format!("{BASE}/direct/content/site/{site_id}.json"))
             .await
@@ -176,8 +206,12 @@ impl ResourceWatcher {
                     if item.get("type").and_then(Value::as_str) == Some("collection") {
                         continue;
                     }
+                    let modified = item
+                        .get("modifiedDate")
+                        .and_then(Value::as_str)
+                        .and_then(compact_to_date);
                     if let Some(u) = item.get("url").and_then(Value::as_str) {
-                        keys.insert(format!("res:{u}"));
+                        keys.insert(format!("res:{u}"), modified);
                     }
                 }
             }
@@ -229,14 +263,19 @@ impl ResourceWatcher {
 }
 
 /// PagePicker alt sayfalarını ve her alt sayfadaki dosya anahtarlarını toplar.
-async fn seeds_from_picker(w: &ResourceWatcher, tool_url: &str, keys: &mut HashSet<String>) {
+/// Lesson Builder kaynaklarının net bir değişim tarihi olmadığından değer None.
+async fn seeds_from_picker(
+    w: &ResourceWatcher,
+    tool_url: &str,
+    keys: &mut std::collections::HashMap<String, Option<String>>,
+) {
     let Some(picker) = w
         .get_text(&format!("{tool_url}/PagePicker?source=summary"))
         .await
     else {
         return;
     };
-    keys.insert(format!("lb:tool:{tool_url}"));
+    keys.insert(format!("lb:tool:{tool_url}"), None);
 
     let sub_re = Regex::new(r#"href="([^"]*ShowPage\?[^"]*itemId=(\d+)[^"]*)""#).unwrap();
     let subs: Vec<(String, String)> = sub_re
@@ -253,23 +292,28 @@ async fn seeds_from_picker(w: &ResourceWatcher, tool_url: &str, keys: &mut HashS
         .collect();
 
     for (sub_url, item_id) in subs {
-        keys.insert(format!("lb:page:{item_id}"));
+        keys.insert(format!("lb:page:{item_id}"), None);
         if let Some(html) = w.get_text(&sub_url).await {
             let lb_re = Regex::new(r#"href="([^"]*access/lessonbuilder/item/[^"]+)""#).unwrap();
             for c in lb_re.captures_iter(&html) {
                 let href = c[1].replace("&amp;", "&");
-                keys.insert(format!("lb:{href}"));
+                keys.insert(format!("lb:{href}"), None);
             }
         }
     }
 }
 
-/// KAYNAK havuz karti uretir.
+/// KAYNAK havuz karti uretir. `date` kaynagin gercek Sakai tarihidir;
+/// tazelik bayraklari bu tarihten hesaplanir (tarama gününden değil).
 fn json_card(course: &str, count: usize, date: &str) -> Value {
     let clean = {
         let re = regex::Regex::new(r"\s*\d+\.Sube.*$").unwrap();
         re.replace_all(course, "").trim().to_string()
     };
+    let hafta_once = (chrono::Local::now() - chrono::Duration::days(7))
+        .format("%Y-%m-%d")
+        .to_string();
+    let within_7d = date >= hafta_once.as_str();
     serde_json::json!({
         "id": format!("kaynak-{}", city_hash(&clean, date)),
         "type": "KAYNAK",
@@ -278,10 +322,25 @@ fn json_card(course: &str, count: usize, date: &str) -> Value {
         "sender": "Ders Kaynakları",
         "course": clean,
         "date": date,
-        "is_recent": true,
-        "is_within_7d": true,
+        "is_recent": within_7d,
+        "is_within_7d": within_7d,
         "is_cancellation": false,
     })
+}
+
+/// Sakai'i compact "YYYYMMDDHHMMSSmmm" tarihini "YYYY-MM-DD"ye cevirir.
+fn compact_to_date(raw: &str) -> Option<String> {
+    if raw.len() < 8 || !raw[..8].bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (y, rest) = raw.split_at(4);
+    let month = &rest[0..2];
+    let day = &rest[2..4];
+    let (mi, di) = (month.parse::<u32>().ok()?, day.parse::<u32>().ok()?);
+    if !(1..=12).contains(&mi) || !(1..=31).contains(&di) {
+        return None;
+    }
+    Some(format!("{y}-{mi:0>2}-{di:0>2}"))
 }
 
 fn city_hash(course: &str, date: &str) -> String {
