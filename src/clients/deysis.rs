@@ -123,6 +123,7 @@ impl DeysisBridge {
             let info = parse_data(body.get("data"));
             *self.user_info.write().unwrap() = info;
             self.is_logged_in.store(true, Ordering::Relaxed);
+            tracing::info!("[DEYSİS] kayıtlı oturum geçerli; e-yoklama canlı");
             return true;
         }
         false
@@ -146,21 +147,28 @@ impl DeysisBridge {
             return true;
         }
         if debis_cookies.is_empty() {
+            tracing::debug!("[DEYSİS] DEBİS çerezi yok; e-yoklama girişi ertelendi");
             return false;
         }
         {
             let mut last = self.last_attempt.lock().unwrap();
             if let Some(at) = *last {
                 if at.elapsed() < Duration::from_secs(60) {
+                    tracing::debug!("[DEYSİS] giriş kelepçesi (60 sn) devrede; bekleniyor");
                     return false;
                 }
             }
             *last = Some(Instant::now());
         }
         if self.try_load_session().await {
+            tracing::info!("[DEYSİS] kayıtlı oturumdan devam; SSO gerekmedi");
             return true;
         }
-        self.login_with_keycloak(debis_cookies).await
+        let ok = self.login_with_keycloak(debis_cookies).await;
+        if !ok {
+            tracing::warn!("[DEYSİS] SSO girişi başarısız; e-yoklama yerel önbellekten okunacak");
+        }
+        ok
     }
 
     pub async fn login_with_keycloak(&self, debis_cookies: &BTreeMap<String, String>) -> bool {
@@ -173,12 +181,15 @@ impl DeysisBridge {
             .send()
             .await
         else {
+            tracing::warn!("[DEYSİS] KeycloakConfig isteği başarısız (deysis.deu.edu.tr erişilemiyor?)");
             return false;
         };
         let Ok(conf) = conf_res.json::<Value>().await else {
+            tracing::warn!("[DEYSİS] KeycloakConfig yanıtı JSON değil");
             return false;
         };
         if !conf.get("sonuc").and_then(Value::as_bool).unwrap_or(false) {
+            tracing::warn!("[DEYSİS] KeycloakConfig başarısız döndü");
             return false;
         }
         let Some(auth_url) = conf
@@ -197,6 +208,7 @@ impl DeysisBridge {
             .send()
             .await
         else {
+            tracing::warn!("[DEYSİS] SSO auth URL isteği başarısız (sso.deu.edu.tr erişilemiyor?)");
             return false;
         };
         let Some(location) = auth_res
@@ -204,9 +216,11 @@ impl DeysisBridge {
             .get(reqwest::header::LOCATION)
             .and_then(|v| v.to_str().ok())
         else {
+            tracing::warn!("[DEYSİS] SSO yanıtında Location başlığı yok (HTTP {})", auth_res.status());
             return false;
         };
         if !location.contains("code=") {
+            tracing::warn!("[DEYSİS] SSO kod vermedi (redirect: {})", &location[..location.len().min(80)]);
             return false;
         }
         let Ok(loc_url) = url::Url::parse(location) else {
@@ -222,35 +236,66 @@ impl DeysisBridge {
             }
         }
         let (Some(code), Some(state)) = (code, state) else {
+            tracing::warn!("[DEYSİS] SSO redirectinde code/state eksik (location: {})", &location[..location.len().min(100)]);
             return false;
         };
 
+        // Basliklar tek degerli ve acik kurulur: .json()/headers() zinciri
+        // cift baslik uretip IIS'in 400'üne takilmasin (canlicurl ile
+        // birebir kopya: Content-Type/Origin/Referer/UA/Accept tek sefer).
+        let payload = json!({"code": code, "state": state}).to_string();
         let Ok(token_res) = self
             .http
             .post(format!("{}/api/KeycloakAuth", self.base_url))
-            .headers(self.headers())
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .header(reqwest::header::ORIGIN, BASE_URL)
             .header(
                 reqwest::header::REFERER,
-                format!("{}/callback", self.base_url),
+                format!("{BASE_URL}/callback"),
             )
-            .json(&json!({"code": code, "state": state}))
+            .header(
+                reqwest::header::USER_AGENT,
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            )
+            .header(
+                reqwest::header::ACCEPT,
+                "application/json, text/plain, */*",
+            )
+            .body(payload)
             .timeout(Duration::from_secs(10))
             .send()
             .await
         else {
+            tracing::warn!("[DEYSİS] KeycloakAuth isteği başarısız (ağ hatası)");
             return false;
         };
-        let Ok(token_body) = token_res.json::<Value>().await else {
-            return false;
+        let (token_status, token_url) = (token_res.status(), token_res.url().clone());
+        let token_body = match token_res.text().await {
+            Ok(t) => match serde_json::from_str::<Value>(&t) {
+                Ok(v) => v,
+                Err(_) => {
+                    tracing::warn!(
+                        "[DEYSİS] KeycloakAuth yanıtı JSON değil (HTTP {token_status}, url: {token_url}) gövde: {}",
+                        &t[..t.len().min(160)]
+                    );
+                    return false;
+                }
+            },
+            Err(e) => {
+                tracing::warn!("[DEYSİS] KeycloakAuth gövdesi okunamadı: {e}");
+                return false;
+            }
         };
         if !token_body
             .get("sonuc")
             .and_then(Value::as_bool)
             .unwrap_or(false)
         {
+            tracing::warn!("[DEYSİS] KeycloakAuth kodu reddetti (SSO çerezleri bayat olabilir)");
             self.mark_logged_out();
             return false;
         }
+        tracing::info!("[DEYSİS] SSO girişi tamamlandı; e-yoklama artık canlı");
 
         self.is_logged_in.store(true, Ordering::Relaxed);
         if let Ok(user_res) = self
@@ -276,25 +321,88 @@ impl DeysisBridge {
     ) -> Option<Value> {
         if self.ensure_login(debis_cookies).await && self.is_logged_in() {
             if let Some(v) = self.live_attendance(course_code).await {
+                // Canlı veri geldi: yerel önbelleği de tazele. Sunucu bir
+                // sonraki sefere erişilemezse bayat bir "ÇEVRİM DIŞI (eski
+                // tarih)" değil, son canlı durum gösterilir.
+                self.persist_live(course_code, &v);
                 return Some(v);
             }
+            // Canlı yol yanıt vermedi: oturum bayatlamıştır. Bayrağı
+            // düşür ki bir sonraki istek SSO zincirini baştan tazesin;
+            // ölü oturumla "CANLI" söylemi sürmesin.
+            tracing::warn!("[DEYSİS] canlı yoklama alınamadı; oturum düşürülüp sonraki istekte SSO tazelenecek");
+            self.mark_logged_out();
         }
         self.get_local_attendance(course_code)
     }
 
+    /// Canlı yoklamayı yerel önbelleğe (data/.attendance.json) yazar.
+    fn persist_live(&self, course_query: &str, v: &Value) {
+        let clean = clean_key(course_query);
+        if clean.is_empty() {
+            return;
+        }
+        let mut map = fs::read_to_string(&self.attendance_file)
+            .ok()
+            .and_then(|t| serde_json::from_str::<BTreeMap<String, Value>>(&t).ok())
+            .unwrap_or_default();
+        let key = map
+            .keys()
+            .find(|k| {
+                let ck = clean_key(k);
+                clean.contains(&ck) || ck.contains(&clean)
+            })
+            .cloned()
+            .unwrap_or_else(|| course_query.to_string());
+        let attended = v.get("attended").and_then(Value::as_i64).unwrap_or(0);
+        let total = v.get("total_held").and_then(Value::as_i64).unwrap_or(0);
+        let pct = v.get("percentage").and_then(Value::as_i64).unwrap_or(0);
+        let remaining = v
+            .get("remaining_absence")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        map.insert(
+            key,
+            json!({
+                "attended": attended,
+                "total_held": total,
+                "max_absence": 4,
+                "remaining": remaining,
+                "absent": (total - attended).max(0),
+                "pct": pct,
+            }),
+        );
+        if let Ok(bytes) = serde_json::to_vec_pretty(&map) {
+            let _ = fs::write(&self.attendance_file, bytes);
+        }
+    }
+
     async fn live_attendance(&self, course_code: &str) -> Option<Value> {
-        let res = self
+        let res = match self
             .http
             .get(format!("{}/api/Ogrenci/DersGecmis", self.base_url))
             .headers(self.headers())
             .timeout(Duration::from_secs(8))
             .send()
             .await
-            .ok()?;
+        {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("[DEYSİS] DersGecmis isteği hata: {e}");
+                return None;
+            }
+        };
         if !res.status().is_success() {
+            tracing::warn!("[DEYSİS] DersGecmis HTTP {}", res.status());
             return None;
         }
-        let body: Value = res.json().await.ok()?;
+        let body: Value = match res.json().await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!("[DEYSİS] DersGecmis gövdesi JSON değil: {e}");
+                return None;
+            }
+        };
         let data = parse_data(body.get("data"))?;
         let lessons = data.get("öğrenci_ders_getir")?.as_array()?.clone();
         let clean_query = clean_key(course_code);
