@@ -335,6 +335,13 @@ async fn handle_notification(
             };
             ("IIBF_NEWS_DATA", body)
         }
+        "FETCH_MAIL_DATA" => {
+            let max = payload
+                .get("maxItems")
+                .and_then(Value::as_u64)
+                .unwrap_or(3) as usize;
+            ("MAIL_DATA", app.auth.mail_summary(max.min(10)).await)
+        }
         "FETCH_SENSOR_DATA" => {
             let body = if auth.is_authenticated() {
                 json!({

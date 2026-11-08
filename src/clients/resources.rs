@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::sakai::SakaiClient;
 
@@ -169,6 +169,51 @@ impl ResourceWatcher {
         out
     }
 
+    /// Ders başına indirilebilir dosya listesi (Content API "Kaynaklar").
+    /// Mobil panelin indirme merkezini besler; dosya adı, tür, boyut ve
+    /// gerçek değişim tarihini taşır.
+    pub async fn course_files(&self, site_id: &str) -> Vec<Value> {
+        let mut out = Vec::new();
+        let Some(j) = self
+            .get_json(&format!("{BASE}/direct/content/site/{site_id}.json"))
+            .await
+        else {
+            return out;
+        };
+        let Some(coll) = j.get("content_collection").and_then(Value::as_array) else {
+            return out;
+        };
+        for item in coll {
+            let ty = item.get("type").and_then(Value::as_str).unwrap_or("");
+            // Klasörler (collection) indirme listesine girmez.
+            if ty.is_empty() || ty == "collection" {
+                continue;
+            }
+            let Some(u) = item.get("url").and_then(Value::as_str) else {
+                continue;
+            };
+            let title = item.get("title").and_then(Value::as_str).unwrap_or("dosya");
+            out.push(json!({
+                "title": title,
+                "type": ty,
+                "kind": content_kind(ty),
+                "size": item.get("size").and_then(Value::as_i64).unwrap_or(0),
+                "modified": item
+                    .get("modifiedDate")
+                    .and_then(Value::as_str)
+                    .and_then(compact_to_date),
+                "url": u,
+            }));
+        }
+        out.sort_by(|a, b| {
+            b.get("modified")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .cmp(a.get("modified").and_then(Value::as_str).unwrap_or(""))
+        });
+        out
+    }
+
     async fn get_text(&self, url: &str) -> Option<String> {
         let res = self
             .sakai
@@ -326,6 +371,27 @@ fn json_card(course: &str, count: usize, date: &str) -> Value {
         "is_within_7d": within_7d,
         "is_cancellation": false,
     })
+}
+
+/// MIME türünden kısa dosya sınıfı etiketi (panel ikonu/seçimi için).
+fn content_kind(ty: &str) -> &'static str {
+    if ty.contains("pdf") {
+        "PDF"
+    } else if ty.contains("presentation") || ty.contains("powerpoint") || ty.contains("officedocument.presentationml") {
+        "SUNUM"
+    } else if ty.contains("word") || ty.contains("officedocument.wordprocessingml") || ty.contains("text/plain") {
+        "DÖKÜMAN"
+    } else if ty.contains("sheet") || ty.contains("excel") || ty.contains("officedocument.spreadsheetml") {
+        "TABLO"
+    } else if ty.starts_with("image/") || ty.contains("jpeg") || ty.contains("png") {
+        "GÖRSEL"
+    } else if ty.contains("zip") || ty.contains("rar") || ty.contains("compressed") {
+        "ARŞİV"
+    } else if ty.starts_with("video/") || ty.contains("audio") {
+        "MEDYA"
+    } else {
+        "DOSYA"
+    }
 }
 
 /// Sakai'i compact "YYYYMMDDHHMMSSmmm" tarihini "YYYY-MM-DD"ye cevirir.

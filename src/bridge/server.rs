@@ -30,6 +30,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/exams", get(api_exams))
         .route("/api/calendar/today", get(api_calendar))
     .route("/api/preview/snapshot", get(super::snapshot::api_preview_snapshot))
+    .route("/api/sakai/resources", get(api_sakai_resources))
+    .route("/api/sakai/resources/download", post(api_sakai_resources_download))
+    .route("/api/mail/latest", get(api_mail_latest))
         .route("/api/iibf/news", get(api_iibf))
         .route("/api/sensor/temperature", get(api_sensor))
         .route("/api/cafeteria/menu", get(api_cafeteria))
@@ -133,6 +136,266 @@ pub fn sync_pages_availability(state: &Arc<AppState>, exams_payload: &Value) {
             "pages": state.pages_payload(),
         }));
     }
+}
+
+/// GET /api/sakai/resources?token=… — ders başına indirilebilir dosyalar.
+async fn api_sakai_resources(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let token = q.get("token").cloned().unwrap_or_default();
+    if !state.auth.is_token_valid(&token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"detail": "Geçersiz veya süresi dolmuş token."})),
+        )
+            .into_response();
+    }
+    if !state.auth.is_authenticated() {
+        return Json(json!({
+            "success": false,
+            "authenticated": false,
+            "locked": true,
+            "courses": [],
+        }))
+        .into_response();
+    }
+    let courses = state.auth.courses.get_enrolled_courses(false).await;
+    use futures_util::stream::{self, StreamExt};
+    let resources = &state.auth.resources;
+    let site_ids: Vec<(String, String)> = courses
+        .iter()
+        .map(|c| (c.id.clone(), c.title.clone()))
+        .collect();
+    let futs = site_ids
+        .into_iter()
+        .map(|(id, title)| {
+            let r = resources.clone();
+            async move {
+                let files = r.course_files(&id).await;
+                json!({
+                    "id": id,
+                    "title": title,
+                    "code": course_code_prefix(&title),
+                    "count": files.len(),
+                    "total_size": files.iter().filter_map(|f| f.get("size").and_then(Value::as_i64)).sum::<i64>(),
+                    "items": files,
+                })
+            }
+        })
+        .collect::<Vec<_>>();
+    let list: Vec<Value> = stream::iter(futs)
+        .buffer_unordered(4)
+        .collect()
+        .await;
+    Json(json!({ "success": true, "authenticated": true, "courses": list }))
+        .into_response()
+}
+
+fn course_code_prefix(title: &str) -> String {
+    title
+        .split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// GET /api/mail/latest?token=… — ogrmail (Roundcube) gelen kutusu özeti.
+async fn api_mail_latest(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let token = q.get("token").cloned().unwrap_or_default();
+    if !state.auth.is_token_valid(&token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"detail": "Geçersiz veya süresi dolmuş token."})),
+        )
+            .into_response();
+    }
+    let limit = q
+        .get("limit")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(5)
+        .clamp(1, 10);
+    let body = state.auth.mail_summary(limit).await;
+    Json(body).into_response()
+}
+
+/// POST /api/sakai/resources/download {token, items:[url,…]} → ZIP.
+async fn api_sakai_resources_download(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<Value>,
+) -> Response {
+    let token = req.get("token").and_then(Value::as_str).unwrap_or("");
+    if !state.auth.is_token_valid(token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"detail": "Geçersiz veya süresi dolmuş token."})),
+        )
+            .into_response();
+    }
+    if !state.auth.is_authenticated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"detail": "Oturum kapalı; lütfen QR ile giriş yapın."})),
+        )
+            .into_response();
+    }
+    // SSRF kilidi: yalnız Sakai içerik adresleri indirilir; liste istemci
+    // gelirse de taşıyıcı doğrulanır, kapalı alan adı kabul edilmez.
+    const ALLOWED: &str = "https://online.deu.edu.tr/access/content/";
+    let Some(items) = req.get("items").and_then(Value::as_array) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({"detail": "items dizisi gerekli."})))
+            .into_response();
+    };
+    if items.is_empty() || items.len() > 200 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"detail": "1 ile 200 arasında kaynak seçilebilir."})),
+        )
+            .into_response();
+    }
+    let mut urls: Vec<String> = Vec::with_capacity(items.len());
+    for it in items {
+        let Some(u) = it.as_str() else {
+            return (StatusCode::BAD_REQUEST, Json(json!({"detail": "Geçersiz öğe."})))
+                .into_response();
+        };
+        if !u.starts_with(ALLOWED) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"detail": "Yalnız Sakai ders kaynakları indirilebilir."})),
+            )
+                .into_response();
+        }
+        urls.push(u.to_string());
+    }
+
+    // Paralel indirme (aynı anda 4) + boyut sınırları.
+    use futures_util::stream::{self, StreamExt};
+    let client = state.auth.sakai.http.clone();
+    let per_file_max: u64 = 150 * 1024 * 1024;
+    let total_max: u64 = 600 * 1024 * 1024;
+    let dl = |url: String| {
+        let c = client.clone();
+        async move {
+            let res = c
+                .get(&url)
+                .timeout(std::time::Duration::from_secs(60))
+                .send()
+                .await;
+            match res {
+                Ok(r) if r.status().is_success()
+                    && r.content_length().unwrap_or(0) <= per_file_max =>
+                {
+                    match r.bytes().await {
+                        Ok(b) => (url, b.to_vec()),
+                        Err(_) => (url, Vec::new()),
+                    }
+                }
+                _ => (url, Vec::new()),
+            }
+        }
+    };
+    let futs = urls.into_iter().map(dl).collect::<Vec<_>>();
+    let files: Vec<(String, Vec<u8>)> =
+        stream::iter(futs).buffer_unordered(4).collect().await;
+    let mut total: u64 = 0;
+    for (_, data) in &files {
+        total += data.len() as u64;
+    }
+    if total > total_max {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({"detail": "Seçim 600 MB sınırını aşıyor; daha az kaynak seçin."})),
+        )
+            .into_response();
+    }
+    if files.iter().all(|(_, d)| d.is_empty()) {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({"detail": "Kaynaklar Sakai'den indirilemedi; oturum tazelemeyi deneyin."})),
+        )
+            .into_response();
+    }
+
+    // ZIP oluşturma (CPU-yoğun, bloklama havuzu).
+    let zip_task = tokio::task::spawn_blocking(move || build_zip(files));
+    let zip_bytes = match zip_task.await {
+        Ok(Ok(z)) => z,
+        Ok(Err(e)) => {
+            tracing::warn!("[Kaynaklar] ZIP derlenemedi: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"detail": "ZIP oluşturulamadı."})),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            tracing::warn!("[Kaynaklar] ZIP görevi düştü: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"detail": "ZIP görevi tamamlanamadı."})),
+            )
+                .into_response();
+        }
+    };
+    let stamp = chrono::Local::now().format("%d%m%Y");
+    let cd = format!("attachment; filename=\"deu-kaynaklar-{stamp}.zip\"");
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/zip"),
+            (header::CONTENT_DISPOSITION, &cd),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        zip_bytes,
+    )
+        .into_response()
+}
+
+/// İndirilen dosyaları tek ZIP'e yazar; adlar çakışırsa numaralanır.
+fn build_zip(files: Vec<(String, Vec<u8>)>) -> anyhow::Result<Vec<u8>> {
+    use std::io::Write;
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::with_capacity(1 << 20)));
+    let opts =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut count_skipped = 0usize;
+    for (url, data) in files {
+        if data.is_empty() {
+            count_skipped += 1;
+            tracing::warn!("[Kaynaklar] boş/indirilemeyen öğe: {url}");
+            continue;
+        }
+        let raw = url.rsplit('/').next().unwrap_or("dosya");
+        let decoded = percent_encoding::percent_decode_str(raw)
+            .decode_utf8_lossy()
+            .to_string();
+        // ZIP içinde yol ayracı enjeksiyonu temizlenir.
+        let base = decoded.replace(['/', '\\', ':'], "_");
+        let mut name = base.clone();
+        let mut n = 2;
+        while used.contains(&name) {
+            if let Some((stem, ext)) = base.rsplit_once('.') {
+                name = format!("{stem} ({n}).{ext}");
+            } else {
+                name = format!("{base} ({n})");
+            }
+            n += 1;
+        }
+        used.insert(name.clone());
+        w.start_file(&name, opts)?;
+        w.write_all(&data)?;
+    }
+    let cursor = w.finish()?;
+    tracing::info!(
+        "[Kaynaklar] ZIP hazır: {} dosya ({} atlandı)",
+        used.len(),
+        count_skipped
+    );
+    Ok(cursor.into_inner())
 }
 
 async fn api_calendar(State(state): State<Arc<AppState>>) -> Json<Value> {

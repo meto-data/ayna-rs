@@ -364,3 +364,22 @@ takviye olarak kullanılabilir.
 | P2 | Katkı payı mantıksal rozeti; DEÜ genel duyurular (JS-render, çözüm gerek) | V1 + V2.6 |
 | P3 | ogrmail (raf) | Not Bakan sonra yeniden değerlendir |
 | 🔴 | Aynada PDF görüntüleme, parasal veriler, yazma arayüzleri, mail gövdesi, dosya listesi tam metni | kara liste (aynı) |
+
+
+## Güncelleme (8 Kasım 2026) — Yapıldı
+
+- **Ders kaynakları toplu indirme (TO-DO tamamlandı):** Mobil panelde yeni
+  "Kaynaklar" sekmesi — Sakai Content API'den ders başına dosya listesi
+  (ad/tür/boyut/gerçek tarih), tek seçim veya "tümünü seç", seçilenleri
+  tek ZIP olarak indirme (Rust: token'lı `POST /api/sakai/resources/download`,
+  SSRF kilidi: yalnız `online.deu.edu.tr/access/content/` adresleri, dosya
+  150 MB / toplam 600 MB sınır, çakışan adlar numaralanır).
+- **ogrmail entegrasyonu (bekleme -> tamamlandı):** Öğrenci IMAP'ı kapalı
+  olduğu için Roundcube üzerinden: CSRF `_token` ile login → `_remote=1`
+  list AJAX → `add_message_row` JSON ayrıştırma (kendi yazdığım küme-
+  parantez eşleyici). React/Rust `GET /api/mail/latest` + Socket.IO
+  `FETCH_MAIL_DATA` → `MAIL_DATA`; panel kartı + aynada MMM-DEU-Mail modülü.
+  Gövde asla çekilmez; kullanıcı adı DEBİS ad-soyaddan türetilir
+  (metin.selayet@ogr.deu.edu.tr), şifre chmod 600 creds dosyasından.
+  Not: ogrmail TLS sertifikası geçersiz — okuma istemcisi için
+  `danger_accept_invalid_certs` kabul edildi (kurum içi zincir).

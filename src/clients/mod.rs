@@ -8,6 +8,7 @@ pub mod deysis;
 pub mod exams;
 pub mod http;
 pub mod iibf;
+pub mod mail;
 pub mod lessons;
 pub mod messages;
 pub mod resources;

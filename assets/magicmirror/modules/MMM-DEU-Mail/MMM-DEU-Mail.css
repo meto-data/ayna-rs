@@ -1,0 +1,60 @@
+/* MMM-DEU-Mail — nötr tema, satırlar iki satırı geçmez */
+.deu-mail {
+	max-width: 460px;
+}
+.deu-mail .deu-mail-header {
+	font-family: var(--font-sans, sans-serif);
+	font-size: 0.85rem;
+	font-weight: 600;
+	letter-spacing: 1px;
+	color: var(--color-bright, #fff);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+	padding-bottom: 4px;
+	margin-bottom: 6px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.deu-mail .deu-mail-icon {
+	opacity: 0.85;
+}
+.deu-mail-list {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+.deu-mail .deu-mail-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.deu-mail .deu-mail-dot {
+	width: 5px;
+	height: 5px;
+	margin-top: 7px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.25);
+	flex-shrink: 0;
+}
+.deu-mail .deu-mail-dot.active {
+	background: var(--color-accent, #fff);
+}
+.deu-mail .deu-mail-body {
+	min-width: 0;
+}
+.deu-mail .deu-mail-subject {
+	font-family: var(--font-sans, sans-serif);
+	font-size: 0.78rem;
+	color: var(--color-bright, #fff);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.deu-mail .deu-mail-from {
+	font-family: var(--font-mono, monospace);
+	font-size: 0.62rem;
+	color: var(--color-dimmed, #999);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

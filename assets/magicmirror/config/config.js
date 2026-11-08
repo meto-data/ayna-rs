@@ -69,6 +69,14 @@ let config = {
 			}
 		},
 		{
+			module: "MMM-DEU-Mail",
+			position: "top_bar",
+			config: {
+				maxMails: 3,
+				showUnreadBadge: true
+			}
+		},
+		{
 			module: "MMM-DEU-IIBF",
 			position: "top_left",
 			config: {
@@ -138,7 +146,7 @@ let config = {
 						id: "dashboard",
 						name: "GÜNLÜK BAKIŞ",
 						subtitle: "Ödevler, Günün Dersleri, Takvim, Yemekhane & Fakülte",
-						modules: ["MMM-DEU-Commute", "MMM-DEU-Sakai", "MMM-DEU-Cafeteria", "MMM-DEU-IIBF", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
+						modules: ["MMM-DEU-Commute", "MMM-DEU-Sakai", "MMM-DEU-Cafeteria", "MMM-DEU-IIBF", "MMM-DEU-Mail", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
 					},
 					{
 						id: "schedule",

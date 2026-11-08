@@ -24,6 +24,7 @@ pub fn default_settings() -> Value {
             "MMM-DEU-Sakai": true,
             "MMM-DEU-Cafeteria": true,
             "MMM-DEU-IIBF": true,
+            "MMM-DEU-Mail": true,
             "MMM-DEU-Sensor": true,
             "MMM-DEU-Gano": true,
             "MMM-DEU-Schedule": true,

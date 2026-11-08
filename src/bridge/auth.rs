@@ -20,6 +20,7 @@ use crate::clients::deysis::DeysisBridge;
 use crate::clients::exams::ExamScheduleManager;
 use crate::clients::iibf::IibfNewsClient;
 use crate::clients::lessons::LessonTracker;
+use crate::clients::mail::OgrMailClient;
 use crate::clients::messages::SakaiMessageManager;
 use crate::clients::resources::ResourceWatcher;
 use tracing::info;
@@ -66,6 +67,7 @@ pub struct AuthService {
     pub courses: Arc<CourseManager>,
     pub messages: Arc<SakaiMessageManager>,
     pub resources: Arc<ResourceWatcher>,
+    pub mail: Arc<OgrMailClient>,
     pub lessons: Arc<LessonTracker>,
     state: RwLock<AuthStatus>,
     token: RwLock<String>,
@@ -112,6 +114,7 @@ impl AuthService {
             courses,
             messages,
             resources,
+            mail: Arc::new(OgrMailClient::new()),
             lessons,
             cafeteria,
             cfg,
@@ -198,6 +201,31 @@ impl AuthService {
             }
         }
         !token.is_empty() && *self.token.read().unwrap() == token
+    }
+
+    /// ogrmail (Roundcube) gelen kutusu özeti: son postalar + okunmamış
+    /// sayısı. Kimlik, otomatik yeniden-giriş dosyasından (chmod 600);
+    /// posta gövdesi asla çekilmez — yalnız gönderen/konu/tarih.
+    pub async fn mail_summary(&self, limit: usize) -> Value {
+        if !self.is_authenticated() {
+            return json!({
+                "success": false,
+                "authenticated": false,
+                "locked": true,
+                "mails": [],
+                "unread_count": 0,
+            });
+        }
+        let st = self.status();
+        let name = st.student_name.trim().to_string();
+        let password = self
+            .sakai
+            .read_creds()
+            .map(|c| c.password)
+            .unwrap_or_default();
+        self.mail
+            .latest_mails(limit, &name, &st.student_no, &password)
+            .await
     }
 
     /// Girişten hemen sonra tüm veri kaynaklarını arka planda ısıtır:

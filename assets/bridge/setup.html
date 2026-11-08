@@ -596,6 +596,140 @@
       font-size: 0.76rem;
     }
 
+    /* DERS KAYNAK İNDİRME MERKEZİ + SON E-POSTALAR */
+    .res-course {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .res-course-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .res-course-head .res-course-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .res-course-meta {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .res-course-body {
+      border-top: 1px solid var(--border-subtle);
+      padding: 8px 10px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .res-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 4px;
+      border-radius: var(--radius-sm);
+    }
+    .res-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .res-row .res-check { width: 16px; height: 16px; accent-color: var(--text-primary); flex-shrink: 0; }
+    .res-row .res-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.7rem;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .res-row .res-tag {
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      padding: 1px 4px;
+      flex-shrink: 0;
+    }
+    .res-row .res-meta {
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .res-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .res-bar .btn-secondary-action {
+      flex: 1;
+    }
+    .res-actions {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+    .res-actions button {
+      background: none;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      font-size: 0.6rem;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .res-actions button:hover { color: var(--text-primary); }
+    .res-loading {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      padding: 18px;
+      text-align: center;
+    }
+    .mail-row {
+      display: flex;
+      gap: 10px;
+      padding: 8px 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      align-items: baseline;
+    }
+    .mail-row:last-child { border-bottom: none; }
+    .mail-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--text-muted); opacity: 0.4;
+      flex-shrink: 0;
+      align-self: center;
+    }
+    .mail-dot.new { background: var(--theme-accent, #ef4444); opacity: 1; }
+    .mail-row .mail-subject {
+      font-size: 0.72rem;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mail-row .mail-from {
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     /* GERÇEK AYNA ÖNİZLEMESİ — kiosk ekranının anlık karesi (birebir) */
     .mirror-preview-real {
       border: 1px solid var(--border-subtle);
@@ -1508,6 +1642,44 @@
         </div>
       </div>
 
+      <!-- ====================================================================
+           SEKME 4: DERS KAYNAK İNDİRME MERKEZİ (TAB: RESOURCES)
+           ==================================================================== -->
+      <div id="tab-resources" class="tab-view hidden">
+
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-folder-open"></i> DERS KAYNAKLARI &amp; İNDİRME</span>
+            <span class="card-badge" id="resources-total-badge">—</span>
+          </div>
+
+          <div class="res-bar">
+            <button type="button" class="btn-secondary-action" id="res-download-btn" onclick="downloadSelectedResources()">
+              <i class="fa-solid fa-file-zipper"></i>
+              <span id="res-download-label">Seçilenleri ZIP indir</span>
+            </button>
+            <button type="button" class="btn-secondary-action" onclick="fetchSakaiResources(true)" style="flex:0 0 auto;">
+              <i class="fa-solid fa-arrows-rotate"></i>
+            </button>
+          </div>
+
+          <div id="resources-list-root">
+            <div class="res-loading">Kaynaklar Sakai'den okunuyor…</div>
+          </div>
+        </div>
+
+        <!-- SON E-POSTALAR (ogrmail / Roundcube) -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-envelope"></i> SON E-POSTALAR (ogrmail)</span>
+            <span class="card-badge" id="mail-unread-badge">—</span>
+          </div>
+          <div id="mail-list-root">
+            <div class="res-loading">Gelen kutusu okunuyor…</div>
+          </div>
+        </div>
+      </div>
+
     </section>
   </main>
 
@@ -1524,6 +1696,10 @@
     <button type="button" class="dock-tab" data-tab="modules" onclick="switchDashboardTab('modules', this)">
       <i class="fa-solid fa-cubes"></i>
       <span>Modüller</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="resources" onclick="switchDashboardTab('resources', this)">
+      <i class="fa-solid fa-folder-open"></i>
+      <span>Kaynaklar</span>
     </button>
   </nav>
 
@@ -1543,6 +1719,7 @@
       { id: "MMM-DEU-Sakai", title: "Sakai Ödevler & Günün Dersleri", desc: "Yaklaşan 4 ödev ve e-yoklama durumu", icon: "fa-solid fa-list-check", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Cafeteria", title: "SKS Günlük Yemekhane Menüsü", desc: "4 kap yemek ve kalori dökümü", icon: "fa-solid fa-utensils", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-IIBF", title: "DEÜ İİBF Fakülte Duyuruları", desc: "Flaş haberler ve öğrenci işleri", icon: "fa-regular fa-newspaper", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-Mail", title: "ogrmail Son E-postalar", desc: "Gelen kutusu özeti (gönderen + konu, gövde gizli)", icon: "fa-solid fa-envelope", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Sensor", title: "Oda Sıcaklığı & Nem (GPIO4)", desc: "Raspberry Pi yerel sensör kartı", icon: "fa-solid fa-temperature-half", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Gano", title: "Akademik GANO & AKTS Rozeti", desc: "Sağ alt özet başarı göstergesi", icon: "fa-solid fa-award", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Schedule", title: "Haftalık DEBİS Ders Programı", desc: "5 günlük blok ders ve amfi çizelgesi", icon: "fa-regular fa-calendar", group: "Sayfa 2 • Ders Programı & İletiler" },
@@ -1566,6 +1743,7 @@
         "MMM-DEU-Sakai": true,
         "MMM-DEU-Cafeteria": true,
         "MMM-DEU-IIBF": true,
+        "MMM-DEU-Mail": true,
         "MMM-DEU-Sensor": true,
         "MMM-DEU-Gano": true,
         "MMM-DEU-Schedule": true,
@@ -1588,7 +1766,7 @@
       connectMirrorWebSocket();
 
       const tabHash = (window.location.hash || "").replace("#", "");
-      if (tabHash && ["remote", "appearance", "modules"].includes(tabHash)) {
+      if (tabHash && ["remote", "appearance", "modules", "resources"].includes(tabHash)) {
         const btn = document.querySelector(`.dock-tab[data-tab='${tabHash}']`);
         if (btn) switchDashboardTab(tabHash, btn);
       }
@@ -2094,6 +2272,10 @@
       if (tabKey === "appearance") {
         refreshMirrorSnapshot(true);
       }
+      if (tabKey === "resources") {
+        fetchSakaiResources();
+        fetchLatestMails();
+      }
     }
 
     /* GÜNÜN DERSLERİ VE E-YOKLAMA DURUMU (DEYSİS) */
@@ -2360,6 +2542,188 @@
       if (tab && !tab.classList.contains("hidden")) {
         refreshMirrorSnapshot(false);
       }
+    }
+
+    /* ====================================================================
+       DERS KAYNAK İNDİRME MERKEZİ (Sakai Content API → ZIP)
+       ==================================================================== */
+    let resourcesData = [];       // [{id,title,items:[...]}]
+    let resourcesSelected = new Set();  // url seti
+    let resourcesLoadedAt = 0;
+
+    function fmtSize(bytes) {
+      if (!bytes || bytes <= 0) return "—";
+      if (bytes >= 1024 * 1024) return (bytes / 1048576).toFixed(1) + " MB";
+      if (bytes >= 1024) return Math.round(bytes / 1024) + " KB";
+      return bytes + " B";
+    }
+
+    async function fetchSakaiResources(force) {
+      const root = document.getElementById("resources-list-root");
+      if (!root) return;
+      // 3 dk'dan tazeyse tekrar çağrılmaz (zorlama hariç).
+      if (!force && Date.now() - resourcesLoadedAt < 180000 && resourcesData.length) return;
+      root.innerHTML = '<div class="res-loading">Kaynaklar Sakai\u2019den okunuyor\u2026</div>';
+      try {
+        const res = await fetch(`/api/sakai/resources?token=${encodeURIComponent(panelToken())}`, { cache: "no-store" });
+        const data = await res.json();
+        if (!data.success || data.locked) {
+          root.innerHTML = '<div class="res-loading">Kaynaklar kilitli \u2014 aynaya QR ile giriş yapın.</div>';
+          return;
+        }
+        resourcesData = data.courses || [];
+        resourcesLoadedAt = Date.now();
+        resourcesSelected.clear();
+        renderResourcesList();
+      } catch (e) {
+        root.innerHTML = '<div class="res-loading">Kaynaklar okunamadı; bağlantıyı kontrol edin.</div>';
+      }
+    }
+
+    function renderResourcesList() {
+      const root = document.getElementById("resources-list-root");
+      if (!root) return;
+      const totalFiles = resourcesData.reduce((a, c) => a + c.items.length, 0);
+      const totalSize = resourcesData.reduce((a, c) => a + (c.total_size || 0), 0);
+      const badge = document.getElementById("resources-total-badge");
+      if (badge) badge.textContent = `${totalFiles} DOSYA \u2022 ${fmtSize(totalSize)}`;
+      if (!resourcesData.length) {
+        root.innerHTML = '<div class="res-loading">Kaynak bulunamadı.</div>';
+        return;
+      }
+      root.innerHTML = resourcesData.filter(c => c.items.length).map((c, ci) => `
+        <div class="res-course">
+          <div class="res-course-head" onclick="toggleCourseBody(${ci})">
+            <span class="res-course-title"><i class="fa-solid fa-book-open"></i> ${c.code || c.title}</span>
+            <span class="res-course-meta">${c.items.length} dosya \u2022 ${fmtSize(c.total_size)} <i class="fa-solid fa-chevron-down"></i></span>
+          </div>
+          <div class="res-course-body" id="res-course-${ci}">
+            <div class="res-actions">
+              <button type="button" onclick="toggleCourseAll(${ci})">T\u00fcm\u00fcn\u00fc se\u00e7</button>
+            </div>
+            ${c.items.map(f => `
+              <label class="res-row">
+                <input type="checkbox" class="res-check" data-url="${f.url}" onchange="toggleResourceSelect(this)" />
+                <span class="res-name" title="${f.title}">${f.title}</span>
+                <span class="res-tag">${f.kind || "DOSYA"}</span>
+                <span class="res-meta">${f.modified || ""} \u2022 ${fmtSize(f.size)}</span>
+              </label>`).join("")}
+          </div>
+        </div>`).join("");
+      updateResourceSelection();
+    }
+
+    function toggleCourseBody(ci) {
+      const el = document.getElementById(`res-course-${ci}`);
+      if (el) el.classList.toggle("hidden");
+    }
+
+    function toggleCourseAll(ci) {
+      const body = document.getElementById(`res-course-${ci}`);
+      if (!body || !resourcesData[ci]) return;
+      const urls = resourcesData[ci].items.map(f => f.url);
+      const allSelected = urls.every(u => resourcesSelected.has(u));
+      urls.forEach(u => allSelected ? resourcesSelected.delete(u) : resourcesSelected.add(u));
+      body.querySelectorAll("input[data-url]").forEach(ch => {
+        const u = ch.dataset.url;
+        if (urls.includes(u)) ch.checked = !allSelected;
+      });
+      updateResourceSelection();
+    }
+
+    function toggleResourceSelect(ch) {
+      if (ch.checked) resourcesSelected.add(ch.dataset.url);
+      else resourcesSelected.delete(ch.dataset.url);
+      updateResourceSelection();
+    }
+
+    function updateResourceSelection() {
+      const label = document.getElementById("res-download-label");
+      if (label) label.textContent = resourcesSelected.size
+        ? `${resourcesSelected.size} dosyay\u0131 ZIP indir`
+        : "Se\u00e7ilenleri ZIP indir";
+      const btn = document.getElementById("res-download-btn");
+      if (btn) btn.disabled = resourcesSelected.size === 0;
+    }
+
+    async function downloadSelectedResources() {
+      if (!resourcesSelected.size) return;
+      const btn = document.getElementById("res-download-btn");
+      const label = document.getElementById("res-download-label");
+      if (btn) btn.disabled = true;
+      if (label) label.textContent = "Haz\u0131rlan\u0131yor\u2026";
+      try {
+        const res = await fetch("/api/sakai/resources/download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: panelToken(), items: [...resourcesSelected] })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showHudToast(err.detail || "ZIP indirilemedi");
+          return;
+        }
+        const blob = await res.blob();
+        const a = document.createElement("a");
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        a.href = URL.createObjectURL(blob);
+        a.download = `deu-kaynaklar-${stamp}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+        showHudToast("ZIP indirildi");
+      } catch (e) {
+        showHudToast("Sunucuya ula\u015f\u0131lamad\u0131");
+      } finally {
+        if (btn) btn.disabled = false;
+        updateResourceSelection();
+      }
+    }
+
+    /* ====================================================================
+       SON E-POSTALAR (ogrmail / Roundcube; gövde gösterilmez)
+       ==================================================================== */
+    let mailLoadedAt = 0;
+
+    async function fetchLatestMails(force) {
+      const root = document.getElementById("mail-list-root");
+      if (!root) return;
+      if (!force && Date.now() - mailLoadedAt < 120000) return;
+      try {
+        const res = await fetch(`/api/mail/latest?limit=5&token=${encodeURIComponent(panelToken())}`, { cache: "no-store" });
+        const data = await res.json();
+        mailLoadedAt = Date.now();
+        renderMailList(data);
+      } catch (e) {
+        root.innerHTML = '<div class="res-loading">Gelen kutusu okunamadı.</div>';
+      }
+    }
+
+    function renderMailList(data) {
+      const root = document.getElementById("mail-list-root");
+      if (!root) return;
+      const badge = document.getElementById("mail-unread-badge");
+      if (badge) {
+        badge.textContent = data && data.success ? `${data.unread_count} OKUNMAMIS\u015e` : "KAPALI";
+        badge.style.color = data && data.unread_count > 0 ? "var(--theme-accent, #ef4444)" : "var(--text-muted)";
+      }
+      if (!data || !data.success) {
+        root.innerHTML = `<div class="res-loading">${(data && data.reason) || "Oturum kapal\u0131; \u00f6nce QR ile girin."}</div>`;
+        return;
+      }
+      if (!data.mails.length) {
+        root.innerHTML = '<div class="res-loading">Gelen kutusu bo\u015f.</div>';
+        return;
+      }
+      root.innerHTML = data.mails.map(m => `
+        <div class="mail-row">
+          <span class="mail-dot${m.is_new ? " new" : ""}"></span>
+          <div style="min-width:0; flex:1;">
+            <div class="mail-subject" title="${m.subject}">${m.subject}</div>
+            <div class="mail-from">${m.from_name || m.from_email} \u2022 ${m.date}</div>
+          </div>
+        </div>`).join("");
     }
 
     function showHudToast(msg) {
