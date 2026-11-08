@@ -1678,6 +1678,33 @@
             <div class="res-loading">Gelen kutusu okunuyor…</div>
           </div>
         </div>
+
+        <!-- GOOGLE TAKVİM BAĞLANTISI (telefondan tek yapıştırma ile) -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-calendar-plus"></i> GOOGLE TAKVİM BAĞLANTISI</span>
+            <span class="card-badge" id="calendar-status-badge">KAPALI</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <input id="calendar-url-input" type="url" autocomplete="off" spellcheck="false"
+                   placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
+                   style="background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+                          color: var(--text-primary); font-family: var(--font-mono); font-size: 0.68rem; padding: 10px 12px; width: 100%;" />
+            <div class="res-bar">
+              <button type="button" class="btn-secondary-action" onclick="connectCalendar()">
+                <i class="fa-solid fa-link"></i>
+                <span id="calendar-connect-label">Takvimi Bağla</span>
+              </button>
+              <button type="button" class="btn-secondary-action" onclick="disconnectCalendar()" style="flex: 0 0 auto;">
+                <i class="fa-solid fa-link-slash"></i>
+              </button>
+            </div>
+            <div class="res-loading" id="calendar-note" style="text-align: left;">
+              Google Takvim → Ayarlar → Takvim'i İçe/Dışa Aktar → "iCal biçiminde gizli adres"'i yapıştır.
+              Bağlanınca ayna günün etkinliklerini canlı gösterir; takvimini her değiştirdiğinde otomatik yansır.
+            </div>
+          </div>
+        </div>
       </div>
 
     </section>
@@ -2275,6 +2302,7 @@
       if (tabKey === "resources") {
         fetchSakaiResources();
         fetchLatestMails();
+        fetchCalendarConfig();
       }
     }
 
@@ -2604,7 +2632,7 @@
             ${c.items.map(f => `
               <label class="res-row">
                 <input type="checkbox" class="res-check" data-url="${f.url}" onchange="toggleResourceSelect(this)" />
-                <span class="res-name" title="${f.title}">${f.title}</span>
+                <span class="res-name" title="${panelEscape(f.title)}">${panelEscape(f.title)}</span>
                 <span class="res-tag">${f.kind || "DOSYA"}</span>
                 <span class="res-meta">${f.modified || ""} \u2022 ${fmtSize(f.size)}</span>
               </label>`).join("")}
@@ -2724,6 +2752,71 @@
             <div class="mail-from">${m.from_name || m.from_email} \u2022 ${m.date}</div>
           </div>
         </div>`).join("");
+    }
+
+    /* ====================================================================
+       GOOGLE TAKVİM BAĞLANTISI (iCal gizli adresi; tek seferlik kurulum)
+       ==================================================================== */
+    let calendarState = { connected: false };
+
+    async function fetchCalendarConfig() {
+      try {
+        const res = await fetch("/api/config/calendar", { cache: "no-store" });
+        const data = await res.json();
+        calendarState = data;
+        const badge = document.getElementById("calendar-status-badge");
+        if (badge) {
+          badge.textContent = data.connected ? `${data.host.toUpperCase()} bağlı` : "KAPALI";
+          badge.style.color = data.connected ? "var(--theme-accent, #8edbd1)" : "var(--text-muted)";
+        }
+      } catch (e) {}
+    }
+
+    async function connectCalendar() {
+      const input = document.getElementById("calendar-url-input");
+      const label = document.getElementById("calendar-connect-label");
+      const url = (input && input.value || "").trim();
+      if (!url) { showHudToast("Önce gizli iCal adresini yapıştır"); return; }
+      if (label) label.textContent = "Doğrulanıyor…";
+      try {
+        const res = await fetch("/api/config/calendar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: panelToken(), url })
+        });
+        const data = await res.json();
+        if (res.ok && data.connected) {
+          showHudToast(data.events_today > 0
+            ? `Bağlandı — bugün ${data.events_today} etkinlik`
+            : "Bağlandı — bugün etkinlik yok");
+          fetchCalendarConfig();
+        } else {
+          showHudToast((data && data.detail) || "Adres doğrulanamadı");
+        }
+      } catch (e) {
+        showHudToast("Sunucuya ulaşılamadı");
+      } finally {
+        if (label) label.textContent = "Takvimi Bağla";
+      }
+    }
+
+    async function disconnectCalendar() {
+      if (!confirm("Takvim bağlantısı koparılsın mı?")) return;
+      try {
+        await fetch("/api/config/calendar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: panelToken(), url: "" })
+        });
+        showHudToast("Takvim bağlantısı koparıldı");
+        fetchCalendarConfig();
+      } catch (e) {}
+    }
+
+    function panelEscape(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function showHudToast(msg) {

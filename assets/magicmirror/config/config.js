@@ -69,20 +69,20 @@ let config = {
 			}
 		},
 		{
-			module: "MMM-DEU-Mail",
-			position: "top_bar",
-			config: {
-				maxMails: 3,
-				showUnreadBadge: true
-			}
-		},
-		{
 			module: "MMM-DEU-IIBF",
 			position: "top_left",
 			config: {
 				bridgeUrl: "http://127.0.0.1:5050",
 				updateInterval: 120000,
 				maxItems: 5
+			}
+		},
+		{
+			module: "MMM-DEU-Mail",
+			position: "top_left",
+			config: {
+				maxMails: 3,
+				showUnreadBadge: true
 			}
 		},
 		{

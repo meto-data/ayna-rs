@@ -19,6 +19,10 @@ pub struct ResourceWatcher {
     alerts_file: PathBuf,
     state: Mutex<BTreeMap<String, Vec<String>>>,
     last_scan: Mutex<Option<Instant>>,
+    /// İndirme merkezi listesi önbelleği (2 dk): ders dosyaları tekrar
+    /// tekrar kazınmaz, panel ve ayna aynı listeden beslenir.
+    listing_cache: Mutex<Option<(Instant, Vec<Value>)>>,
+    listing_inflight: tokio::sync::Mutex<()>,
 }
 
 /// Kalıcı "yeni kaynak" uyarısı: ders|tarih -> adet.
@@ -40,6 +44,8 @@ impl ResourceWatcher {
             alerts_file,
             state: Mutex::new(state),
             last_scan: Mutex::new(None),
+            listing_cache: Mutex::new(None),
+            listing_inflight: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -205,11 +211,206 @@ impl ResourceWatcher {
                 "url": u,
             }));
         }
-        out.sort_by(|a, b| {
-            b.get("modified")
+        let mut out = out;
+        // 2) Ders İçerikleri (Lesson Builder): hoca dosyaları "Kaynaklar"
+        // yerine buraya da koyabilir; canlı ders kayıtları çoğunlukla burada.
+        let mut seen: HashSet<String> = out
+            .iter()
+            .filter_map(|f| f.get("url").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        for f in self.lesson_files(site_id).await {
+            let url = f
+                .get("url")
                 .and_then(Value::as_str)
                 .unwrap_or("")
-                .cmp(a.get("modified").and_then(Value::as_str).unwrap_or(""))
+                .to_string();
+            if url.is_empty() || seen.contains(&url) {
+                continue;
+            }
+            seen.insert(url);
+            out.push(f);
+        }
+        // Önce "Kaynaklar" (tarihli), sonra LB ögeleri; grup içinde tarih.
+        out.sort_by(|a, b| {
+            let key = |v: &Value| {
+                let lb = if v.get("source") == Some(&json!("LB")) { 1 } else { 0 };
+                let m = v.get("modified").and_then(Value::as_str).unwrap_or("");
+                (lb, m.to_string())
+            };
+            key(b).cmp(&key(a))
+        });
+        out
+    }
+
+    /// Tüm derslerin indirilebilir öge listesi (2 dk önbellek + tek-uçuş).
+    pub async fn courses_listing(&self, courses: Vec<(String, String)>, force: bool) -> Vec<Value> {
+        if !force {
+            if let Some((at, v)) = self.listing_cache.lock().unwrap().clone() {
+                if at.elapsed() < Duration::from_secs(120) {
+                    return v;
+                }
+            }
+        }
+        let _guard = self.listing_inflight.lock().await;
+        if !force {
+            if let Some((at, v)) = self.listing_cache.lock().unwrap().clone() {
+                if at.elapsed() < Duration::from_secs(120) {
+                    return v;
+                }
+            }
+        }
+        use futures_util::stream::{self, StreamExt};
+        let futs = courses
+            .into_iter()
+            .map(|(id, title)| {
+                let this = self;
+                async move {
+                    let files = this.course_files(&id).await;
+                    let parts: Vec<&str> = title.split_whitespace().take(2).collect();
+                    let code = parts.join(" ");
+                    json!({
+                        "id": id,
+                        "title": title,
+                        "code": code,
+                        "count": files.len(),
+                        "total_size": files.iter().filter_map(|f| f.get("size").and_then(Value::as_i64)).sum::<i64>(),
+                        "items": files,
+                    })
+                }
+            })
+            .collect::<Vec<_>>();
+        let list: Vec<Value> = stream::iter(futs)
+            .buffer_unordered(4)
+            .collect()
+            .await;
+        *self.listing_cache.lock().unwrap() = Some((Instant::now(), list.clone()));
+        list
+    }
+
+    /// İndirme merkezi önbelleğinden url → dosya/öge başlığı haritası.
+    /// ZIP içindeki adlar URL kalıntısı değil, gerçek başlık olur.
+    pub fn url_title_map(&self) -> std::collections::HashMap<String, String> {
+        let mut out = std::collections::HashMap::new();
+        if let Some((_, list)) = self.listing_cache.lock().unwrap().clone() {
+            for c in list.iter() {
+                if let Some(items) = c.get("items").and_then(Value::as_array) {
+                    for f in items {
+                        if let (Some(u), Some(t)) = (
+                            f.get("url").and_then(Value::as_str),
+                            f.get("title").and_then(Value::as_str),
+                        ) {
+                            out.entry(u.to_string()).or_insert_with(|| t.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Lesson Builder (Ders İçerikleri) sayfalarındaki indirilebilir ögeler.
+    /// Portal sayfası tool iframe'ini JS ile kurduğu için klasik
+    /// `tool/...` href yakalaması çalışmıyor; sayfanın 302 yönlendirmesi
+    /// tool yerleşimini verir — `/portal/tool/{id}/` PagePicker'ı taranır.
+    async fn lesson_files(&self, site_id: &str) -> Vec<Value> {
+        let mut out: Vec<Value> = Vec::new();
+        let Some(site) = self
+            .get_json(&format!("{BASE}/direct/site/{site_id}.json"))
+            .await
+        else {
+            return out;
+        };
+        let pages: Vec<String> = site
+            .get("sitePages")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|p| {
+                        let t = p.get("title").and_then(Value::as_str).unwrap_or("");
+                        let tl = t.to_lowercase();
+                        let is_lb = tl.contains("çerik")
+                            || tl.contains("icerik")
+                            || tl.contains("lesson")
+                            || tl.contains("izlence");
+                        if !is_lb {
+                            return None;
+                        }
+                        p.get("id").and_then(Value::as_str).map(str::to_string)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if pages.is_empty() {
+            return out;
+        }
+        // Oturum cerezini tasiyan yonlendirmesiz istemci: 302 Location'dan
+        // tool yerlesimini okuruz; cerezsiz istemci login yonlendirmesi
+        // alir ve zincir bozulur.
+        let no_redir = match reqwest::Client::builder()
+            .cookie_provider(self.sakai.jar.clone())
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(10))
+            .user_agent("Mozilla/5.0 (X11; Linux x86_64) Chrome/124")
+            .build()
+        {
+            Ok(c) => c,
+            Err(_) => return out,
+        };
+        let anchor_re = Regex::new(
+            r#"<a[^>]*href="([^"]+access/lessonbuilder/item/\d+[^"]*)"[^>]*>(.*?)</a>"#,
+        )
+        .unwrap();
+        let html_stripper = Regex::new(r"<[^>]+>").unwrap();
+        for page_id in pages {
+            let page_url = format!("{BASE}/portal/site/{site_id}/page/{page_id}");
+            let Ok(res) = no_redir.get(&page_url).send().await else {
+                continue;
+            };
+            let loc = res
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_string();
+            let Some(tool) = loc.split("/tool/").nth(1) else {
+                continue;
+            };
+            let tool = tool.trim_matches('/');
+            let tool_url = format!("{BASE}/portal/tool/{tool}/");
+            // c) LB ana sayfa ögeleri
+            if let Some(html) = self.get_text(&tool_url).await {
+                collect_lb_items(&html, &anchor_re, &html_stripper, &mut out);
+            }
+            // d) PagePicker alt sayfaları (hiyerarşik ders sayfaları)
+            if let Some(picker) = self
+                .get_text(&format!("{tool_url}PagePicker?source=summary"))
+                .await
+            {
+                let sub_re = Regex::new(r#"href="([^"]*ShowPage\?[^"]*itemId=(\d+)[^"]*)""#).unwrap();
+                let subs: Vec<String> = sub_re
+                    .captures_iter(&picker)
+                    .map(|c| c[1].replace("&amp;", "&"))
+                    .collect();
+                for sub in subs {
+                    let full = if sub.starts_with("http") {
+                        sub
+                    } else {
+                        format!("{BASE}{sub}")
+                    };
+                    if let Some(html) = self.get_text(&full).await {
+                        collect_lb_items(&html, &anchor_re, &html_stripper, &mut out);
+                    }
+                }
+            }
+        }
+        let mut seen: HashSet<String> = HashSet::new();
+        out.retain(|f| {
+            let u = f
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            !u.is_empty() && seen.insert(u)
         });
         out
     }
@@ -262,89 +463,17 @@ impl ResourceWatcher {
             }
         }
 
-        // 2) Ders İçerikleri (Lesson Builder)
-        if let Some(site) = self
-            .get_json(&format!("{BASE}/direct/site/{site_id}.json"))
-            .await
-        {
-            if let Some(pages) = site.get("sitePages").and_then(Value::as_array) {
-                for p in pages {
-                    let t = p
-                        .get("title")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_lowercase();
-                    if !(t.contains("i̇çerik")
-                        || t.contains("icerik")
-                        || t.contains("lesson")
-                        || t.contains("izlence"))
-                    {
-                        continue;
-                    }
-                    let Some(p_url) = p.get("url").and_then(Value::as_str) else {
-                        continue;
-                    };
-                    let p_url = if p_url.starts_with("http") {
-                        p_url.to_string()
-                    } else {
-                        format!("{BASE}{p_url}")
-                    };
-                    let Some(html) = self.get_text(&p_url).await else {
-                        continue;
-                    };
-                    // tool yerleşimi
-                    let tool_re =
-                        Regex::new(r#"href="(/portal/site/[^/]+/tool/[a-z0-9-]{36})"#).unwrap();
-                    let tool_url = match tool_re.captures(&html) {
-                        Some(c) => format!("{BASE}{}", &c[1]),
-                        None => continue,
-                    };
-                    seeds_from_picker(self, &tool_url, &mut keys).await;
-                }
+        // 2) Ders İçerikleri (Lesson Builder): hoca dosyaları "Kaynaklar"
+        // yerine buraya da yüklerse KAYNAK kartı yine üretilir (canlı ders
+        // kayıtları vb.). Eski araç-yerleşimi kazıması portalın JS
+        // çerçevesine geçmesiyle kör kaldı; iz artık lesson_files'ın
+        // page -> 302 tool -> PagePicker zinciridir.
+        for f in self.lesson_files(site_id).await {
+            if let Some(u) = f.get("url").and_then(Value::as_str) {
+                keys.insert(format!("lb:{u}"), None);
             }
         }
         keys
-    }
-}
-
-/// PagePicker alt sayfalarını ve her alt sayfadaki dosya anahtarlarını toplar.
-/// Lesson Builder kaynaklarının net bir değişim tarihi olmadığından değer None.
-async fn seeds_from_picker(
-    w: &ResourceWatcher,
-    tool_url: &str,
-    keys: &mut std::collections::HashMap<String, Option<String>>,
-) {
-    let Some(picker) = w
-        .get_text(&format!("{tool_url}/PagePicker?source=summary"))
-        .await
-    else {
-        return;
-    };
-    keys.insert(format!("lb:tool:{tool_url}"), None);
-
-    let sub_re = Regex::new(r#"href="([^"]*ShowPage\?[^"]*itemId=(\d+)[^"]*)""#).unwrap();
-    let subs: Vec<(String, String)> = sub_re
-        .captures_iter(&picker)
-        .filter_map(|c| {
-            let href = c[1].replace("&amp;", "&");
-            let full = if href.starts_with("http") {
-                href
-            } else {
-                format!("{BASE}{href}")
-            };
-            Some((full, c[2].to_string()))
-        })
-        .collect();
-
-    for (sub_url, item_id) in subs {
-        keys.insert(format!("lb:page:{item_id}"), None);
-        if let Some(html) = w.get_text(&sub_url).await {
-            let lb_re = Regex::new(r#"href="([^"]*access/lessonbuilder/item/[^"]+)""#).unwrap();
-            for c in lb_re.captures_iter(&html) {
-                let href = c[1].replace("&amp;", "&");
-                keys.insert(format!("lb:{href}"), None);
-            }
-        }
     }
 }
 
@@ -391,6 +520,61 @@ fn content_kind(ty: &str) -> &'static str {
         "MEDYA"
     } else {
         "DOSYA"
+    }
+}
+
+/// Lesson Builder HTML'indeki öge bağlantılarını listeye çevirir.
+fn collect_lb_items(
+    html: &str,
+    anchor_re: &Regex,
+    html_stripper: &Regex,
+    out: &mut Vec<Value>,
+) {
+    for c in anchor_re.captures_iter(html) {
+        let href = c[1].replace("&amp;", "&");
+        let full = if href.starts_with("http") {
+            href.to_string()
+        } else {
+            format!("{BASE}{href}")
+        };
+        let title_html = c.get(2).map(|m| m.as_str()).unwrap_or("");
+        let title = html_stripper
+            .replace_all(title_html, "")
+            .trim()
+            .to_string();
+        let title = if title.is_empty() {
+            "Ders içeriği".to_string()
+        } else {
+            title
+        };
+        // LB baglantisinda uzanti yoktur; tur etiketi basliktan turetilir.
+        let ext = extension_of(&full);
+        let ext = if ext.is_empty() {
+            let t = title.rsplit_once('.');
+            t.map(|(_, e)| format!(".{}", e.to_lowercase()))
+                .unwrap_or_default()
+        } else {
+            ext
+        };
+        out.push(json!({
+            "title": title,
+            "type": "lesson-item",
+            "kind": content_kind(&ext),
+            "size": 0,
+            "modified": Value::Null,
+            "source": "LB",
+            "url": full,
+        }));
+    }
+}
+
+/// URL'den sanal uzantı çıkarır (tür etiketi için; LB'de boyut bilinmez).
+fn extension_of(url: &str) -> String {
+    let last = url.rsplit('/').next().unwrap_or("");
+    let stem = last.split('?').next().unwrap_or("");
+    match stem.rsplit_once('.') {
+        Some((_, ext)) => format!(".{}", ext.to_lowercase()),
+        None => String::new(),
     }
 }
 

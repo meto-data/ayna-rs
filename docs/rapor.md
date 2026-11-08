@@ -383,3 +383,29 @@ takviye olarak kullanılabilir.
   (metin.selayet@ogr.deu.edu.tr), şifre chmod 600 creds dosyasından.
   Not: ogrmail TLS sertifikası geçersiz — okuma istemcisi için
   `danger_accept_invalid_certs` kabul edildi (kurum içi zincir).
+
+
+## Güncelleme (8 Kasım 2026, akşam) — İkinci tur
+
+- **Ders İçerikleri (Lesson Builder) desteği tamamlandı:** eski `tool/...`
+  href kazıması portalın JS çerçevesine geçince kör kalmıştı (öğe 0).
+  Yeni iz: `sitePages` → sayfa 302 yönlendirmesinden tool yerleşimi →
+  `/portal/tool/{id}/` + `PagePicker?source=summary` alt sayfaları →
+  `access/lessonbuilder/item/...` bağlantıları. Canlı ders kayıtları
+  (Finland vision 2030.mp4, RaspberryPi dersleri vb.) artık listede;
+  Kaynak İzleyici'nin KAYNAK kartı LB eklemelerini de yakalar.
+- **İndirme merkezi disk-akışlı ZIP'e geçti:** RAM yerine /tmp birikimi;
+  dosya başına 500 MB / toplam 1 GB sınır (MP4 kayıtlar için), aşanlar
+  ZIP içindeki ATLANANLAR.txt'e yazılır. ZIP adları URL kalıntısı değil,
+  öge başlıklarından (url→başlık haritası, ;jsessionid temizliği).
+  Ölçüm: 2 doküman + 51 MB canlı kayıt = 53.8 MB ZIP / 24-32 sn, RAM sabit.
+- **Google Takvim telefondan bağlanır:** panel Kaynaklar sekmesinde
+  "GOOGLE TAKVİM BAĞLANTISI" kartı — iCal gizli adresini yapıştır →
+  köprü adresi gerçekten VCALENDAR yayınlayıyor mu diye doğrular (15 sn,
+  kötü adrese 400), `data/.calendar_url.json`'a yazar, CALENDAR_SYNC
+  yayınlar; ICS çekimi artık 2 dk TTL önbellekli. Bağlantıyı kopar da
+  yapılabilir. (Doğrulama: kamu iCal akışıyla bağlan/kopar test edildi.)
+- **Mail modülü İİBF kolonu stiline taşındı:** `top_bar` → `top_left`,
+  İİBF'nin altında; aynı kompakt dil (üstbilgi/etiket/opaklıklar), iki
+  temada da nötr beyaz opaklık paleti. Okunmamışlarda İİBF "bright"
+  vurgusu kullanılır.

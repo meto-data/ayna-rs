@@ -2,8 +2,9 @@
 
 /**
  * ==============================================================================
- * DEÜ Akıllı Ayna modülü: MMM-DEU-Mail
- * ogrmail (Roundcube) gelen kutusundan son postaları gösterir.
+ * DEÜ Akıllı Ayna modülü: MMM-DEU-Mail (İİBF kolonu stili)
+ * ogrmail (Roundcube) gelen kutusundan son postaları gösterir; İİBF
+ * duyuru kartının hemen altında, onunla aynı kompakt dilde durur.
  * Gövde asla gösterilmez; yalnız gönderen + konu + kısa tarih.
  * Veri köprüden Socket.IO ile akar (FETCH_MAIL_DATA → MAIL_DATA).
  * ==============================================================================
@@ -16,7 +17,6 @@ Module.register("MMM-DEU-Mail", {
 
 	start () {
 		this.data_ = null;
-		this.authenticated = false;
 		Log.info("[MMM-DEU-Mail] başlatıldı");
 	},
 
@@ -26,7 +26,6 @@ Module.register("MMM-DEU-Mail", {
 
 	notificationReceived (notification, payload) {
 		if (notification === "DEU_AUTH_COMPLETED" || notification === "AUTH_SUCCESS" || notification === "DEU_AUTH_LOGOUT") {
-			this.authenticated = notification !== "DEU_AUTH_LOGOUT";
 			this.fetchData();
 		} else if (notification === "DEU_FORCE_REFRESH") {
 			this.fetchData();
@@ -51,26 +50,29 @@ Module.register("MMM-DEU-Mail", {
 
 	getDom () {
 		const wrapper = document.createElement("div");
-		wrapper.className = "deu-mail";
+		wrapper.className = "deu-mail-container";
 		const d = this.data_ || {};
 		if (!d.success || !d.mails || !d.mails.length) {
 			wrapper.style.display = "none";
 			return wrapper;
 		}
 		const unread = Number(d.unread_count || 0);
+		const badge = this.config.showUnreadBadge && unread > 0
+			? `<span class="deu-mail-count">${unread} OKUNMAMIS</span>`
+			: "";
 		const rows = d.mails.map((m) => `
-			<div class="deu-mail-row">
-				<span class="deu-mail-dot${m.is_new ? " active" : ""}"></span>
-				<div class="deu-mail-body">
-					<div class="deu-mail-subject" title="${this.esc(m.subject)}">${this.esc(m.subject)}</div>
-					<div class="deu-mail-from">${this.esc(m.from_name || m.from_email)} &bull; ${this.esc(m.date)}</div>
+			<div class="deu-mail-item">
+				<div class="deu-mail-title${m.is_new ? " bright" : " dimmed"}" title="${this.esc(m.subject)}">${this.esc(m.subject)}</div>
+				<div class="deu-mail-meta">
+					<span class="deu-mail-from">${this.esc(m.from_name || m.from_email)}</span>
+					<span class="deu-mail-date">&bull; ${this.esc(m.date)}</span>
 				</div>
 			</div>`).join("");
-		const unreadSuffix = this.config.showUnreadBadge && unread > 0 ? ` (${unread} OKUNMAMIS)` : "";
 		wrapper.innerHTML = `
 			<div class="deu-mail-header">
-				<i class="fa-solid fa-envelope deu-mail-icon"></i>
-				<span>SON E-POSTALAR${unreadSuffix}</span>
+				<i class="fa-solid fa-envelope deu-mail-header-icon"></i>
+				<span>SON E-POSTALAR</span>
+				${badge}
 			</div>
 			<div class="deu-mail-list">${rows}</div>
 		`;
