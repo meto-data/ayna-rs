@@ -878,3 +878,17 @@ body.theme-deu-green .deu-terminal-desc {
 @media (prefers-reduced-motion: reduce) {
   .deu-shimmer .deu-shimmer-line { animation: none; opacity: .65; }
 }
+
+
+/* ==================================================================
+   SAYFA GECIS MIKRO-FADE — Navigation gecisi aninda uygular (speed=0),
+   yumusaklik bu tek ateslemeden gelir: JS animasyon donguleri yok,
+   yalnizca kisa bir CSS animasyonu (yazilim boyamada ucuz).
+   ================================================================== */
+@keyframes deu-page-in {
+  from { opacity: 0.3; }
+  to   { opacity: 1; }
+}
+.module.deu-page-in {
+  animation: deu-page-in 220ms ease-out 1 both;
+}

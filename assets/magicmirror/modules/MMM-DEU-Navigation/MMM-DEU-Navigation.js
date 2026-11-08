@@ -504,8 +504,28 @@ Module.register("MMM-DEU-Navigation", {
 		this.isTransitioning = true;
 		this.currentPage = index;
 
-		// 1. Görünürlük matrisini uygula
-		this.applyPageVisibility(this.currentPage, this.config.animationSpeed);
+		// 1. Görünürlük matrisi: MM'nin 600ms'lik JS animasyonu (her modülde
+		// zorlanmış senkron reflow + sürekli opacity kareleri) sayfa geçişini
+		// yazılım boyamada kastırıyordu. Geçiş artık ANLIKTIR (speed=0) ve
+		// yumuşaklık tek seferlik CSS mikro-fade ile (lérekte ~200ms) verilir.
+		this._pageSwitching = true;
+		this.applyPageVisibility(this.currentPage, 0);
+		this._pageSwitching = false;
+		const shown = this._lastShownWrappers || [];
+		for (const el of shown) {
+			if (!el) continue;
+			el.classList.remove("deu-page-in");
+			// reflow kesisi: sınıfı yeniden tetikle
+			void el.offsetWidth;
+			el.classList.add("deu-page-in");
+			el.addEventListener(
+				"animationend",
+				() => el.classList.remove("deu-page-in"),
+				{ once: true }
+			);
+		}
+		// Dalga kanvası geçiş penceresinde çizmesin: işlemci geçişe kalsın.
+		this.canvasHoldUntil = Date.now() + 800;
 
 		// 2. Alt HUD göstergesini güncelle
 		this.updateDom(200);
@@ -554,6 +574,7 @@ Module.register("MMM-DEU-Navigation", {
 			return this.savedSettings.modules[modName] !== false;
 		};
 
+		const justShown = this._pageSwitching ? [] : null;
 		MM.getModules().enumerate((module) => {
 			// Navigasyon göstergesi ve Auth kontrolü
 			if (module.name === "MMM-DEU-Navigation") return;
@@ -610,6 +631,7 @@ Module.register("MMM-DEU-Navigation", {
 			if (shouldShow) {
 				if (module.hidden || isDomHidden) {
 					module.show(speed, () => {}, { force: true });
+					if (justShown) justShown.push(el);
 				}
 			} else {
 				if (!module.hidden || !isDomHidden) {
@@ -617,6 +639,7 @@ Module.register("MMM-DEU-Navigation", {
 				}
 			}
 		});
+		this._lastShownWrappers = justShown || [];
 	},
 
 	/**
@@ -703,6 +726,8 @@ Module.register("MMM-DEU-Navigation", {
 
 		const animate = (now) => {
 			requestAnimationFrame(animate);
+			// Sayfa geçiş penceresinde kanvas susar (Navigation ayarlar).
+			if (this.canvasHoldUntil && Date.now() < this.canvasHoldUntil) return;
 			if (now - lastDraw < FRAME_BUDGET) return;
 			lastDraw = now;
 			// Ekran uyku modundaysa çizmeye gerek yok.
