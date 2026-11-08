@@ -60,6 +60,29 @@ impl CommuteWeatherManager {
 
     pub async fn analyze_status(&self) -> Value {
         let forecast = self.fetch().await;
+        // Veri yoksa "yağış yok (%0)" yalanı söyleme: son bilinen kopyayı
+        // eski-olabilir etiketiyle göster.
+        if forecast.is_none() {
+            let stale = self.cache.lock().unwrap().clone();
+            if let Some((_, mut data)) = stale {
+                data["is_stale"] = json!(true);
+                data["summary"] = json!("Hava verisi güncellenemedi (son bilinen)");
+                data["has_rain"] = json!(false);
+                data["icon"] = json!("fa-cloud-question");
+                return data;
+            }
+            return json!({
+                "success": false,
+                "authenticated": true,
+                "data_available": false,
+                "summary": "Hava verisi alınamadı",
+                "has_rain": false,
+                "icon": "fa-cloud-question",
+                "temperature": Value::Null,
+                "weather_desc": "veri yok",
+                "city": "İzmir",
+            });
+        }
         let now = Local::now();
         let today = now.format("%Y-%m-%d").to_string();
 

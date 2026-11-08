@@ -21,6 +21,9 @@ pub struct TunnelInfo {
 pub struct AppState {
     pub cfg: AppConfig,
     pub settings: RwLock<Value>,
+    /// Ayarlar oku-değiştir-yaz döngüsünü serileştirir: WS sayfa değişimi ile
+    /// REST yaması eşzamanlı gelirse son yazan kazanmaz, ikisi de korunur.
+    pub settings_write: std::sync::Mutex<()>,
     pub auth: Arc<AuthService>,
     pub tunnel: RwLock<TunnelInfo>,
     pub bridge_tx: broadcast::Sender<Value>,
@@ -45,6 +48,7 @@ impl AppState {
         Arc::new(Self {
             cfg,
             settings: RwLock::new(settings),
+            settings_write: std::sync::Mutex::new(()),
             auth,
             tunnel: RwLock::new(TunnelInfo {
                 public_url: None,
@@ -61,6 +65,10 @@ impl AppState {
 
     pub fn settings(&self) -> Value {
         self.settings.read().unwrap().clone()
+    }
+
+    pub fn settings_write_lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.settings_write.lock().unwrap()
     }
 
     pub fn set_settings(&self, value: Value) {

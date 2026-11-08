@@ -759,6 +759,8 @@ async fn update_mirror_config(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
 ) -> Response {
+    // Oku-değiştir-yaz kilidi: eşzamanlı WS/REST yamaları çakışmasın.
+    let _rw = state.settings_write_lock();
     let keys = patch_keys(&body);
     let current = apply_settings_patch(&state.cfg, &body);
     state.set_settings(current.clone());
@@ -772,12 +774,16 @@ async fn update_mirror_config(
 }
 
 async fn reset_mirror_config(State(state): State<Arc<AppState>>) -> Json<Value> {
-    let defaults = reset_settings(&state.cfg);
-    state.set_settings(defaults.clone());
+    let defaults = {
+        let _rw = state.settings_write.lock().unwrap();
+        let d = reset_settings(&state.cfg);
+        state.set_settings(d.clone());
+        d
+    };
     state.broadcast(json!({
         "event": "SETTINGS_SYNC",
         "type": "SETTINGS_SYNC",
-        "payload": defaults,
+        "payload": defaults.clone(),
     }));
     Json(json!({"status": "ok", "settings": defaults}))
 }
