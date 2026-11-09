@@ -171,6 +171,10 @@ Module.register("MMM-DEU-Grades", {
 			currentRows = `<div class="deu-grades-empty dimmed xsmall">Aktif dönem ders kaydı bulunamadı.</div>`;
 		} else {
 			currentCourses.forEach((c) => {
+				const le = c.latest_exam || null;
+				const fallback = [c.final, c.arasinav, c.butunleme].find(value => value != null && value !== "" && value !== "-" && value !== "—");
+				const badgeVal = le ? le.score : (fallback || "—");
+				const kindLabel = le ? le.kind : "";
 				currentRows += `
 					<div class="deu-grades-course-row">
 						<div class="deu-course-info">
@@ -178,7 +182,8 @@ Module.register("MMM-DEU-Grades", {
 							<span class="deu-course-title bright">${c.title}</span>
 						</div>
 						<div class="deu-course-eval">
-							<span class="deu-course-badge">Durum: ${c.durum || "Alıyor"}</span>
+							${kindLabel ? `<span class="deu-course-exam-kind dimmed xsmall">${kindLabel}</span>` : ""}
+							<span class="deu-course-badge bright">${badgeVal}</span>
 						</div>
 					</div>
 				`;

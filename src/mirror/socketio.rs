@@ -34,8 +34,11 @@ impl EngineSession {
     }
 
     pub fn push(&self, packet: String) {
+        if self.closed.load(Ordering::Relaxed) {
+            return;
+        }
         self.packets.lock().unwrap().push_back(packet);
-        self.notify.notify_waiters();
+        self.notify.notify_one();
     }
 
     fn drain_payload(&self) -> String {
@@ -61,7 +64,7 @@ impl EngineSession {
 
     fn close(&self) {
         self.closed.store(true, Ordering::Relaxed);
-        self.notify.notify_waiters();
+        self.notify.notify_one();
     }
 }
 
@@ -160,12 +163,12 @@ async fn engine_get(
     // Poll requests may come with a body-less GET; wait briefly for events.
     let deadline = Instant::now() + Duration::from_secs(25);
     loop {
-        if !session.is_empty() {
-            return text_response(session.drain_payload());
-        }
         if session.closed.load(Ordering::Relaxed) {
             io.sessions.lock().unwrap().remove(sid);
             return (StatusCode::BAD_REQUEST, "Session closed").into_response();
+        }
+        if !session.is_empty() {
+            return text_response(session.drain_payload());
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -207,6 +210,9 @@ async fn handle_engine_packet(io: &Arc<SocketIoState>, session: &Arc<EngineSessi
     let Some(kind) = chars.next() else {
         return;
     };
+    if session.closed.load(Ordering::Relaxed) {
+        return;
+    }
     match kind {
         '1' => session.close(),
         '2' => session.push("3".to_string()),
@@ -259,7 +265,15 @@ async fn handle_socketio_packet(io: &Arc<SocketIoState>, session: &Arc<EngineSes
             if let Some(arr) = payload.as_array() {
                 if let Some(name) = arr.first().and_then(Value::as_str) {
                     let body = arr.get(1).cloned().unwrap_or(json!({}));
-                    handle_notification(io, session, &namespace, name, body).await;
+                    // Socket.IO multiplexes every module over one Engine.IO POST.
+                    // Acknowledge the event immediately; slow university requests
+                    // must not hold up the transport or unrelated card requests.
+                    let io = io.clone();
+                    let session = session.clone();
+                    let name = name.to_owned();
+                    tokio::spawn(async move {
+                        handle_notification(&io, &session, &namespace, &name, body).await;
+                    });
                 }
             }
         }
@@ -416,4 +430,31 @@ fn text_response(body: String) -> Response {
         body,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn packet_arriving_before_wait_preserves_wakeup() {
+        let session = EngineSession::new();
+        // Producer runs between the poll's empty check and its first await.
+        assert!(session.is_empty());
+        session.push("42[\"data\",{}]".into());
+        tokio::time::timeout(Duration::from_millis(100), session.notify.notified())
+            .await
+            .expect("packet wakeup must not be lost");
+        assert_eq!(session.drain_payload(), "42[\"data\",{}]");
+    }
+
+    #[tokio::test]
+    async fn closing_before_wait_preserves_wakeup() {
+        let session = EngineSession::new();
+        session.close();
+        tokio::time::timeout(Duration::from_millis(100), session.notify.notified())
+            .await
+            .expect("close wakeup must not be lost");
+        assert!(session.closed.load(Ordering::Relaxed));
+    }
 }

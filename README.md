@@ -3,8 +3,8 @@
 Orijinal `deu-IoT` projesindeki **FastAPI köprüsü + Node MagicMirror sunucusu** ikilisinin
 tek bir Rust binary'ye indirgenmiş hâli. Orijinal projeye **dokunmaz**; `assets/` altındaki
 kendi MagicMirror kopyasından (`assets/magicmirror`) ve kendi veri klasöründen (`data/`) çalışır.
-HTML/CSS/JS tek bayt bile değiştirilmeden, birebir kullanılır — yalnızca Python ve Node
-katmanı Rust ile değiştirilmiştir.
+MagicMirror varlıkları `assets/` altında tutulur; özel DEÜ modülleri Rust
+köprüsüyle birlikte geliştirilir.
 
 ## Betikler
 
@@ -122,3 +122,13 @@ Asıl RAM kazancı bu projenin arka ucundadır (Python+Node ~200 MB → tek Rust
   `data/.attendance.json` kalışı kullanılır (orijinal de benzer davranır).
 - Bu makine gibi dar RAM'li sistemlerde `cargo build -j2` önerilir; tam paralıl derleme
   bellek baskını büyütür.
+
+## Durum geçişleri ve doğrulama
+
+Oturum, tünel, navigasyon, önbellek ve arayüz geçişlerinin kaynak haritası ve
+uyumluluk kuralları: [docs/state-machines.md](docs/state-machines.md).
+
+```sh
+cargo test --locked -j 2
+node --test tests/auth-transitions.cjs
+```

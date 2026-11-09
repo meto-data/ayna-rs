@@ -232,42 +232,6 @@ Module.register("MMM-DEU-Sakai", {
 		}
 
 		// ----------------------------------------------------------------------
-		// 3. BÖLÜM: GÜNÜN AJANDASI & GOOGLE TAKVİM (PAZARTESİ DERSLERİ ALTINDA)
-		// ----------------------------------------------------------------------
-		const calSection = document.createElement("div");
-		calSection.className = "deu-sk-section deu-sk-cal-section";
-
-		const calCount = this.calendarEvents ? this.calendarEvents.length : 0;
-		const calHeader = document.createElement("div");
-		calHeader.className = "deu-sk-header";
-		calHeader.innerHTML = `<span><i class="fa fa-calendar-day deu-sk-icon-accent"></i> ${this.targetDayName.toUpperCase()} AJANDASI & TAKVİM</span><span class="deu-sk-count">${calCount} Etkinlik</span>`;
-		calSection.appendChild(calHeader);
-
-		const calList = document.createElement("div");
-		calList.className = "deu-sk-list";
-
-		if (!this.calendarEvents || this.calendarEvents.length === 0) {
-			calList.innerHTML = `<div class="deu-sk-empty dimmed xsmall">Planlanmış takvim etkinliği bulunmuyor • Senkronize</div>`;
-		} else {
-			this.calendarEvents.slice(0, 3).forEach((ev) => {
-				const evItem = document.createElement("div");
-				evItem.className = "deu-sk-item deu-sk-cal-item";
-
-				evItem.innerHTML = `
-					<div class="deu-sk-left">
-						<span class="deu-sk-title bright small">${ev.title}</span>
-						${ev.description ? `<span class="deu-sk-course dimmed xsmall">${ev.description}</span>` : ""}
-					</div>
-					<div class="deu-sk-right">
-						<span class="deu-sk-time bright xsmall">${ev.time_range}</span>
-					</div>
-				`;
-				calList.appendChild(evItem);
-			});
-		}
-		calSection.appendChild(calList);
-		wrapper.appendChild(calSection);
-
 		return wrapper;
 	}
 });

@@ -452,14 +452,25 @@ impl DebisClient {
                 html = Some(res.text().await.unwrap_or_default());
             }
         }
-        let html = match html {
-            Some(h) => h,
-            None => match fs::read_to_string(&self.fallback_file) {
-                Ok(h) => h,
-                Err(_) => return Vec::new(),
-            },
-        };
-        self.parse_schedule_html(&html)
+        self.schedule_from_response(html.as_deref())
+    }
+
+    fn schedule_from_response(&self, html: Option<&str>) -> Vec<ScheduleItem> {
+        if let Some(html) = html {
+            let schedule = self.parse_schedule_html(html);
+            if !schedule.is_empty() {
+                return schedule;
+            }
+        }
+        // Expired DEBİS sessions often return a successful HTTP login page.
+        // A 200 response without a timetable must also use the local copy.
+        let schedule = fs::read_to_string(&self.fallback_file)
+            .map(|html| self.parse_schedule_html(&html))
+            .unwrap_or_default();
+        if !schedule.is_empty() {
+            tracing::warn!("[DEBİS] canlı ders programı yok; yerel program kullanılıyor");
+        }
+        schedule
     }
 
     fn parse_schedule_html(&self, html: &str) -> Vec<ScheduleItem> {
@@ -641,78 +652,51 @@ impl DebisClient {
     }
 
     pub async fn get_grades(&self) -> Vec<GradeDetail> {
-        let Ok(res) = self
-            .http
-            .get(GRADES_SUMMARY_URL)
-            .timeout(self.timeout)
-            .send()
-            .await
-        else {
-            return Vec::new();
+        let Ok(res) = self.http.get(GRADES_OLD_URL).send().await else { return Vec::new(); };
+        let text = String::from_utf8_lossy(&res.bytes().await.unwrap_or_default()).into_owned();
+        let periods = {
+        let doc = Html::parse_document(&text);
+        let selector = Selector::parse("select[name=ogretim_donemi_id] option").unwrap();
+        let periods: Vec<(String, String)> = doc.select(&selector).filter_map(|o| {
+            let value = o.value().attr("value")?;
+            if value.is_empty() { return None; }
+            Some((value.to_string(), text_with_spaces(o)))
+        }).collect();
+        periods
         };
-        let text = res.text().await.unwrap_or_default();
-        let mut grades = parse_grades_html(&text);
-        self.enrich_active_grades(&mut grades).await;
-        grades
-    }
-
-    async fn enrich_active_grades(&self, grades: &mut [GradeDetail]) {
-        if !grades.iter().any(|g| g.donem.contains("Aktif")) {
-            return;
-        }
-        let Ok(res) = self
-            .http
-            .post(GRADES_OLD_URL)
-            .form(&[("ogretim_donemi_id", "333")])
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-        else {
-            return;
-        };
-        let text = res.text().await.unwrap_or_default();
-        let options = parse_grade_options(&text);
-
-        for (value, opt_text) in options {
-            let Some(target_idx) = grades.iter().position(|g| {
-                g.donem.contains("Aktif")
-                    && !g.ders_kodu.is_empty()
-                    && opt_text.contains(&g.ders_kodu)
-            }) else {
-                continue;
-            };
-
-            let Ok(c_res) = self
-                .http
-                .post(GRADES_OLD_URL)
-                .form(&[("ogretim_donemi_id", "333"), ("ders", value.as_str())])
-                .timeout(Duration::from_secs(5))
-                .send()
-                .await
-            else {
-                continue;
-            };
-            let c_text = c_res.text().await.unwrap_or_default();
-            for (eval_type, date_info, avg, score) in parse_grade_rows(&c_text) {
-                if date_info.contains("İLAN EDİLMEMİŞ") || score.is_empty() {
-                    continue;
+        let mut grades = Vec::new();
+        for (index, (period, label)) in periods.iter().enumerate() {
+            let Ok(res) = self.http.post(GRADES_OLD_URL).form(&[("ogretim_donemi_id", period.as_str())]).send().await else { continue; };
+            let html = String::from_utf8_lossy(&res.bytes().await.unwrap_or_default()).into_owned();
+            for (value, title) in parse_grade_options(&html) {
+                let Some((prefix, name)) = title.split_once(' ') else { continue; };
+                let Some((number, name)) = name.split_once(' ') else { continue; };
+                let code = format!("{prefix} {number}");
+                let fields: Vec<_> = value.split('_').collect();
+                let letter = fields.get(1).filter(|x| !x.is_empty()).map(|x| x.to_string());
+                let exempt = value.starts_with("M_");
+                let mut grade = GradeDetail {
+                    ders_kodu: code, ders_adi: name.to_string(),
+                    donem: if index == 0 { format!("{label} (Aktif)") } else { label.clone() },
+                    durum: if exempt { "Muaf".into() } else if letter.is_some() { "Tamamlandı".into() } else { "Alıyor".into() },
+                    harf_notu: letter, ..Default::default()
+                };
+                if index == 0 && !exempt {
+                    if let Ok(res) = self.http.post(GRADES_OLD_URL).form(&[("ogretim_donemi_id", period.as_str()), ("ders", value.as_str()), ("relative", "../../../"), ("ogrenci_no", self.student_info().ogrenci_no.as_str()), ("liste", "")]).send().await {
+                        for (kind, date, _, score) in parse_grade_rows(&String::from_utf8_lossy(&res.bytes().await.unwrap_or_default()).into_owned()) {
+                            if date.contains("İLAN EDİLMEMİŞ") || score.is_empty() { continue; }
+                            let kind = tr_lower(&kind);
+                            if kind.contains("arasinav") || kind.contains("ara sinav") { grade.arasinav = Some(score); }
+                            else if kind.contains("yariyiliçi") || kind.contains("yariyil içi") { grade.yariyilici = Some(score); }
+                            else if kind.contains("yariyilsonu sinav") { grade.final_ = Some(score); }
+                            else if kind.contains("bütünleme notu") { grade.butunleme = Some(score); }
+                        }
+                    }
                 }
-                let g = &mut grades[target_idx];
-                let eval_type = tr_lower(&eval_type);
-                if eval_type.contains("ara sınav") || eval_type.contains("arasınav") {
-                    g.arasinav = Some(score);
-                } else if eval_type.contains("yarıyıl içi") || eval_type.contains("yariyilici") {
-                    g.yariyilici = Some(score);
-                } else if eval_type.contains("yarıyılsonu") || eval_type.contains("final") {
-                    g.final_ = Some(score);
-                } else if eval_type.contains("bütünleme") {
-                    g.butunleme = Some(score);
-                }
-                if !avg.is_empty() && g.ortalama.is_none() {
-                    g.ortalama = Some(avg);
-                }
+                grades.push(grade);
             }
         }
+        grades
     }
 
     pub async fn get_cafeteria_menu(&self) -> CafeteriaMenu {
@@ -1217,5 +1201,35 @@ pub fn match_food_icon(dish_name: &str) -> &'static str {
         "fa-solid fa-utensils"
     } else {
         "fa-solid fa-plate-wheat"
+    }
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+
+    #[test]
+    fn login_page_and_network_failure_use_saved_timetable() {
+        let dir = std::env::temp_dir().join(format!("ayna-schedule-{}", uuid::Uuid::new_v4()));
+        let cfg = AppConfig { data_dir: dir, ..AppConfig::from_env() };
+        let client = DebisClient::new(&cfg);
+        let expected = client.parse_schedule_html(include_str!("../../assets/dersprogram.html"));
+        assert!(!expected.is_empty(), "saved timetable must contain courses");
+        for html in [None, Some("<html><form id='kc-form-login'>Login</form></html>"), Some("")] {
+            let items = client.schedule_from_response(html);
+            assert_eq!(items.len(), expected.len());
+            assert_eq!(items[0].ders_adi, expected[0].ders_adi);
+        }
+    }
+
+    #[test]
+    fn live_timetable_takes_precedence_over_local_copy() {
+        let dir = std::env::temp_dir().join(format!("ayna-schedule-{}", uuid::Uuid::new_v4()));
+        let cfg = AppConfig { data_dir: dir, ..AppConfig::from_env() };
+        let client = DebisClient::new(&cfg);
+        let html = "<table><tr><th>SAAT</th><th>PAZARTESI</th><th>SALI</th><th>CARSAMBA</th><th>PERSEMBE</th><th>CUMA</th></tr><tr><td>09:00 - 10:00</td><td>TEST 101-Canli Ders</td></tr></table>";
+        let items = client.schedule_from_response(Some(html));
+        assert_eq!(items.len(), 1);
+        assert!(items[0].ders_adi.contains("TEST 101"));
     }
 }

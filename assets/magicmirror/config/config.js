@@ -57,6 +57,14 @@ let config = {
 			}
 		},
 		{
+			module: "MMM-DEU-Mail",
+			position: "top_right",
+			config: {
+				maxMails: 3,
+				showUnreadBadge: true
+			}
+		},
+		{
 			module: "MMM-DEU-Schedule",
 			position: "top_right",
 			config: {
@@ -77,14 +85,7 @@ let config = {
 				maxItems: 5
 			}
 		},
-		{
-			module: "MMM-DEU-Mail",
-			position: "top_left",
-			config: {
-				maxMails: 3,
-				showUnreadBadge: true
-			}
-		},
+
 		{
 			module: "MMM-DEU-Messages",
 			position: "top_left",

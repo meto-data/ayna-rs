@@ -1,6 +1,5 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -23,14 +22,29 @@ use crate::clients::lessons::LessonTracker;
 use crate::clients::mail::OgrMailClient;
 use crate::clients::messages::SakaiMessageManager;
 use crate::clients::resources::ResourceWatcher;
-use tracing::info;
 use crate::clients::sakai::SakaiClient;
 use crate::clients::weather::CommuteWeatherManager;
 use crate::config::AppConfig;
+use tracing::info;
+
+/// Wire values stay compatible with the existing mirror and mobile panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AuthPhase {
+    WaitingDebis,
+    WaitingSakai,
+    Completed,
+}
+
+impl AuthPhase {
+    pub fn is_authenticated(self) -> bool {
+        self == Self::Completed
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthStatus {
-    pub status: String,
+    pub status: AuthPhase,
     pub student_name: String,
     pub student_no: String,
     pub email: String,
@@ -43,7 +57,7 @@ pub struct AuthStatus {
 impl Default for AuthStatus {
     fn default() -> Self {
         Self {
-            status: "WAITING_DEBIS".into(),
+            status: AuthPhase::WaitingDebis,
             student_name: String::new(),
             student_no: String::new(),
             email: String::new(),
@@ -73,7 +87,7 @@ pub struct AuthService {
     token: RwLock<String>,
     academic_cache: Mutex<Option<(Instant, Value)>>,
     session_check: Mutex<Option<(Instant, bool)>>,
-    session_check_running: AtomicBool,
+    session_check_inflight: tokio::sync::Mutex<()>,
     // Tek-ucus (singleflight) + kisa TTL: ayna modulleri, on-isitma ve REST
     // ayni andan ayni agir kaynagi istediginde tek ag kazimasi yapilir.
     schedule_cache: Mutex<Option<(Instant, Value)>>,
@@ -128,7 +142,7 @@ impl AuthService {
             exams_inflight: tokio::sync::Mutex::new(()),
             academic_inflight: tokio::sync::Mutex::new(()),
             session_check: Mutex::new(None),
-            session_check_running: AtomicBool::new(false),
+            session_check_inflight: tokio::sync::Mutex::new(()),
         };
         let arc = Arc::new(svc);
         arc.seed_state_from_sessions();
@@ -144,7 +158,7 @@ impl AuthService {
         let info = self.debis.student_info();
         let user = self.sakai.user();
         let mut st = self.state.write().unwrap();
-        st.status = "COMPLETED".into();
+        st.status = AuthPhase::Completed;
         st.student_name = if !info.ad_soyad.is_empty() {
             info.ad_soyad.clone()
         } else {
@@ -166,7 +180,7 @@ impl AuthService {
     }
 
     pub fn is_authenticated(&self) -> bool {
-        self.state.read().unwrap().status == "COMPLETED"
+        self.state.read().unwrap().status.is_authenticated()
     }
 
     pub fn token(&self) -> String {
@@ -178,7 +192,7 @@ impl AuthService {
         *self.token.write().unwrap() = new.clone();
         {
             let mut st = self.state.write().unwrap();
-            st.status = "WAITING_DEBIS".into();
+            st.status = AuthPhase::WaitingDebis;
             st.error_msg.clear();
             st.debis_logged_in = false;
             st.sakai_logged_in = false;
@@ -196,7 +210,7 @@ impl AuthService {
         // güncel token geçerlidir — eski token'lar logout'ta ölür.
         {
             let st = self.state.read().unwrap();
-            if st.status == "WAITING_DEBIS" || st.status == "WAITING_SAKAI" {
+            if matches!(st.status, AuthPhase::WaitingDebis | AuthPhase::WaitingSakai) {
                 return true;
             }
         }
@@ -288,15 +302,10 @@ impl AuthService {
     }
 
     pub async fn check_existing_sessions(&self, force: bool) -> bool {
-        // Tek-uçuş guard'ı: paralel çağrılar ikinci bir ağ sorgusu başlatmaz,
-        // mevcut kimlik durumunu okuyarak döner. Böylece "kontrol sürerken
-        // false görünme" (stampede) hatası ortadan kalkar.
-        if self.session_check_running.swap(true, Ordering::SeqCst) {
-            return self.is_authenticated();
-        }
-        let result = self.check_existing_sessions_inner(force).await;
-        self.session_check_running.store(false, Ordering::SeqCst);
-        result
+        // Await the actual result instead of returning an unverified auth flag.
+        // Dropping/cancelling this future releases the guard automatically.
+        let _guard = self.session_check_inflight.lock().await;
+        self.check_existing_sessions_inner(force).await
     }
 
     async fn check_existing_sessions_inner(&self, force: bool) -> bool {
@@ -320,7 +329,7 @@ impl AuthService {
         if result {
             let info = self.debis.student_info();
             let mut st = self.state.write().unwrap();
-            st.status = "COMPLETED".into();
+            st.status = AuthPhase::Completed;
             st.debis_logged_in = debis_ok;
             st.sakai_logged_in = sakai_ok;
             st.student_name = if !info.ad_soyad.is_empty() {
@@ -375,6 +384,13 @@ impl AuthService {
         }
     }
 
+    fn invalidate_data_caches(&self) {
+        self.academic_cache.lock().unwrap().take();
+        self.schedule_cache.lock().unwrap().take();
+        self.assignments_cache.lock().unwrap().take();
+        self.session_check.lock().unwrap().take();
+    }
+
     pub async fn logout(&self) {
         self.deysis.mark_logged_out();
         self.debis.logout().await;
@@ -382,9 +398,7 @@ impl AuthService {
         self.debis.jar.clear();
         self.sakai.jar.clear();
         clear_saved_credentials(&self.cfg);
-        self.academic_cache.lock().unwrap().take();
-        self.schedule_cache.lock().unwrap().take();
-        self.assignments_cache.lock().unwrap().take();
+        self.invalidate_data_caches();
         for name in [
             ".debis_session.json",
             "sakai_session.json",
@@ -536,11 +550,12 @@ impl AuthService {
 
         {
             let mut st = self.state.write().unwrap();
-            st.status = "COMPLETED".into();
+            st.status = AuthPhase::Completed;
             st.completed_at = Some(Local::now().format("%H:%M:%S").to_string());
             st.error_msg.clear();
         }
         self.save_sakai_creds(&st_no, p);
+        self.invalidate_data_caches();
         (true, success_msg)
     }
 
@@ -588,10 +603,11 @@ impl AuthService {
         {
             let mut st = self.state.write().unwrap();
             st.sakai_logged_in = true;
-            st.status = "COMPLETED".into();
+            st.status = AuthPhase::Completed;
             st.completed_at = Some(Local::now().format("%H:%M:%S").to_string());
             st.error_msg.clear();
         }
+        self.invalidate_data_caches();
         (true, "Sakai eşleştirmesi tamamlandı!".into())
     }
 
@@ -767,10 +783,11 @@ impl AuthService {
 
         let grades: Vec<GradeDetail> = self.debis.get_grades().await;
         let mut current = Vec::new();
+        let mut current_src: Vec<&GradeDetail> = Vec::new();
         let mut completed = Vec::new();
         for g in &grades {
             let title = title_case(&g.ders_adi);
-            if g.durum.contains("Alıyor") || g.harf_notu.is_none() {
+            if g.donem.contains("(Aktif)") && g.durum == "Alıyor" {
                 current.push(json!({
                     "code": g.ders_kodu,
                     "title": title,
@@ -778,8 +795,9 @@ impl AuthService {
                     "final": g.final_.clone().unwrap_or_else(|| "-".into()),
                     "butunleme": g.butunleme.clone().unwrap_or_else(|| "-".into()),
                     "harf_notu": g.harf_notu.clone().unwrap_or_else(|| "-".into()),
-                    "durum": "Alıyor",
+                    "durum": g.durum,
                 }));
+                current_src.push(g);
             } else {
                 completed.push(json!({
                     "code": g.ders_kodu,
@@ -790,42 +808,73 @@ impl AuthService {
             }
         }
 
-        if current.is_empty() {
-            let sched = self.get_formatted_schedule().await;
-            let mut seen = HashSet::new();
-            if let Some(days) = sched.get("days").and_then(Value::as_array) {
-                for day in days {
-                    if let Some(courses) = day.get("courses").and_then(Value::as_array) {
-                        for c in courses {
-                            let code = c.get("code").and_then(Value::as_str).unwrap_or("");
-                            let title = c.get("title").and_then(Value::as_str).unwrap_or("");
-                            if !code.is_empty() && seen.insert(code.to_string()) {
-                                current.push(json!({
-                                    "code": code,
-                                    "title": title_case(title),
-                                    "arasinav": "-",
-                                    "final": "-",
-                                    "butunleme": "-",
-                                    "harf_notu": "-",
-                                    "durum": "Alıyor",
-                                }));
-                            }
-                        }
+        // Sınav notlarını aktif derslerle eşleştir: önce ders koduyla, tutmazsa
+        // ders adının normalize edilmiş benzerliğiyle (>=0.90 tam, >=0.80 fuzzy).
+        let exam_pool: Vec<&GradeDetail> = grades
+            .iter()
+            .filter(|g| {
+                g.arasinav.is_some()
+                    || g.yariyilici.is_some()
+                    || g.final_.is_some()
+                    || g.butunleme.is_some()
+            })
+            .collect();
+        for (i, g) in current_src.iter().enumerate() {
+            let mut best: Option<(&GradeDetail, f64, bool)> = None; // (grade, ratio, kod_eslesti)
+            for p in &exam_pool {
+                let (ratio, by_code) = if normalize_course_code(&p.ders_kodu)
+                    == normalize_course_code(&g.ders_kodu)
+                {
+                    (1.0, true)
+                } else {
+                    (name_similarity(&p.ders_adi, &g.ders_adi), false)
+                };
+                let better = match &best {
+                    None => true,
+                    Some((_, br, bc)) => ratio > *br || (ratio == *br && by_code && !bc),
+                };
+                if better {
+                    best = Some((p, ratio, by_code));
+                }
+            }
+            let Some((p, ratio, by_code)) = best else { continue };
+            if ratio < 0.80 {
+                continue;
+            }
+            let match_kind = if by_code {
+                "code"
+            } else if ratio >= 0.90 {
+                "exact"
+            } else {
+                "fuzzy"
+            };
+            // En son sınav: kronolojik sıra wholeleme > final > yariyil ici > arasinav
+            let latest_kinds: [(&str, &Option<String>); 4] = [
+                ("BÜTÜNLEME", &p.butunleme),
+                ("FİNAL", &p.final_),
+                ("YARIYIL İÇİ", &p.yariyilici),
+                ("ARASINAV", &p.arasinav),
+            ];
+            let latest = latest_kinds.iter().find(|(_, s)| s.is_some());
+            if let Some((kind, score)) = latest {
+                current[i]["latest_exam"] = json!({
+                    "kind": kind,
+                    "score": score,
+                    "ratio": (ratio * 100.0).round() / 100.0,
+                    "match": match_kind,
+                });
+            }
+            for (field, src) in [
+                ("arasinav", &p.arasinav),
+                ("final", &p.final_),
+                ("butunleme", &p.butunleme),
+            ] {
+                if current[i][field] == "-" {
+                    if let Some(s) = src {
+                        current[i][field] = json!(s);
                     }
                 }
             }
-        }
-
-        if completed.is_empty() {
-            completed = vec![
-                json!({"code": "YBS 1003", "title": "Algoritma ve Programlama I", "harf_notu": "AA", "durum": "Geçti"}),
-                json!({"code": "YBS 1004", "title": "Algoritma ve Programlama II", "harf_notu": "AA", "durum": "Geçti"}),
-                json!({"code": "YBS 2005", "title": "Veri Yapıları ve Nesne Yönelimli Programlama", "harf_notu": "BA", "durum": "Geçti"}),
-                json!({"code": "YBS 2011", "title": "Veritabanı Yönetim Sistemleri", "harf_notu": "AA", "durum": "Geçti"}),
-                json!({"code": "YBS 2014", "title": "Web Tabanlı Uygulama Geliştirme", "harf_notu": "AA", "durum": "Geçti"}),
-                json!({"code": "MAT 1071", "title": "Matematik I", "harf_notu": "BA", "durum": "Geçti"}),
-                json!({"code": "IST 2001", "title": "İstatistik I", "harf_notu": "BB", "durum": "Geçti"}),
-            ];
         }
 
         result["current_courses"] = json!(current);
@@ -1010,7 +1059,17 @@ impl AuthService {
             .iter()
             .map(|c| (c.id.clone(), c.title.clone()))
             .collect();
-        self.lessons.refresh_if_stale(&site_refs).await;
+        // Calendar discovery and material crawling are supplemental work.
+        // Keep them off the first assignment/message response path.
+        let lessons = self.lessons.clone();
+        let resources = self.resources.clone();
+        let scan_sites = site_refs.clone();
+        tokio::spawn(async move {
+            tokio::join!(
+                lessons.refresh_if_stale(&scan_sites),
+                resources.scan(&scan_sites),
+            );
+        });
 
         let mut course_map: BTreeMap<String, String> = BTreeMap::new();
         for c in &courses {
@@ -1372,7 +1431,6 @@ impl AuthService {
         // Kaynak Izleyici (10 dk tarama kelepçeli): yeni materyaller kalıcı
         // uyarı dosyasına yazilir; her havuz kuruluşunda gecerli kartlar okunur.
         {
-            let _ = self.resources.scan(&site_refs).await;
             for card in self.resources.active_alerts() {
                 messages.push(card);
             }
@@ -1604,6 +1662,105 @@ fn format_date_tr(epoch: i64) -> String {
     }
 }
 
+/// Ders kodunu karşılaştırma için normalize eder: "YBS 3023" -> "ybs3023"
+fn normalize_course_code(code: &str) -> String {
+    code.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+/// Ders adını karşılaştırma için normalize eder: küçük harf (Türkçe İ -> i),
+/// alfabede olmayan karakterler elenir, boşluklar tekilleştirilir.
+fn normalize_course_name(name: &str) -> String {
+    // Türkçe karakterleri ASCII karşılığına katla: ı/i, ğ/g, ş/s ...
+    let folded: String = name
+        .chars()
+        .map(|c| match c {
+            'İ' | 'ı' => 'i',
+            'ç' | 'Ç' => 'c',
+            'ğ' | 'Ğ' => 'g',
+            'ö' | 'Ö' => 'o',
+            'ş' | 'Ş' => 's',
+            'ü' | 'Ü' => 'u',
+            'â' | 'Â' => 'a',
+            'î' | 'Î' => 'i',
+            'û' | 'Û' => 'u',
+            other => other,
+        })
+        .collect::<String>()
+        .to_lowercase();
+    let filtered: String = folded
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect();
+    filtered
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn levenshtein(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut curr = vec![0usize; b.len() + 1];
+    for (i, ca) in a.iter().enumerate() {
+        curr[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cost = if ca == cb { 0 } else { 1 };
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[b.len()]
+}
+
+/// 0.0..1.0 arası benzerlik: Levenshtein oranı ile kelime-kesişimi
+/// (Jaccard) oranının maksimumu.
+fn name_similarity(a: &str, b: &str) -> f64 {
+    let na = normalize_course_name(a);
+    let nb = normalize_course_name(b);
+    if na.is_empty() || nb.is_empty() {
+        return 0.0;
+    }
+    if na == nb {
+        return 1.0;
+    }
+    let max_len = na.chars().count().max(nb.chars().count());
+    let lev_ratio = (max_len - levenshtein(&na, &nb)) as f64 / max_len as f64;
+    let ta: std::collections::HashSet<&str> = na.split_whitespace().collect();
+    let tb: std::collections::HashSet<&str> = nb.split_whitespace().collect();
+    let inter = ta.intersection(&tb).count();
+    let union = ta.union(&tb).count();
+    let jac = if union == 0 { 0.0 } else { inter as f64 / union as f64 };
+    lev_ratio.max(jac)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn benzerlik_esikleri() {
+        // Tam eşleşme
+        assert!((name_similarity("Bilişimsel Sistemler Analizi", "Bilişimsel Sistemler Analizi") - 1.0).abs() < 1e-9);
+        // Küçük harf / boşluk / İ farkı -> yüksek benzerlik (>=0.90)
+        let r = name_similarity("İşletme Bilimi", "işletme bilimi");
+        assert!(r >= 0.90, "r={r}");
+        // Aksan farkı yok sayılır -> çok yüksek
+        let r = name_similarity("Bilgisayar Donanımı", "Bilgisayar Donanimi");
+        assert!(r >= 0.95, "r={r}");
+        // Kısmi eşleşme (0.80..0.90 fuzzy bant)
+        let r = name_similarity("Beden Eğitimi I", "Beden Eğitimi");
+        assert!((0.80..0.90).contains(&r), "r={r}");
+        // Alakasız -> düşük
+        let r = name_similarity("Beden Eğitimi I", "Hukukun Temel Kavramları");
+        assert!(r < 0.80, "r={r}");
+        assert_eq!(normalize_course_code("YBS 3023"), "ybs3023");
+    }
+}
+
 fn title_case(input: &str) -> String {
     input
         .split_whitespace()
@@ -1720,4 +1877,73 @@ fn split_course_name(name: &str) -> (String, String) {
         }
     }
     (String::new(), name.to_string())
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::*;
+
+    #[test]
+    fn auth_wire_contract_is_unchanged() {
+        for (phase, wire) in [
+            (AuthPhase::WaitingDebis, "WAITING_DEBIS"),
+            (AuthPhase::WaitingSakai, "WAITING_SAKAI"),
+            (AuthPhase::Completed, "COMPLETED"),
+        ] {
+            assert_eq!(serde_json::to_value(phase).unwrap(), json!(wire));
+            assert_eq!(
+                serde_json::from_value::<AuthPhase>(json!(wire)).unwrap(),
+                phase
+            );
+            assert_eq!(phase.is_authenticated(), wire == "COMPLETED");
+        }
+        assert!(!AuthStatus::default().status.is_authenticated());
+    }
+}
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    use axum::body::{to_bytes, Body};
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn slow_assignment_request_does_not_block_post_ack_or_sensor() {
+        let dir = std::env::temp_dir().join(format!("ayna-transport-{}", short_uuid()));
+        let cfg = AppConfig { data_dir: dir.clone(), ..AppConfig::from_env() };
+        let app = crate::state::AppState::from_config(cfg);
+        let io = crate::mirror::socketio::SocketIoState::new(app.clone());
+        let router = crate::mirror::socketio::router(io);
+        let response = router.clone().oneshot(Request::builder()
+            .uri("/socket.io/?transport=polling&EIO=4").body(Body::empty()).unwrap()).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 10000).await.unwrap();
+        let open: Value = serde_json::from_slice(&bytes[1..]).unwrap();
+        let uri = format!("/socket.io/?transport=polling&EIO=4&sid={}", open["sid"].as_str().unwrap());
+        let post = |body: &str| Request::builder().method("POST").uri(&uri)
+            .body(Body::from(body.to_owned())).unwrap();
+        router.clone().oneshot(post("40/MMM-DEU-Sakai,\u{1e}40/MMM-DEU-Sensor,")).await.unwrap();
+        // Drain namespace acknowledgements before the actual request.
+        router.clone().oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap()).await.unwrap();
+        // Hold the real assignment singleflight lock to simulate an upstream stall.
+        let blocked = app.auth.assignments_inflight.lock().await;
+        let response = tokio::time::timeout(Duration::from_millis(500), router.clone().oneshot(post(
+            "42/MMM-DEU-Sakai,[\"FETCH_SAKAI_ASSIGNMENTS\",{}]\u{1e}42/MMM-DEU-Sensor,[\"FETCH_SENSOR_DATA\",{}]"
+        ))).await.expect("POST ack must not wait for assignments").unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let response = tokio::time::timeout(Duration::from_millis(500), router.clone().oneshot(
+            Request::builder().uri(&uri).body(Body::empty()).unwrap()
+        )).await.expect("sensor must not wait for assignments").unwrap();
+        let bytes = to_bytes(response.into_body(), 10000).await.unwrap();
+        let payload = String::from_utf8_lossy(&bytes);
+        assert!(payload.contains("SENSOR_DATA"));
+        assert!(!payload.contains("SAKAI_ASSIGNMENTS_DATA"));
+        drop(blocked);
+        let response = tokio::time::timeout(Duration::from_millis(500), router.oneshot(
+            Request::builder().uri(&uri).body(Body::empty()).unwrap()
+        )).await.expect("assignments must complete after release").unwrap();
+        let bytes = to_bytes(response.into_body(), 10000).await.unwrap();
+        assert!(String::from_utf8_lossy(&bytes).contains("SAKAI_ASSIGNMENTS_DATA"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

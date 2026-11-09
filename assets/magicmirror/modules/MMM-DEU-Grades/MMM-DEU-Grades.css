@@ -185,6 +185,12 @@
 	opacity: 0.8;
 }
 
+.deu-course-exam-kind {
+	letter-spacing: 0.08em;
+	opacity: 0.55;
+	white-space: nowrap;
+}
+
 /* TAMAMLANAN DERSLER */
 .deu-grade-chips-row {
 	display: flex;

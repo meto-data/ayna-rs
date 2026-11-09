@@ -1015,6 +1015,7 @@ async fn bridge_ws(socket: WebSocket, state: Arc<AppState>) {
                                 };
                                 if let Some(p) = new_page {
                                     if (1..=5).contains(&p) && !is_connect {
+                                        let _rw = state.settings_write_lock();
                                         let mut current = state.settings();
                                         current["activePage"] = json!(p);
                                         // Kimlik de taşınır: sınav sayfası

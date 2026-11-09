@@ -131,6 +131,8 @@ Module.register("MMM-DEU-Auth", {
 				localStorage.removeItem("deu_student_name");
 				localStorage.removeItem("deu_student_no");
 			}
+			this.authRevision = (this.authRevision || 0) + 1;
+			this.cancelSuccessTransition();
 			this.authenticated = false;
 			this.status = "WAITING_DEBIS";
 			this.sendNotification("DEU_AUTH_LOGOUT");
@@ -188,7 +190,17 @@ Module.register("MMM-DEU-Auth", {
 	 * 5. SUNUCU OLAY İŞLEYİCİSİ (EVENT DISPATCHER)
 	 * FastAPI köprüsünden gelen olaylara göre modülün durumunu günceller.
 	 */
+	cancelSuccessTransition () {
+		clearTimeout(this.successTimer);
+		this.successTimer = null;
+		this.isTransitioning = false;
+	},
+
 	handleServerEvent (data) {
+		if (["STATUS_INIT", "DEBIS_OK", "AUTH_SUCCESS", "AUTH_LOGOUT", "SESSION_EXPIRED"].includes(data.event)) {
+			this.authRevision = (this.authRevision || 0) + 1;
+			this.cancelSuccessTransition();
+		}
 		Log.info(`[MMM-DEU-Auth] Gelen Sunucu Olayı: ${data.event}`);
 
 		switch (data.event) {
@@ -196,6 +208,7 @@ Module.register("MMM-DEU-Auth", {
 				// İlk açılışta oturum zaten geçerli mi?
 				this.authenticated = Boolean(data.authenticated);
 				this.status = data.status;
+				this.tunnelStatus = data.tunnel ? data.tunnel.status : null;
 				this.studentName = data.student_name || "";
 				this.studentNo = data.student_no || "";
 				if (data.qr_data_uri) {
@@ -249,6 +262,7 @@ Module.register("MMM-DEU-Auth", {
 			case "AUTH_SUCCESS":
 				// 2. Adım (Sakai) tamamlandı -> Her iki sistem de bağlandı!
 				this.status = "COMPLETED";
+				this.authenticated = true;
 				this.studentName = data.student_name || "";
 				this.studentNo = data.student_no || "";
 				this.isTransitioning = true;
@@ -269,9 +283,11 @@ Module.register("MMM-DEU-Auth", {
 				});
 
 				// Başarı mesajını kısa süre gösterip modülü şeffafça kapat
-				setTimeout(() => {
-					this.authenticated = true;
-					this.hide(this.config.animationSpeed);
+				this.successTimer = setTimeout(() => {
+					this.successTimer = null;
+					this.isTransitioning = false;
+					if (!this.isTerminalPageActive) this.hide(this.config.animationSpeed);
+					this.updateDom(0);
 				}, this.config.hideDelayOnSuccess);
 				break;
 
@@ -281,6 +297,7 @@ Module.register("MMM-DEU-Auth", {
 				this.sendNotification("DEU_FORCE_REFRESH");
 				break;
 
+			case "SESSION_EXPIRED":
 			case "AUTH_LOGOUT":
 				if (typeof localStorage !== "undefined") {
 					localStorage.removeItem("deu_authenticated");
@@ -308,13 +325,18 @@ Module.register("MMM-DEU-Auth", {
 	 * 6. KÖPRÜ DURUM VE QR KOD SORGULAMA (REST API POLLING FALLBACK)
 	 */
 	async fetchBridgeStatus () {
+		const revision = this.authRevision || 0;
 		try {
 			const res = await fetch(`${this.config.bridgeUrl}/api/status`);
 			if (!res.ok) return;
 			const data = await res.json();
+			// A newer WebSocket event takes precedence over this earlier REST request.
+			if (revision !== (this.authRevision || 0)) return;
+			if (!data.authenticated) this.cancelSuccessTransition();
 
 			this.authenticated = Boolean(data.authenticated);
 			this.status = data.status;
+			this.tunnelStatus = data.tunnel ? data.tunnel.status : null;
 			this.qrDataUri = data.qr_data_uri;
 			this.setupUrl = data.setup_url;
 			this.localSetupUrl = data.local_setup_url || "";
@@ -498,7 +520,7 @@ Module.register("MMM-DEU-Auth", {
 
 			<!-- Tünel Durum İmzası -->
 			<div class="dimmed xsmall light" style="margin-top: 14px; opacity: 0.7;">
-				<i class="fa fa-lock" style="margin-right: 4px;"></i> Güvenli Uçtan Uca Tünel Aktif
+				<i class="fa ${this.tunnelStatus === "ready" ? "fa-lock" : "fa-wifi"}" style="margin-right: 4px;"></i> ${this.tunnelStatus === "ready" ? "Güvenli Tünel Aktif" : "Yerel Ağ Bağlantısı"}
 			</div>
 			${this.localSetupUrl ? `<div class="dimmed xsmall light" style="margin-top: 4px; font-size: 11px; opacity: 0.55;"><i class="fa fa-wifi" style="margin-right: 4px;"></i> Aynı Wi-Fi: ${this.localSetupUrl}</div>` : ""}
 		`;

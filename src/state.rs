@@ -2,6 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Local};
+use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
@@ -10,12 +11,29 @@ use crate::bridge::snapshot::SnapshotCache;
 use crate::config::AppConfig;
 use crate::settings::load_settings;
 
+/// Only a verified tunnel carries a public URL. All other phases use LAN.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum TunnelPhase {
+    Disabled,
+    Starting,
+    Ready { public_url: String },
+    Unavailable { last_error: String },
+}
+
 #[derive(Debug, Clone)]
 pub struct TunnelInfo {
-    pub public_url: Option<String>,
     pub local_url: String,
-    pub running: bool,
-    pub last_error: Option<String>,
+    pub phase: TunnelPhase,
+}
+
+impl TunnelInfo {
+    fn active_url(&self) -> String {
+        match &self.phase {
+            TunnelPhase::Ready { public_url } => public_url.clone(),
+            _ => self.local_url.clone(),
+        }
+    }
 }
 
 pub struct AppState {
@@ -37,12 +55,20 @@ pub struct AppState {
 
 impl AppState {
     pub fn new() -> Arc<Self> {
-        let cfg = AppConfig::from_env();
+        Self::from_config(AppConfig::from_env())
+    }
+
+    pub fn from_config(cfg: AppConfig) -> Arc<Self> {
         let settings = load_settings(&cfg);
         let local_ip = local_ip_address::local_ip()
             .map(|ip| ip.to_string())
             .unwrap_or_else(|_| "127.0.0.1".into());
         let local_url = format!("http://{local_ip}:{}", cfg.bridge_port);
+        let tunnel_phase = if cfg.tunnel_enabled {
+            TunnelPhase::Starting
+        } else {
+            TunnelPhase::Disabled
+        };
         let auth = AuthService::new(cfg.clone());
         let (bridge_tx, _) = broadcast::channel(128);
         Arc::new(Self {
@@ -51,10 +77,8 @@ impl AppState {
             settings_write: std::sync::Mutex::new(()),
             auth,
             tunnel: RwLock::new(TunnelInfo {
-                public_url: None,
                 local_url,
-                running: false,
-                last_error: None,
+                phase: tunnel_phase,
             }),
             bridge_tx,
             started_at: Local::now(),
@@ -80,22 +104,22 @@ impl AppState {
     }
 
     pub fn active_url(&self) -> String {
-        let t = self.tunnel.read().unwrap();
-        t.public_url.clone().unwrap_or_else(|| t.local_url.clone())
+        self.tunnel.read().unwrap().active_url()
     }
 
     pub fn set_public_url(&self, url: Option<String>) {
-        let mut t = self.tunnel.write().unwrap();
-        t.public_url = url;
-        t.running = t.public_url.is_some();
-        t.last_error = None;
+        self.tunnel.write().unwrap().phase = match url {
+            Some(public_url) => TunnelPhase::Ready { public_url },
+            None => TunnelPhase::Starting,
+        };
     }
 
-    pub fn set_tunnel_error(&self, err: String) {
-        let mut t = self.tunnel.write().unwrap();
-        t.public_url = None;
-        t.last_error = Some(err);
-        t.running = false;
+    pub fn set_tunnel_error(&self, last_error: String) {
+        self.tunnel.write().unwrap().phase = TunnelPhase::Unavailable { last_error };
+    }
+
+    fn tunnel_payload(&self) -> Value {
+        serde_json::to_value(&self.tunnel.read().unwrap().phase).unwrap()
     }
 
     pub fn setup_url(&self) -> String {
@@ -110,8 +134,9 @@ impl AppState {
         let st = self.auth.status();
         let setup_url = self.setup_url();
         json!({
-            "authenticated": st.status == "COMPLETED",
+            "authenticated": st.status.is_authenticated(),
             "status": st.status,
+            "tunnel": self.tunnel_payload(),
             "tunnel_url": self.active_url(),
             "local_url": self.local_url(),
             "local_setup_url": self.local_setup_url(),
@@ -131,8 +156,9 @@ impl AppState {
         json!({
             "event": "STATUS_INIT",
             "type": "STATUS_INIT",
-            "authenticated": st.status == "COMPLETED",
+            "authenticated": st.status.is_authenticated(),
             "status": st.status,
+            "tunnel": self.tunnel_payload(),
             "student_name": st.student_name,
             "student_no": st.student_no,
             "student_number": st.student_no,
@@ -207,5 +233,32 @@ impl AppState {
             self.snapshot.invalidate();
         }
         let _ = self.bridge_tx.send(payload);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tunnel_only_uses_public_url_after_verification() {
+        let mut tunnel = TunnelInfo {
+            local_url: "http://192.0.2.1:5050".into(),
+            phase: TunnelPhase::Disabled,
+        };
+        assert_eq!(tunnel.active_url(), tunnel.local_url);
+        tunnel.phase = TunnelPhase::Ready {
+            public_url: "https://example.trycloudflare.com".into(),
+        };
+        assert_eq!(tunnel.active_url(), "https://example.trycloudflare.com");
+        tunnel.phase = TunnelPhase::Unavailable {
+            last_error: "disconnected".into(),
+        };
+        assert_eq!(tunnel.active_url(), tunnel.local_url);
+        let error = serde_json::to_value(&tunnel.phase).unwrap();
+        assert_eq!(error["status"], "unavailable");
+        assert!(error.get("public_url").is_none());
+        tunnel.phase = TunnelPhase::Starting;
+        assert_eq!(tunnel.active_url(), tunnel.local_url);
     }
 }

@@ -24,6 +24,8 @@ pub fn spawn(state: Arc<AppState>) {
                 continue;
             };
 
+            state.set_public_url(None);
+            state.broadcast(state.status_init_payload());
             match run_once(state.clone(), &bin).await {
                 Ok(()) => {
                     info!("Cloudflare tunnel process exited; restarting in 3s.");

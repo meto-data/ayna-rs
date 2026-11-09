@@ -105,3 +105,8 @@
 	opacity: 0.45;
 	font-size: 0.70rem;
 }
+
+/* Dashboard: replaces the agenda below the right-hand course cards. */
+.deu-mail-container { max-width: 540px; margin: 0; }
+.deu-mail-container .deu-mail-header { justify-content: flex-start; }
+.deu-mail-container .deu-mail-item { align-items: stretch; text-align: left; }

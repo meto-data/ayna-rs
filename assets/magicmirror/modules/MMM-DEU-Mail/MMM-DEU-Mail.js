@@ -50,32 +50,26 @@ Module.register("MMM-DEU-Mail", {
 
 	getDom () {
 		const wrapper = document.createElement("div");
-		wrapper.className = "deu-mail-container";
+		wrapper.className = "deu-mail-container deu-sk-section";
 		const d = this.data_ || {};
-		if (!d.success || !d.mails || !d.mails.length) {
+		if (!d.success || !d.mails) {
 			wrapper.style.display = "none";
 			return wrapper;
 		}
-		const unread = Number(d.unread_count || 0);
-		// Kompakt rozet: "(15)" — okunmamış sayısı parantez içinde.
-		const badge = this.config.showUnreadBadge && unread > 0
-			? `<span class="deu-mail-count">(${unread})</span>`
-			: "";
 		const rows = d.mails.map((m) => `
-			<div class="deu-mail-item">
-				<div class="deu-mail-title${m.is_new ? " bright" : " dimmed"}" title="${this.esc(m.subject)}">${this.esc(m.subject)}</div>
-				<div class="deu-mail-meta">
-					<span class="deu-mail-from">${this.esc(m.from_name || m.from_email)}</span>
-					<span class="deu-mail-date">&bull; ${this.esc(m.date)}</span>
+			<div class="deu-sk-item deu-sk-cal-item">
+				<div class="deu-sk-left">
+					<span class="deu-sk-title bright small">${this.esc(m.subject)}</span>
+					<span class="deu-sk-course dimmed xsmall">${this.esc(m.from_name || m.from_email)}</span>
 				</div>
+				<div class="deu-sk-right"><span class="deu-sk-time bright xsmall">${this.esc(m.date)}</span></div>
 			</div>`).join("");
 		wrapper.innerHTML = `
-			<div class="deu-mail-header">
-				<i class="fa-solid fa-envelope deu-mail-header-icon"></i>
-				<span>SON E-POSTALAR</span>
-				${badge}
+			<div class="deu-sk-header">
+				<span><i class="fa fa-envelope deu-sk-icon-accent"></i> SON E-POSTALAR</span>
+				<span class="deu-sk-count">${d.mails.length} E-POSTA</span>
 			</div>
-			<div class="deu-mail-list">${rows}</div>
+			<div class="deu-sk-list">${rows || '<div class="deu-sk-empty dimmed xsmall">Gelen kutusunda e-posta bulunmuyor.</div>'}</div>
 		`;
 		return wrapper;
 	}
