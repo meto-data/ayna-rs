@@ -1,13 +1,14 @@
 import time
-import RPi.GPIO as GPIO
+import board
+import digitalio
 import requests
 
 MIRROR_CFG_URL = "http://127.0.0.1:5050/api/config/mirror"
 DEV_LOG_URL = "http://127.0.0.1:5050/api/dev/sensor-log"
-PIR_PIN = 24
+PIR_PIN_NAME = "GPIO23 (Pin 16)"
 IDLE_TIMEOUT_SEC = 30
-POLL_SEC = 0.5
-HEARTBEAT_SEC = 1.0
+SAMPLE_HZ = 20        # 50 ms aralıkla örnekleme (kısa hareket darbelerini kaçırmaz)
+SAMPLE_DT = 1.0 / SAMPLE_HZ
 
 
 def push_dev_log(level: str, message: str, state: dict):
@@ -35,7 +36,7 @@ def set_sleeping(sleeping: bool, idle_sec: float):
             "warn" if sleeping else "ok",
             msg,
             {
-                "pin": f"GPIO{PIR_PIN}",
+                "pin": PIR_PIN_NAME,
                 "raw": 0 if sleeping else 1,
                 "sleeping": sleeping,
                 "idle_sec": round(idle_sec, 1),
@@ -47,59 +48,61 @@ def set_sleeping(sleeping: bool, idle_sec: float):
 
 
 def main():
-    GPIO.setmode(GPIO.BCM)
-    GPIO.setup(PIR_PIN, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
+    pin = digitalio.DigitalInOut(board.D23)
+    pin.direction = digitalio.Direction.INPUT
+    pin.pull = None
 
     last_motion = time.monotonic()
-    last_log = 0.0
     is_sleeping = False
-    print(f"[PIR] GPIO{PIR_PIN} dinleniyor (zaman aşımı: {IDLE_TIMEOUT_SEC} sn)...")
-    push_dev_log(
-        "info",
-        f"GPIO{PIR_PIN} dinleme başladı (zaman aşımı: {IDLE_TIMEOUT_SEC} sn)",
-        {
-            "pin": f"GPIO{PIR_PIN}",
-            "raw": 0,
-            "sleeping": False,
-            "idle_sec": 0.0,
-            "timeout_sec": IDLE_TIMEOUT_SEC,
-        },
-    )
+    # Başlangıçta ekranın uyku modunda kilitli kalmaması için uyanık duruma çek
+    set_sleeping(False, 0.0)
+    print(f"[PIR] {PIR_PIN_NAME} dinleniyor (zaman aşımı: {IDLE_TIMEOUT_SEC} sn)...")
 
     try:
         while True:
+            hits = 0
+            last_raw = 0
+            for _ in range(SAMPLE_HZ):
+                raw = 1 if pin.value else 0
+                last_raw = raw
+                if raw:
+                    hits += 1
+                    last_motion = time.monotonic()
+                    if is_sleeping:
+                        set_sleeping(False, 0.0)
+                        is_sleeping = False
+                time.sleep(SAMPLE_DT)
+
             now = time.monotonic()
-            raw = int(GPIO.input(PIR_PIN))
-            if raw:
-                last_motion = now
-                if is_sleeping:
-                    set_sleeping(False, 0.0)
-                    is_sleeping = False
+            idle_sec = 0.0 if hits > 0 else round(now - last_motion, 1)
+            if not is_sleeping and hits == 0 and idle_sec >= IDLE_TIMEOUT_SEC:
+                set_sleeping(True, idle_sec)
+                is_sleeping = True
+
+            if hits > 0:
+                state_label = f"HAREKET ({hits}/{SAMPLE_HZ})"
+                lvl = "ok"
+            elif is_sleeping:
+                state_label = f"UYKUDA ({idle_sec:.0f}s)"
+                lvl = "warn"
             else:
-                idle_sec = now - last_motion
-                if not is_sleeping and idle_sec >= IDLE_TIMEOUT_SEC:
-                    set_sleeping(True, idle_sec)
-                    is_sleeping = True
+                state_label = f"BEKLEME ({idle_sec:.0f}/{IDLE_TIMEOUT_SEC}s)"
+                lvl = "info"
 
-            if (now - last_log) >= HEARTBEAT_SEC:
-                idle_sec = 0.0 if raw else round(now - last_motion, 1)
-                state_label = "HAREKET VAR" if raw else ("UYKUDA" if is_sleeping else f"BEKLEME ({idle_sec:.0f}/{IDLE_TIMEOUT_SEC}s)")
-                push_dev_log(
-                    "ok" if raw else ("warn" if is_sleeping else "info"),
-                    f"GPIO{PIR_PIN}={raw} | {state_label}",
-                    {
-                        "pin": f"GPIO{PIR_PIN}",
-                        "raw": raw,
-                        "sleeping": is_sleeping,
-                        "idle_sec": idle_sec,
-                        "timeout_sec": IDLE_TIMEOUT_SEC,
-                    },
-                )
-                last_log = now
-
-            time.sleep(POLL_SEC)
+            push_dev_log(
+                lvl,
+                f"{PIR_PIN_NAME}={last_raw} | {state_label}",
+                {
+                    "pin": PIR_PIN_NAME,
+                    "raw": last_raw,
+                    "hits": hits,
+                    "sleeping": is_sleeping,
+                    "idle_sec": idle_sec,
+                    "timeout_sec": IDLE_TIMEOUT_SEC,
+                },
+            )
     finally:
-        GPIO.cleanup()
+        pin.deinit()
 
 
 if __name__ == "__main__":
