@@ -4,7 +4,7 @@ import requests
 
 MIRROR_CFG_URL = "http://127.0.0.1:5050/api/config/mirror"
 DEV_LOG_URL = "http://127.0.0.1:5050/api/dev/sensor-log"
-PIR_PIN = 17
+PIR_PIN = 16
 IDLE_TIMEOUT_SEC = 30
 POLL_SEC = 0.5
 HEARTBEAT_SEC = 1.0
