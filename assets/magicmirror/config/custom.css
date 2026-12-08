@@ -12,10 +12,10 @@
    internetsiz LAN ortamında bloklama yaratacak harici Google Fonts @import kaldırıldı. */
 
 :root {
-  --gap-body-top: 40px;
-  --gap-body-right: 20px;
-  --gap-body-bottom: 30px;
-  --gap-body-left: 20px;
+  --gap-body-top: 50px;
+  --gap-body-right: 50px;
+  --gap-body-bottom: 45px;
+  --gap-body-left: 50px;
   --mm-font-scale: 1;
   --mm-brightness: 1;
   --mm-accent: #ef4444;
@@ -833,7 +833,7 @@ body.page-exams .mirror-bottom-stack .module.MMM-DEU-Exams {
  * ------------------------------------------------------------------------------ */
 body.orientation-16-9 .mirror-layout-container,
 body:not(.orientation-9-16) .mirror-layout-container {
-  padding: 40px 20px 30px 20px !important;
+  padding: 50px 50px 45px 50px !important;
 }
 
 body.orientation-16-9 .mirror-top-stack,
@@ -921,7 +921,7 @@ body.orientation-9-16 {
 }
 
 body.orientation-9-16 .mirror-layout-container {
-  padding: 40px 20px 30px 20px !important;
+  padding: 50px 50px 45px 50px !important;
 }
 
 body.orientation-9-16 .mirror-top-stack,
