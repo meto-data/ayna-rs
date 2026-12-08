@@ -54,6 +54,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/mail/mark", post(api_mail_mark))
         .route("/api/iibf/news", get(api_iibf))
         .route("/api/sensor/temperature", get(api_sensor).post(api_sensor_post))
+        .route("/api/dev/sensor-log", post(api_dev_sensor_log_post))
+        .route("/api/dev/sensor-logs", get(api_dev_sensor_logs_get))
         .route("/api/system/telemetry", get(api_system_telemetry))
         .route("/api/cafeteria/menu", get(api_cafeteria))
         .route("/api/commute/status", get(api_commute))
@@ -790,6 +792,43 @@ async fn api_sensor_post(
     }
     let updated = state.update_sensor_reading(body);
     Json(updated).into_response()
+}
+
+async fn api_dev_sensor_log_post(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(body): Json<Value>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), None, Some(&body)) {
+        return forbidden_response();
+    }
+    let sensor = body
+        .get("sensor")
+        .and_then(Value::as_str)
+        .unwrap_or("system");
+    let level = body.get("level").and_then(Value::as_str).unwrap_or("info");
+    let message = body
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let extra_state = body.get("state").cloned();
+    state.push_sensor_log(sensor, level, message, extra_state);
+    Json(json!({"status": "ok"})).into_response()
+}
+
+async fn api_dev_sensor_logs_get(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    let filter = q.get("sensor").map(String::as_str);
+    Json(state.get_sensor_logs(filter)).into_response()
 }
 
 async fn api_system_telemetry(
