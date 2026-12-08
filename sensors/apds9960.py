@@ -47,55 +47,86 @@ def send_action(action: str):
         print(f"[APDS] Köprü hatası: {err}")
 
 
-def main():
+def init_sensor():
     bus = smbus2.SMBus(1)
     apds = APDS9960(bus)
     apds.enableGestureSensor()
-    print("[APDS-9960] I2C (0x39) jest algılama aktif...")
-    push_dev_log(
-        "ok",
-        "I2C (0x39) jest algılama aktif",
-        {"bus": "I2C-1 (0x39)", "last_gesture": "YOK", "last_action": "-"},
-    )
+    return bus, apds
 
+
+def main():
+    bus = None
+    apds = None
     last_sent = 0.0
-    last_hb = time.monotonic()
+    last_hb = 0.0
     last_label = "YOK"
     last_action = "-"
 
     while True:
-        now = time.monotonic()
-        if apds.isGestureAvailable():
-            motion = apds.readGesture()
-            if motion in GESTURE_MAP and (now - last_sent) >= DEBOUNCE_SEC:
-                label, action = GESTURE_MAP[motion]
-                last_label = label
-                last_action = action
-                msg = f"Jest: {label} -> {action}"
-                print(f"[APDS-9960] {msg}")
-                send_action(action)
+        if apds is None:
+            try:
+                bus, apds = init_sensor()
+                msg = "I2C (0x39) jest algılama aktif"
+                print(f"[APDS-9960] {msg}...")
                 push_dev_log(
                     "ok",
                     msg,
-                    {"bus": "I2C-1 (0x39)", "last_gesture": label, "last_action": action},
+                    {"bus": "I2C-1 (0x39)", "last_gesture": last_label, "last_action": last_action},
                 )
-                last_sent = now
-            elif motion != APDS9960_DIR_NONE:
+                last_hb = time.monotonic()
+            except Exception as err:
+                msg = f"I2C bağlantı hatası (1.5s sonra tekrar): {err}"
+                print(f"[APDS-9960] {msg}")
+                push_dev_log("error", msg, {"bus": "I2C-1 (0x39)", "status": "RECONNECTING"})
+                time.sleep(1.5)
+                continue
+
+        try:
+            now = time.monotonic()
+            if apds.isGestureAvailable():
+                motion = apds.readGesture()
+                if motion in GESTURE_MAP and (now - last_sent) >= DEBOUNCE_SEC:
+                    label, action = GESTURE_MAP[motion]
+                    last_label = label
+                    last_action = action
+                    msg = f"Jest: {label} -> {action}"
+                    print(f"[APDS-9960] {msg}")
+                    send_action(action)
+                    push_dev_log(
+                        "ok",
+                        msg,
+                        {"bus": "I2C-1 (0x39)", "last_gesture": label, "last_action": action},
+                    )
+                    last_sent = now
+                elif motion != APDS9960_DIR_NONE:
+                    push_dev_log(
+                        "info",
+                        f"Ham jest kodu: {motion}",
+                        {"bus": "I2C-1 (0x39)", "last_gesture": str(motion), "last_action": last_action},
+                    )
+
+            if (now - last_hb) >= HEARTBEAT_SEC:
                 push_dev_log(
                     "info",
-                    f"Ham jest kodu: {motion}",
-                    {"bus": "I2C-1 (0x39)", "last_gesture": str(motion), "last_action": last_action},
+                    f"Dinleniyor (son jest: {last_label})",
+                    {"bus": "I2C-1 (0x39)", "last_gesture": last_label, "last_action": last_action},
                 )
+                last_hb = now
 
-        if (now - last_hb) >= HEARTBEAT_SEC:
-            push_dev_log(
-                "info",
-                f"Dinleniyor (son jest: {last_label})",
-                {"bus": "I2C-1 (0x39)", "last_gesture": last_label, "last_action": last_action},
-            )
-            last_hb = now
+            time.sleep(0.05)
 
-        time.sleep(0.05)
+        except OSError as err:
+            msg = f"I2C okuma hatası (yeniden başlatılıyor): {err}"
+            print(f"[APDS-9960] {msg}")
+            push_dev_log("warn", msg, {"bus": "I2C-1 (0x39)", "status": "RECONNECTING"})
+            try:
+                if bus is not None:
+                    bus.close()
+            except Exception:
+                pass
+            bus = None
+            apds = None
+            time.sleep(1.0)
 
 
 if __name__ == "__main__":
