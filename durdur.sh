@@ -14,6 +14,7 @@ fi
 pkill -f "$TARGET_DIR/.*/deu-iot" 2>/dev/null || true
 pkill -f "$SCRIPT_DIR/target/.*/deu-iot" 2>/dev/null || true
 pkill -x ayna-kiosk 2>/dev/null || true
+pkill -f "sensors/(dht22|pir|apds9960|ldr)\.py" 2>/dev/null || true
 pkill -f "cloudflared tunnel --url http://127.0.0.1:5050" 2>/dev/null || true
 
 echo "DEÜ IoT süreçleri durduruldu."

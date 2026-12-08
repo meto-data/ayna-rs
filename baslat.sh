@@ -17,6 +17,7 @@ BIN="$TARGET_DIR/release/deu-iot"
 pkill -f "$TARGET_DIR/.*/deu-iot" 2>/dev/null || true
 pkill -f "$PROJECT_DIR/target/.*/deu-iot" 2>/dev/null || true
 pkill -x ayna-kiosk 2>/dev/null || true
+pkill -f "sensors/(dht22|pir|apds9960|ldr)\.py" 2>/dev/null || true
 pkill -f "cloudflared tunnel" 2>/dev/null || true
 pkill -f "node ./serveronly" 2>/dev/null || true
 sleep 1
@@ -70,6 +71,19 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
             || echo "[uyari] kiosk derlenemedi; servis kiosksuz devam ediyor"
     fi
     if [[ -x "$KIOSK_BIN" ]]; then
+        # SSH üzerinden başlatıldığında çalışan Xorg oturumunu (DISPLAY + XAUTHORITY) otomatik algıla
+        if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+            XORG_LINE="$(ps -eo args | grep -E '/Xorg( |$)' | head -1 || true)"
+            if [[ -n "$XORG_LINE" ]]; then
+                X_DISP="$(echo "$XORG_LINE" | grep -oE ' :[0-9]+' | tr -d ' ' | head -1 || true)"
+                X_AUTH="$(echo "$XORG_LINE" | sed -n 's/.*-auth \([^ ]*\).*/\1/p' | head -1 || true)"
+                export DISPLAY="${X_DISP:-:0}"
+                if [[ -n "$X_AUTH" && -r "$X_AUTH" ]]; then
+                    export XAUTHORITY="$X_AUTH"
+                fi
+                echo "[deu-iot] X11 oturumu algılandı: DISPLAY=$DISPLAY${XAUTHORITY:+ XAUTHORITY=$XAUTHORITY}"
+            fi
+        fi
         rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/ayna-kiosk" "${XDG_CACHE_HOME:-$HOME/.cache}/webkitgtk-4.1" 2>/dev/null || true
         MIRROR_URL="http://127.0.0.1:${DEU_MIRROR_PORT:-8080}/"
         echo "[deu-iot] Ayna kiosku açılıyor: $MIRROR_URL"
@@ -86,6 +100,17 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
             fi
         fi
     fi
+fi
+
+# Raspberry Pi GPIO sensörleri (sadece GPIO donanımı olan cihazda otomatik başlar)
+if [[ "${DEU_SENSORS:-1}" == "1" && -e /dev/gpiomem && -d "$PROJECT_DIR/sensors" ]]; then
+    echo "[deu-iot] Raspberry Pi sensörleri başlatılıyor..."
+    for s in dht22 pir apds9960 ldr; do
+        if [[ -f "$PROJECT_DIR/sensors/${s}.py" ]]; then
+            setsid nohup python3 -u "$PROJECT_DIR/sensors/${s}.py" >"/tmp/ayna_${s}.log" 2>&1 </dev/null &
+        fi
+    done
+    echo "✓ Sensörler başlatıldı (loglar: /tmp/ayna_{dht22,pir,apds9960,ldr}.log)"
 fi
 
 echo "Durdurmak için: $PROJECT_DIR/durdur.sh"

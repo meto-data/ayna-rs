@@ -1518,6 +1518,99 @@
     .hidden {
       display: none !important;
     }
+    /* GELİŞTİRİCİ SEÇENEKLERİ — CANLI SENSÖR LOGLARI */
+    .dev-sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .dev-sensor-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dev-sensor-card.st-ok { border-color: rgba(74, 222, 128, 0.35); }
+    .dev-sensor-card.st-warn { border-color: rgba(251, 191, 36, 0.4); }
+    .dev-sensor-card.st-error { border-color: rgba(248, 113, 113, 0.45); }
+    .dev-sensor-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+    .dev-sensor-time {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      color: var(--text-muted);
+    }
+    .dev-sensor-val {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-primary);
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .dev-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .dev-filter-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .dev-filter-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #fff;
+    }
+    .dev-log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 52vh;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+    }
+    .dev-log-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 3px solid rgba(255, 255, 255, 0.2);
+      line-height: 1.35;
+    }
+    .dev-log-row.lvl-ok { border-left-color: #4ade80; }
+    .dev-log-row.lvl-warn { border-left-color: #fbbf24; }
+    .dev-log-row.lvl-error { border-left-color: #f87171; background: rgba(248, 113, 113, 0.06); }
+    .dev-log-ts { color: var(--text-muted); flex-shrink: 0; }
+    .dev-log-tag {
+      flex-shrink: 0;
+      font-size: 0.6rem;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      text-transform: uppercase;
+    }
+    .dev-log-msg { color: var(--text-primary); word-break: break-word; }
   </style>
 </head>
 <body>
@@ -2202,6 +2295,37 @@
         </div><!-- /tab-grid -->
       </div>
 
+      <!-- SEKME 5: GELİŞTİRİCİ SEÇENEKLERİ (CANLI SENSÖR LOGLARI) -->
+      <div id="tab-dev" class="tab-view hidden">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><i class="fa-solid fa-terminal"></i> Geliştirici Seçenekleri</div>
+            <span id="dev-live-badge" class="card-badge">1s Canlı • Son 2 dk</span>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 10px;">
+            Her sensörün anlık pin durumu ve son 120 saniyelik log akışı (eski kayıtlar otomatik silinir).
+          </div>
+          <div id="dev-sensor-cards" class="dev-sensor-grid">
+            <div class="dev-sensor-card"><div class="dev-sensor-head"><span>DHT22</span></div><div class="dev-sensor-val">Bekleniyor…</div></div>
+            <div class="dev-sensor-card"><div class="dev-sensor-head"><span>PIR</span></div><div class="dev-sensor-val">Bekleniyor…</div></div>
+            <div class="dev-sensor-card"><div class="dev-sensor-head"><span>LDR</span></div><div class="dev-sensor-val">Bekleniyor…</div></div>
+            <div class="dev-sensor-card"><div class="dev-sensor-head"><span>APDS-9960</span></div><div class="dev-sensor-val">Bekleniyor…</div></div>
+          </div>
+
+          <div class="dev-filter-bar" id="dev-filter-bar">
+            <button type="button" class="dev-filter-btn active" data-sensor="all" onclick="setDevSensorFilter('all', this)">Tümü</button>
+            <button type="button" class="dev-filter-btn" data-sensor="dht22" onclick="setDevSensorFilter('dht22', this)">DHT22</button>
+            <button type="button" class="dev-filter-btn" data-sensor="pir" onclick="setDevSensorFilter('pir', this)">PIR</button>
+            <button type="button" class="dev-filter-btn" data-sensor="ldr" onclick="setDevSensorFilter('ldr', this)">LDR</button>
+            <button type="button" class="dev-filter-btn" data-sensor="apds9960" onclick="setDevSensorFilter('apds9960', this)">APDS-9960</button>
+          </div>
+
+          <div id="dev-log-list" class="dev-log-list">
+            <div style="color: var(--text-muted); text-align: center; padding: 14px;">Canlı log bekleniyor…</div>
+          </div>
+        </div>
+      </div>
+
     </section>
   </main>
 
@@ -2222,6 +2346,10 @@
     <button type="button" class="dock-tab" data-tab="resources" onclick="switchDashboardTab('resources', this)">
       <i class="fa-solid fa-folder-open"></i>
       <span>Kaynaklar</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="dev" onclick="switchDashboardTab('dev', this)">
+      <i class="fa-solid fa-terminal"></i>
+      <span>Geliştirici</span>
     </button>
   </nav>
 
@@ -3130,6 +3258,80 @@
         fetchSakaiResources();
         fetchLatestMails();
       }
+      if (tabKey === "dev") {
+        startDevLogPolling();
+      } else {
+        stopDevLogPolling();
+      }
+    }
+
+    let devSensorFilter = "all";
+    let devLogTimer = null;
+
+    function setDevSensorFilter(sensorKey, btnEl) {
+      devSensorFilter = sensorKey || "all";
+      document.querySelectorAll("#dev-filter-bar .dev-filter-btn").forEach(b => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+      fetchDevSensorLogs();
+    }
+
+    function startDevLogPolling() {
+      stopDevLogPolling();
+      fetchDevSensorLogs();
+      devLogTimer = setInterval(fetchDevSensorLogs, 1000);
+    }
+
+    function stopDevLogPolling() {
+      if (devLogTimer) {
+        clearInterval(devLogTimer);
+        devLogTimer = null;
+      }
+    }
+
+    async function fetchDevSensorLogs() {
+      const listEl = document.getElementById("dev-log-list");
+      const cardsEl = document.getElementById("dev-sensor-cards");
+      const badgeEl = document.getElementById("dev-live-badge");
+      if (!listEl || !cardsEl) return;
+      try {
+        const res = await fetch(
+          `/api/dev/sensor-logs?sensor=${encodeURIComponent(devSensorFilter)}&token=${encodeURIComponent(panelToken())}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (badgeEl) {
+          badgeEl.textContent = `1s Canlı • ${data.count || 0} kayıt (${data.server_time || "--:--:--"})`;
+        }
+        const latest = data.latest || {};
+        const defs = [
+          { key: "dht22", title: "DHT22 (GPIO4)" },
+          { key: "pir", title: "PIR (GPIO17)" },
+          { key: "ldr", title: "LDR (GPIO11)" },
+          { key: "apds9960", title: "APDS-9960 (I2C)" },
+        ];
+        cardsEl.innerHTML = defs.map(d => {
+          const item = latest[d.key];
+          if (!item) {
+            return `<div class="dev-sensor-card"><div class="dev-sensor-head"><span>${d.title}</span><span class="dev-sensor-time">--:--:--</span></div><div class="dev-sensor-val" style="color:var(--text-muted)">Henüz veri yok</div></div>`;
+          }
+          const stClass = item.level === "ok" ? "st-ok" : item.level === "warn" ? "st-warn" : item.level === "error" ? "st-error" : "";
+          return `<div class="dev-sensor-card ${stClass}"><div class="dev-sensor-head"><span>${d.title}</span><span class="dev-sensor-time">${panelEscape(item.time_str || "")}</span></div><div class="dev-sensor-val">${panelEscape(item.message || "")}</div></div>`;
+        }).join("");
+
+        const logs = data.logs || [];
+        if (!logs.length) {
+          listEl.innerHTML = `<div style="color: var(--text-muted); text-align: center; padding: 14px;">Son 2 dakikada bu kategori için kayıt yok.</div>`;
+          return;
+        }
+        listEl.innerHTML = logs.map(e => `
+          <div class="dev-log-row lvl-${panelEscape(e.level || "info")}">
+            <span class="dev-log-ts">${panelEscape(e.time_str || "")}</span>
+            <span class="dev-log-tag">${panelEscape(e.sensor || "")}</span>
+            <span class="dev-log-msg">${panelEscape(e.message || "")}</span>
+          </div>
+        `).join("");
+      } catch (_) {}
     }
 
     /* GÜNÜN DERSLERİ VE E-YOKLAMA DURUMU (DEYSİS) */

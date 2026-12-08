@@ -12,10 +12,10 @@
    internetsiz LAN ortamında bloklama yaratacak harici Google Fonts @import kaldırıldı. */
 
 :root {
-  --gap-body-top: 26px;
-  --gap-body-right: 36px;
-  --gap-body-bottom: 22px;
-  --gap-body-left: 36px;
+  --gap-body-top: 30px;
+  --gap-body-right: 30px;
+  --gap-body-bottom: 30px;
+  --gap-body-left: 30px;
   --mm-font-scale: 1;
   --mm-brightness: 1;
   --mm-accent: #ef4444;
@@ -824,25 +824,38 @@ body.page-grades .mirror-top-stack {
  * ------------------------------------------------------------------------------ */
 body.orientation-16-9 .mirror-layout-container,
 body:not(.orientation-9-16) .mirror-layout-container {
-  padding: 22px 44px 56px 44px !important;
+  padding: 30px !important;
 }
 
 body.orientation-16-9 .mirror-top-stack,
 body:not(.orientation-9-16) .mirror-top-stack {
   display: grid !important;
-  grid-template-columns: minmax(320px, 460px) minmax(380px, 560px) !important;
+  grid-template-columns: minmax(420px, 680px) minmax(460px, 740px) !important;
+  max-width: 1560px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
   justify-content: space-between !important;
   align-items: start !important;
-  gap: 10px 48px !important;
+  gap: 12px 64px !important;
 }
 
 body.orientation-16-9 .mirror-bottom-stack,
 body:not(.orientation-9-16) .mirror-bottom-stack {
   display: grid !important;
-  grid-template-columns: minmax(320px, 460px) minmax(380px, 560px) !important;
+  grid-template-columns: minmax(420px, 680px) minmax(460px, 740px) !important;
+  max-width: 1560px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
   justify-content: space-between !important;
   align-items: end !important;
-  gap: 0px 48px !important;
+  gap: 8px 64px !important;
+}
+
+body.orientation-16-9 .mirror-top-stack > .module,
+body.orientation-16-9 .mirror-bottom-stack > .module,
+body:not(.orientation-9-16) .mirror-top-stack > .module,
+body:not(.orientation-9-16) .mirror-bottom-stack > .module {
+  zoom: calc(var(--mm-font-scale, 1) * 1.12);
 }
 
 body.orientation-16-9 .mirror-top-stack > .module:nth-child(odd),
@@ -899,7 +912,7 @@ body.orientation-9-16 {
 }
 
 body.orientation-9-16 .mirror-layout-container {
-  padding: 20px 28px 54px 28px !important;
+  padding: 30px !important;
 }
 
 body.orientation-9-16 .mirror-top-stack,

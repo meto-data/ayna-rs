@@ -1,3 +1,4 @@
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
@@ -38,6 +39,21 @@ impl TunnelInfo {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct SensorLogEntry {
+    pub ts_ms: i64,
+    pub time_str: String,
+    pub sensor: String,
+    pub level: String,
+    pub message: String,
+}
+
+#[derive(Debug, Default)]
+pub struct SensorLogStore {
+    pub entries: VecDeque<SensorLogEntry>,
+    pub latest_states: HashMap<String, Value>,
+}
+
 pub struct AppState {
     pub cfg: AppConfig,
     pub settings: Arc<RwLock<Value>>,
@@ -59,6 +75,8 @@ pub struct AppState {
     pub health: Arc<HealthRegistry>,
     /// Yerel DHT22/DS18B20 sensöründen son alınan okuma (POST veya /tmp/ayna_dht22.json).
     pub sensor_reading: RwLock<Option<(std::time::Instant, Value)>>,
+    /// Geliştirici seçenekleri için son 2 dakikalık canlı sensör logları ve anlık durumlar.
+    pub sensor_logs: RwLock<SensorLogStore>,
 }
 
 impl AppState {
@@ -97,6 +115,93 @@ impl AppState {
             sysinfo: SystemTelemetryManager::new(),
             health,
             sensor_reading: RwLock::new(None),
+            sensor_logs: RwLock::new(SensorLogStore::default()),
+        })
+    }
+
+    pub fn push_sensor_log(
+        &self,
+        sensor: &str,
+        level: &str,
+        message: String,
+        state: Option<Value>,
+    ) {
+        let now = Local::now();
+        let now_ms = now.timestamp_millis();
+        let cutoff_ms = now_ms - 120_000; // Maksimum 2 dakika (120 sn)
+        let time_str = now.format("%H:%M:%S").to_string();
+        let sensor_key = sensor.trim().to_ascii_lowercase();
+        let level_key = match level.trim().to_ascii_lowercase().as_str() {
+            "ok" | "warn" | "error" => level.trim().to_ascii_lowercase(),
+            _ => "info".to_string(),
+        };
+
+        let mut store = self.sensor_logs.write().unwrap_or_else(|e| e.into_inner());
+        while let Some(front) = store.entries.front() {
+            if front.ts_ms < cutoff_ms || store.entries.len() >= 600 {
+                store.entries.pop_front();
+            } else {
+                break;
+            }
+        }
+        store.entries.push_back(SensorLogEntry {
+            ts_ms: now_ms,
+            time_str: time_str.clone(),
+            sensor: sensor_key.clone(),
+            level: level_key.clone(),
+            message: message.clone(),
+        });
+        store.latest_states.insert(
+            sensor_key,
+            json!({
+                "ts_ms": now_ms,
+                "time_str": time_str,
+                "level": level_key,
+                "message": message,
+                "state": state.unwrap_or_else(|| json!({})),
+            }),
+        );
+    }
+
+    pub fn get_sensor_logs(&self, sensor_filter: Option<&str>) -> Value {
+        let now = Local::now();
+        let now_ms = now.timestamp_millis();
+        let cutoff_ms = now_ms - 120_000;
+
+        let mut store = self.sensor_logs.write().unwrap_or_else(|e| e.into_inner());
+        while let Some(front) = store.entries.front() {
+            if front.ts_ms < cutoff_ms {
+                store.entries.pop_front();
+            } else {
+                break;
+            }
+        }
+
+        let filter_norm = sensor_filter
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty() && s != "all");
+
+        let logs: Vec<SensorLogEntry> = store
+            .entries
+            .iter()
+            .rev()
+            .filter(|e| {
+                filter_norm
+                    .as_deref()
+                    .map(|f| e.sensor == f)
+                    .unwrap_or(true)
+            })
+            .cloned()
+            .collect();
+
+        let latest = json!(store.latest_states);
+        json!({
+            "window_sec": 120,
+            "server_time": now.format("%H:%M:%S").to_string(),
+            "server_ts_ms": now_ms,
+            "count": logs.len(),
+            "latest": latest,
+            "logs": logs,
         })
     }
 
