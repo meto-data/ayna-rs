@@ -13,9 +13,9 @@
 
 :root {
   --gap-body-top: 40px;
-  --gap-body-right: 30px;
+  --gap-body-right: 20px;
   --gap-body-bottom: 30px;
-  --gap-body-left: 30px;
+  --gap-body-left: 20px;
   --mm-font-scale: 1;
   --mm-brightness: 1;
   --mm-accent: #ef4444;
@@ -833,31 +833,31 @@ body.page-exams .mirror-bottom-stack .module.MMM-DEU-Exams {
  * ------------------------------------------------------------------------------ */
 body.orientation-16-9 .mirror-layout-container,
 body:not(.orientation-9-16) .mirror-layout-container {
-  padding: 40px 30px 30px 30px !important;
+  padding: 40px 20px 30px 20px !important;
 }
 
 body.orientation-16-9 .mirror-top-stack,
 body:not(.orientation-9-16) .mirror-top-stack {
   display: grid !important;
-  grid-template-columns: minmax(420px, 680px) minmax(460px, 740px) !important;
-  max-width: 1560px !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
+  grid-template-columns: minmax(480px, 760px) minmax(520px, 820px) !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
   justify-content: space-between !important;
   align-items: start !important;
-  gap: 12px 64px !important;
+  gap: 12px 56px !important;
 }
 
 body.orientation-16-9 .mirror-bottom-stack,
 body:not(.orientation-9-16) .mirror-bottom-stack {
   display: grid !important;
-  grid-template-columns: minmax(420px, 680px) minmax(460px, 740px) !important;
-  max-width: 1560px !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
+  grid-template-columns: minmax(480px, 760px) minmax(520px, 820px) !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
   justify-content: space-between !important;
   align-items: end !important;
-  gap: 8px 64px !important;
+  gap: 8px 56px !important;
 }
 
 body.orientation-16-9 .mirror-top-stack > .module,
@@ -921,7 +921,7 @@ body.orientation-9-16 {
 }
 
 body.orientation-9-16 .mirror-layout-container {
-  padding: 40px 30px 30px 30px !important;
+  padding: 40px 20px 30px 20px !important;
 }
 
 body.orientation-9-16 .mirror-top-stack,
