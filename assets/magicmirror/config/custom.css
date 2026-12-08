@@ -12,7 +12,7 @@
    internetsiz LAN ortamında bloklama yaratacak harici Google Fonts @import kaldırıldı. */
 
 :root {
-  --gap-body-top: 30px;
+  --gap-body-top: 40px;
   --gap-body-right: 30px;
   --gap-body-bottom: 30px;
   --gap-body-left: 30px;
@@ -786,6 +786,15 @@ body.page-grades .mirror-top-stack {
   max-height: 68vh !important;
 }
 
+body.page-exams .mirror-bottom-stack {
+  max-height: 72vh !important;
+  margin-bottom: 12vh !important;
+}
+
+body.page-exams .mirror-bottom-stack .module.MMM-DEU-Exams {
+  margin-bottom: 20px !important;
+}
+
 .deu-grades-container {
   max-width: 100% !important;
   width: 100% !important;
@@ -824,7 +833,7 @@ body.page-grades .mirror-top-stack {
  * ------------------------------------------------------------------------------ */
 body.orientation-16-9 .mirror-layout-container,
 body:not(.orientation-9-16) .mirror-layout-container {
-  padding: 30px !important;
+  padding: 40px 30px 30px 30px !important;
 }
 
 body.orientation-16-9 .mirror-top-stack,
@@ -912,7 +921,7 @@ body.orientation-9-16 {
 }
 
 body.orientation-9-16 .mirror-layout-container {
-  padding: 30px !important;
+  padding: 40px 30px 30px 30px !important;
 }
 
 body.orientation-9-16 .mirror-top-stack,
@@ -1044,6 +1053,7 @@ body.orientation-9-16 #deu-sticky-overlay {
  * Bölgede sınav modülü varsa genişlik kobayına değil tabloya uysun.
  * -------------------------------------------------------------------------- */
 .region.middle.center:has(.module.MMM-DEU-Exams .deu-exams) {
+  top: 42% !important;
   max-width: 1180px !important;
   width: 1180px !important;
 }
