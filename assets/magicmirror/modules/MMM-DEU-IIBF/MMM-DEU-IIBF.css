@@ -1,0 +1,96 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-IIBF STİL DOSYASI (SOL KOLON KOMPAKT FAKÜLTE DUYURULARI)
+ * ==============================================================================
+ */
+
+.deu-iibf-container {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	width: 100%;
+	max-width: 380px;
+	margin: 0;
+	padding: 0;
+}
+
+.deu-iibf-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.72rem;
+	letter-spacing: 1.2px;
+	text-transform: uppercase;
+	color: var(--color-text-dimmed, #888888);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+	padding-bottom: 3px;
+	margin-bottom: 8px;
+}
+
+.deu-iibf-header-icon {
+	font-size: 0.76rem;
+	opacity: 0.75;
+}
+
+.deu-iibf-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	text-align: left;
+}
+
+.deu-iibf-item {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	line-height: 1.2;
+}
+
+.deu-iibf-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.65rem;
+}
+
+.deu-iibf-date {
+	opacity: 0.6;
+	font-variant-numeric: tabular-nums;
+}
+
+.deu-iibf-tag {
+	padding: 0;
+	background: transparent;
+	border: none;
+	color: rgba(255, 255, 255, 0.45);
+	font-weight: 500;
+}
+
+.deu-iibf-title {
+	font-size: 0.74rem;
+	letter-spacing: 0.1px;
+	font-weight: 400;
+	line-height: 1.25;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	color: rgba(255, 255, 255, 0.52);
+	transition: color 0.2s ease;
+}
+
+.deu-iibf-title.dimmed {
+	color: rgba(255, 255, 255, 0.52) !important;
+}
+
+.deu-iibf-title.bright {
+	color: #f8fafc !important;
+	font-weight: 500;
+}
+
+.deu-iibf-empty, .deu-iibf-loading {
+	font-style: italic;
+	opacity: 0.45;
+	font-size: 0.70rem;
+}

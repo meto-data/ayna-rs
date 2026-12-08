@@ -1,0 +1,443 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Sakai STİL DOSYASI (MONOKROM VE KOMPAKT SAĞ ÜST YERLEŞİM)
+ * ==============================================================================
+ * DEÜ Akıllı Ayna konsolu için yüksek kontrastlı, saf siyah arka planlı,
+ * dinamik fa-bell bildirim ikonu ve ferah bölümlü CSS.
+ * ==============================================================================
+ */
+
+.deu-sakai-dashboard {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	width: 100%;
+	max-width: 490px;
+	margin-left: auto;
+}
+
+/* ------------------------------------------------------------------------------
+ * 0. ÜST BİLDİRİM VE FA-BELL İKONU
+ * ------------------------------------------------------------------------------ */
+.deu-sk-top-bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding-bottom: 6px;
+	margin-bottom: 16px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.deu-sk-top-title {
+	font-size: 0.70rem;
+	letter-spacing: 1.2px;
+	text-transform: uppercase;
+	opacity: 0.7;
+}
+
+.deu-sk-bell-container {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	transition: all 0.3s ease;
+}
+
+.deu-sk-bell-icon {
+	font-size: 0.95rem;
+}
+
+.deu-sk-bell-text {
+	font-size: 0.65rem;
+	letter-spacing: 0.3px;
+	text-transform: uppercase;
+	font-weight: 500;
+}
+
+/* Bildirim Renk Seviyeleri */
+.deu-sk-bell-container.red {
+	color: #ff4d4d;
+}
+
+.deu-sk-bell-container.orange {
+	color: #ff9800;
+}
+
+.deu-sk-bell-container.yellow {
+	color: #ffca28;
+}
+
+.deu-sk-bell-container.normal {
+	color: rgba(255, 255, 255, 0.45);
+}
+
+/* Nabız (Pulse) Animasyonları */
+@keyframes deu-pulse-red {
+	0% {
+		transform: scale(1);
+		filter: drop-shadow(0 0 1px rgba(255, 77, 77, 0.6));
+	}
+	50% {
+		transform: scale(1.15);
+		filter: drop-shadow(0 0 6px rgba(255, 77, 77, 1));
+	}
+	100% {
+		transform: scale(1);
+		filter: drop-shadow(0 0 1px rgba(255, 77, 77, 0.6));
+	}
+}
+
+@keyframes deu-pulse-orange {
+	0% {
+		transform: scale(1);
+		filter: drop-shadow(0 0 1px rgba(255, 152, 0, 0.6));
+	}
+	50% {
+		transform: scale(1.15);
+		filter: drop-shadow(0 0 6px rgba(255, 152, 0, 1));
+	}
+	100% {
+		transform: scale(1);
+		filter: drop-shadow(0 0 1px rgba(255, 152, 0, 0.6));
+	}
+}
+
+.deu-sk-bell-container.red.pulse .deu-sk-bell-icon {
+	animation: deu-pulse-red 2s infinite ease-in-out;
+}
+
+.deu-sk-bell-container.orange.pulse .deu-sk-bell-icon {
+	animation: deu-pulse-orange 2s infinite ease-in-out;
+}
+
+/* ------------------------------------------------------------------------------
+ * GENEL BÖLÜM STİLLERİ (FERAH 20PX MARGIN)
+ * ------------------------------------------------------------------------------ */
+.deu-sk-section {
+	margin-bottom: 22px;
+}
+
+.deu-sk-asn-section,
+.deu-sk-courses-section {
+	margin-bottom: 22px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.deu-sk-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	font-size: 0.74rem;
+	letter-spacing: 1px;
+	color: var(--color-text-dimmed, #888888);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+	padding-bottom: 4px;
+	margin-bottom: 8px;
+	text-transform: uppercase;
+}
+
+.deu-sk-count {
+	font-size: 0.65rem;
+	opacity: 0.7;
+	letter-spacing: 0.5px;
+}
+
+/* LİSTE VE SATIRLAR */
+.deu-sk-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.deu-sk-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 2px 0;
+	line-height: 1.25;
+}
+
+/* SOL: BAŞLIK / BİLGİ */
+.deu-sk-left {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.deu-sk-title {
+	font-size: 0.80rem;
+	font-weight: 400;
+	letter-spacing: 0.15px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.deu-sk-title-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.deu-sk-course {
+	font-size: 0.68rem;
+	opacity: 0.6;
+	letter-spacing: 0.1px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	margin-top: 1px;
+}
+
+/* SAĞ: ZAMAN VE DURUM */
+.deu-sk-right {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	text-align: right;
+}
+
+.deu-sk-date {
+	font-size: 0.72rem;
+	opacity: 0.75;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.deu-sk-time {
+	font-size: 0.74rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.85;
+	white-space: nowrap;
+}
+
+/* DURUM ROZETİ (ÖDEVLER İÇİN) */
+.deu-sk-status {
+	font-size: 0.62rem;
+	padding: 1px 5px;
+	border-radius: 2px;
+	letter-spacing: 0.3px;
+	text-transform: uppercase;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.deu-sk-status.open {
+	background: rgba(255, 255, 255, 0.15);
+	color: #ffffff;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.deu-sk-status.submitted {
+	background: transparent;
+	color: rgba(255, 255, 255, 0.65);
+	border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.deu-sk-status.closed {
+	background: transparent;
+	color: rgba(255, 255, 255, 0.35);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.deu-sk-item.past-submitted,
+.deu-sk-item.past-expired {
+	opacity: 0.52;
+}
+
+.deu-sk-status.past-submitted {
+	background: transparent;
+	color: rgba(255, 255, 255, 0.45);
+	border: 1px dashed rgba(255, 255, 255, 0.22);
+}
+
+.deu-sk-status.past-expired {
+	background: rgba(255, 255, 255, 0.05);
+	color: rgba(255, 255, 255, 0.38);
+	border: 1px dashed rgba(255, 255, 255, 0.15);
+}
+
+/* ------------------------------------------------------------------------------
+ * DEVAM VE MUAFİYET BİLGİLERİ (GÜNÜN DERSLERİ)
+ * ------------------------------------------------------------------------------ */
+.deu-sk-exempt-badge {
+	font-size: 0.58rem;
+	padding: 1px 5px;
+	border-radius: 2px;
+	text-transform: uppercase;
+	letter-spacing: 0.4px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.deu-sk-exempt-badge.mandatory {
+	color: #ffffff;
+	background: rgba(255, 255, 255, 0.16);
+	border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.deu-sk-exempt-badge.exempt {
+	color: rgba(255, 255, 255, 0.50);
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.deu-sk-att-row {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.66rem;
+	opacity: 0.75;
+	margin-top: 3px;
+}
+
+.deu-sk-att-icon {
+	font-size: 0.64rem;
+	opacity: 0.7;
+}
+
+.deu-sk-att-sep {
+	opacity: 0.4;
+}
+
+.deu-sk-att-remaining {
+	font-weight: 500;
+}
+
+/* Çevrim Dışı (Offline) Katılım Göstergesi - Genel / Varsayılan */
+.deu-sk-att-offline {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 0.58rem;
+	padding: 1px 5px;
+	border-radius: 3px;
+	letter-spacing: 0.03em;
+	font-weight: 600;
+	text-transform: uppercase;
+	transition: all 0.2s ease;
+}
+
+/* 1. TEMA: DEÜ Siyah (OLED Saf Siyah & Yüksek Kontrast Kehribar/Altın) */
+body.theme-deu-black .deu-sk-att-offline,
+body:not(.theme-deu-green) .deu-sk-att-offline {
+	color: rgba(255, 255, 255, 0.64);
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+body.theme-deu-black .deu-sk-att-offline i,
+body:not(.theme-deu-green) .deu-sk-att-offline i {
+	color: rgba(255, 255, 255, 0.42);
+}
+
+/* 2. TEMA: DEÜ Yeşil (Siber Mint / Zümrüt Ayna Teması) */
+body.theme-deu-green .deu-sk-att-offline,
+body.theme-deu_green .deu-sk-att-offline {
+	color: #8edbd1 !important;
+	background: rgba(142, 219, 209, 0.10) !important;
+	border: 1px solid rgba(142, 219, 209, 0.35) !important;
+}
+
+body.theme-deu-green .deu-sk-att-offline i,
+body.theme-deu_green .deu-sk-att-offline i {
+	color: #bee9e3 !important;
+}
+
+/* ------------------------------------------------------------------------------
+ * EN SON SAKAİ DUYURULARI VE HOCA MESAJLARI
+ * ------------------------------------------------------------------------------ */
+.deu-sk-msg-item {
+	padding: 4px 0;
+	border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+}
+
+.deu-sk-msg-item:last-child {
+	border-bottom: none;
+}
+
+.deu-sk-msg-item.cancellation {
+	border-left: 2px solid #ff4d4d;
+	padding-left: 6px;
+}
+
+.deu-sk-msg-top {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.deu-sk-msg-badge {
+	font-size: 0.60rem;
+	font-weight: 600;
+	letter-spacing: 0.3px;
+	text-transform: uppercase;
+}
+
+.deu-sk-msg-badge.type-cancel {
+	color: #ff4d4d;
+}
+
+.deu-sk-msg-badge.type-recent {
+	color: #ffca28;
+}
+
+.deu-sk-msg-badge.type-msg {
+	color: rgba(255, 255, 255, 0.70);
+}
+
+.deu-sk-msg-sender {
+	font-weight: 500;
+}
+
+.deu-sk-msg-date {
+	margin-left: auto;
+	font-size: 0.64rem;
+	opacity: 0.6;
+}
+
+.deu-sk-msg-subject {
+	font-size: 0.75rem;
+	line-height: 1.25;
+	margin-top: 1px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.deu-sk-msg-subject.cancel-text {
+	color: #ff6e6e;
+	font-weight: 500;
+}
+
+.deu-sk-msg-course {
+	font-size: 0.65rem;
+	opacity: 0.55;
+	margin-top: 1px;
+}
+
+.deu-sk-icon-accent {
+	color: inherit;
+	opacity: 0.85;
+	margin-right: 4px;
+}
+
+.deu-sk-cal-item {
+	padding: 4px 0;
+	border-bottom: 1px dotted rgba(255, 255, 255, 0.08);
+}
+
+.deu-sk-cal-item:last-child {
+	border-bottom: none;
+}
+
+.deu-sk-empty, .deu-sk-loading {
+	font-style: italic;
+	opacity: 0.45;
+	padding: 4px 0;
+}
+

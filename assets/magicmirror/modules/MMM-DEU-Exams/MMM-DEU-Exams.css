@@ -1,0 +1,303 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Exams STİL DOSYASI (SAYFA 4: TAM ORTALI & DETAYLI SINAV TAKVİMİ)
+ * DEÜ Siyah & DEÜ Yeşil Tema Uyumlu
+ * ==============================================================================
+ */
+
+.deu-exams {
+	--ex-fg: #ffffff;
+	--ex-dim: rgba(255, 255, 255, 0.64);
+	--ex-muted: rgba(255, 255, 255, 0.42);
+	--ex-line: rgba(255, 255, 255, 0.14);
+	--ex-row-line: rgba(255, 255, 255, 0.08);
+	--ex-accent: #ffffff;
+	--ex-pill-bg: rgba(255, 255, 255, 0.06);
+	--ex-pill-border: rgba(255, 255, 255, 0.22);
+	background: transparent !important;
+	color: var(--ex-fg);
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	max-width: 1180px;
+	width: 100%;
+	margin: 0 auto;
+	padding: 0;
+	font-size: calc(1rem * var(--mm-font-scale, 1));
+}
+
+/* Dikey (9:16) ayna yönlendirmesinde genişlik uyumu */
+body.orientation-9-16 .deu-exams {
+	max-width: 92vw;
+	width: 92vw;
+}
+
+/* DEÜ Yeşil tema */
+body.theme-deu-green .deu-exams {
+	--ex-fg: #e4efee;
+	--ex-dim: #9ab0b2;
+	--ex-muted: #688285;
+	--ex-line: #1b3b40;
+	--ex-row-line: rgba(142, 219, 209, 0.12);
+	--ex-accent: #8edbd1;
+	--ex-pill-bg: rgba(142, 219, 209, 0.08);
+	--ex-pill-border: rgba(142, 219, 209, 0.30);
+}
+
+/* ÜST BAŞLIK */
+.deu-ex-header {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	border-bottom: 1px solid var(--ex-line);
+	padding-bottom: 8px;
+	margin-bottom: 10px;
+	gap: 16px;
+}
+
+.deu-ex-title-line {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 1.05em;
+	letter-spacing: 1.8px;
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+.deu-ex-icon {
+	opacity: 0.85;
+	color: var(--ex-accent);
+}
+
+.deu-ex-subtitle {
+	margin-top: 3px;
+	font-size: 0.72em;
+	color: var(--ex-dim);
+	letter-spacing: 0.5px;
+}
+
+.deu-ex-sync {
+	font-size: 0.66em;
+	letter-spacing: 0.4px;
+	color: var(--ex-dim);
+}
+
+/* ÇEVRİM DIŞI ROZETİ */
+.deu-ex-offline {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.64em;
+	padding: 2px 8px;
+	border-radius: 3px;
+	letter-spacing: 0.04em;
+	font-weight: 600;
+	color: var(--ex-dim);
+	background: var(--ex-pill-bg);
+	border: 1px solid var(--ex-pill-border);
+}
+.deu-ex-offline i { color: var(--ex-muted); font-size: 0.9em; }
+
+body.theme-deu-green .deu-ex-offline {
+	color: #8edbd1;
+	background: rgba(142, 219, 209, 0.10);
+	border-color: rgba(142, 219, 209, 0.35);
+}
+body.theme-deu-green .deu-ex-offline i { color: #bee9e3; }
+
+/* TABLO SÜTUN BAŞLIKLARI */
+.deu-ex-table-head {
+	display: grid;
+	grid-template-columns: 165px 1.25fr 1.65fr 110px;
+	gap: 18px;
+	padding: 0 4px 6px 4px;
+	border-bottom: 1px solid var(--ex-row-line);
+	font-size: 0.62em;
+	font-weight: 600;
+	letter-spacing: 1.2px;
+	color: var(--ex-muted);
+	text-transform: uppercase;
+}
+
+/* LİSTE VE SATIRLAR */
+.deu-ex-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.deu-ex-row {
+	display: grid;
+	grid-template-columns: 165px 1.25fr 1.65fr 110px;
+	gap: 18px;
+	align-items: center;
+	padding: 9px 4px;
+	border-bottom: 1px solid var(--ex-row-line);
+	line-height: 1.3;
+}
+
+.deu-ex-row:last-child {
+	border-bottom: none;
+}
+
+/* 1. SÜTUN: TARİH & SAAT */
+.deu-ex-col-when {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.deu-ex-date {
+	font-size: 0.88em;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--ex-fg);
+}
+
+.deu-ex-dow-time {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.72em;
+	color: var(--ex-dim);
+	font-variant-numeric: tabular-nums;
+}
+
+.deu-ex-time {
+	color: var(--ex-fg);
+	font-weight: 500;
+}
+
+/* 2. SÜTUN: DERS & HOCA */
+.deu-ex-col-course {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.deu-ex-course-top {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.deu-ex-code {
+	font-size: 0.76em;
+	font-weight: 700;
+	letter-spacing: 0.6px;
+	color: var(--ex-accent);
+	flex-shrink: 0;
+}
+
+.deu-ex-name {
+	font-size: 0.92em;
+	font-weight: 600;
+	color: var(--ex-fg);
+}
+
+.deu-ex-course-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: 0.70em;
+	color: var(--ex-dim);
+}
+
+.deu-ex-teacher i {
+	font-size: 0.85em;
+	opacity: 0.75;
+	margin-right: 3px;
+}
+
+.deu-ex-sep {
+	opacity: 0.45;
+}
+
+/* 3. SÜTUN: SALONLAR & GÖZETMENLER */
+.deu-ex-col-rooms {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.deu-ex-room-line {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	font-size: 0.72em;
+	line-height: 1.25;
+}
+
+.deu-ex-room-badge {
+	display: inline-block;
+	min-width: 88px;
+	padding: 1px 6px;
+	border: 1px solid var(--ex-pill-border);
+	background: var(--ex-pill-bg);
+	border-radius: 3px;
+	font-weight: 600;
+	color: var(--ex-fg);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	flex-shrink: 0;
+}
+
+.deu-ex-room-badge small {
+	font-weight: 400;
+	font-size: 0.86em;
+	color: var(--ex-dim);
+}
+
+.deu-ex-room-staff {
+	color: var(--ex-dim);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* 4. SÜTUN: GERİ SAYIM */
+.deu-ex-col-cd {
+	text-align: right;
+}
+
+.deu-ex-countdown-pill {
+	display: inline-block;
+	padding: 3px 8px;
+	border-radius: 3px;
+	border: 1px solid var(--ex-line);
+	font-size: 0.66em;
+	font-weight: 600;
+	letter-spacing: 0.7px;
+	color: var(--ex-dim);
+	font-variant-numeric: tabular-nums;
+}
+
+.deu-ex-row.is-soon .deu-ex-countdown-pill {
+	color: var(--ex-fg);
+	border-color: var(--ex-pill-border);
+	background: var(--ex-pill-bg);
+}
+
+.deu-ex-row.is-today .deu-ex-countdown-pill {
+	color: var(--ex-accent);
+	border-color: var(--ex-accent);
+}
+
+.deu-ex-row.is-today .deu-ex-date {
+	color: var(--ex-accent);
+}
+
+/* 9:16 Dikey ekranda daha kompakt sütun dağılımı */
+body.orientation-9-16 .deu-ex-table-head,
+body.orientation-9-16 .deu-ex-row {
+	grid-template-columns: 130px 1.1fr 1.3fr 86px;
+	gap: 10px;
+}
+
+/* Gizlilik modu */
+body.privacy-mode .deu-ex-col-rooms,
+body.privacy-mode .deu-ex-course-meta {
+	filter: blur(5px);
+}
