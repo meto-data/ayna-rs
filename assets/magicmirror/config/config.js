@@ -104,6 +104,21 @@ let config = {
 			}
 		},
 		{
+			module: "MMM-DEU-SysRam",
+			position: "bottom_left",
+			config: {
+				bridgeUrl: "http://127.0.0.1:5050",
+				updateInterval: 5000
+			}
+		},
+		{
+			module: "MMM-DEU-Net",
+			position: "bottom_right",
+			config: {
+				bridgeUrl: "http://127.0.0.1:5050"
+			}
+		},
+		{
 			module: "MMM-DEU-Gano",
 			position: "bottom_right",
 			config: {
@@ -137,6 +152,13 @@ let config = {
 			}
 		},
 		{
+			module: "MMM-DEU-Health",
+			position: "middle_center",
+			config: {
+				updateInterval: 60000
+			}
+		},
+		{
 			module: "MMM-DEU-Navigation",
 			position: "bottom_bar",
 			config: {
@@ -146,34 +168,34 @@ let config = {
 					{
 						id: "dashboard",
 						name: "GÜNLÜK BAKIŞ",
-						subtitle: "Ödevler, Günün Dersleri, Takvim, Yemekhane & Fakülte",
-						modules: ["MMM-DEU-Commute", "MMM-DEU-Sakai", "MMM-DEU-Cafeteria", "MMM-DEU-IIBF", "MMM-DEU-Mail", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
+						subtitle: "Ödevler, Günün Dersleri, Duyurular, Yemekhane & Fakülte",
+						modules: ["MMM-DEU-Commute", "MMM-DEU-Messages", "MMM-DEU-Sakai", "MMM-DEU-Cafeteria", "MMM-DEU-IIBF", "MMM-DEU-Mail", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
 					},
 					{
 						id: "schedule",
-						name: "DERS PROGRAMI & DUYURULAR",
-						subtitle: "5 Günlük DEBİS Çizelgesi & Sakai İletileri",
-						modules: ["MMM-DEU-Commute", "MMM-DEU-Schedule", "MMM-DEU-Messages", "MMM-DEU-Sensor"]
+						name: "HAFTALIK DERS PROGRAMI",
+						subtitle: "5 Günlük DEBİS Çizelgesi & Derslik Bilgileri",
+						modules: ["MMM-DEU-Commute", "MMM-DEU-Schedule", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
 					},
 					{
 						id: "grades",
 						name: "AKADEMİK NOTLAR",
 						subtitle: "DEBİS Not Dökümü & GNO",
-						modules: ["MMM-DEU-Commute", "MMM-DEU-Grades", "MMM-DEU-Sensor"]
+						modules: ["MMM-DEU-Commute", "MMM-DEU-Grades", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
 					},
 					{
 						id: "exams",
 						name: "SINAV TAKVİMİ",
 						subtitle: "Yaklaşan Sınavlar, Salon Dağılımı & Gözetmenler",
 						modules: ["MMM-DEU-Commute", "MMM-DEU-Exams", "MMM-DEU-Sensor"],
-						// Yalnızca sınav verisi varsa görünür; yoksa QR terminali 4. sayfaya döner
+						// Yalnızca sınav verisi varsa görünür
 						requires: "exams"
 					},
 					{
 						id: "connect",
 						name: "KONTROL TERMİNALİ",
-						subtitle: "Mobil Bağlantı & Canlı QR Kod",
-						modules: ["MMM-DEU-Auth", "MMM-DEU-Sensor"]
+						subtitle: "Öğrenci Oturumu & Telefon Bağlantı QR Kodu",
+						modules: ["MMM-DEU-Auth", "MMM-DEU-Health", "MMM-DEU-SysRam", "MMM-DEU-Sensor", "MMM-DEU-Net"]
 					}
 				]
 			}

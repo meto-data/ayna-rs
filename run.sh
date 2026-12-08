@@ -3,5 +3,11 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/home/logos/.Deve/cargo-targets/deu-iot-rs}"
+if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
+    if [[ -d "/home/logos/.Deve" && -w "/home/logos/.Deve" ]]; then
+        export CARGO_TARGET_DIR="/home/logos/.Deve/cargo-targets/deu-iot-rs"
+    else
+        export CARGO_TARGET_DIR="$SCRIPT_DIR/target"
+    fi
+fi
 exec cargo run -- "$@"

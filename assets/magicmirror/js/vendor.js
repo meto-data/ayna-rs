@@ -1,12 +1,12 @@
 const vendor = {
-	"moment.js": "node_modules/moment/min/moment-with-locales.js",
-	"moment-timezone.js": "node_modules/moment-timezone/builds/moment-timezone-with-data.js",
-	"weather-icons.css": "node_modules/weathericons/css/weather-icons.css",
-	"weather-icons-wind.css": "node_modules/weathericons/css/weather-icons-wind.css",
+	"moment.js": "vendor/moment/min/moment-with-locales.js",
+	"moment-timezone.js": "vendor/moment-timezone/builds/moment-timezone-with-data.js",
+	"weather-icons.css": "vendor/weathericons/css/weather-icons.css",
+	"weather-icons-wind.css": "vendor/weathericons/css/weather-icons-wind.css",
 	"font-awesome.css": "css/font-awesome.css",
-	"nunjucks.js": "node_modules/nunjucks/browser/nunjucks.min.js",
+	"nunjucks.js": "vendor/nunjucks/browser/nunjucks.min.js",
 	"suncalc.js": "js/suncalc-global.mjs",
-	"croner.js": "node_modules/croner/dist/croner.umd.js"
+	"croner.js": "vendor/croner/dist/croner.umd.js"
 };
 
 globalThis.vendor = vendor;

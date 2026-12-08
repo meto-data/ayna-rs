@@ -48,6 +48,7 @@ Module.register("MMM-DEU-Sakai", {
 			has_cancellation: false
 		};
 		this.targetDayName = "Günün Dersleri";
+		this.assignmentsHiddenByFilter = false;
 		this.loaded = false;
 
 		// Soket hazır olduğunda veri çekmeyi dene
@@ -71,18 +72,25 @@ Module.register("MMM-DEU-Sakai", {
 	socketNotificationReceived (notification, payload) {
 		if (notification === "SAKAI_ASSIGNMENTS_DATA") {
 			if (payload && payload.authenticated === false) {
+				if (!this.authenticated && !this.loaded && this.assignments.length === 0) return;
 				this.authenticated = false;
 				this.loaded = false;
 				this.assignments = [];
 				this.todayCourses = [];
 				this.messages = [];
 				this.calendarEvents = [];
+				this._lastDataSig = null;
 				this.updateDom(0);
 				return;
 			}
 			if (payload && payload.success) {
+				const sig = JSON.stringify(payload);
+				if (this.loaded && this._lastDataSig === sig) return;
+				this._lastDataSig = sig;
 				this.authenticated = true;
-				this.assignments = payload.assignments || [];
+				const rawAsn = payload.assignments || [];
+				this.assignments = rawAsn.filter(a => !a.is_past && a.badge_class !== "past-expired" && !String(a.status || "").includes("Süresi Doldu"));
+				this.assignmentsHiddenByFilter = Boolean(payload.assignments_hidden_by_filter);
 				this.todayCourses = payload.today_courses || [];
 				this.messages = payload.messages || [];
 				this.calendarEvents = payload.calendar_events || [];
@@ -92,6 +100,7 @@ Module.register("MMM-DEU-Sakai", {
 					alert_text: "Sistem Güncel"
 				};
 				this.targetDayName = payload.target_day_name || "Günün Dersleri";
+				this.isTomorrow = Boolean(payload.is_tomorrow);
 				this.loaded = true;
 				this.updateDom(0);
 			}
@@ -103,7 +112,7 @@ Module.register("MMM-DEU-Sakai", {
 			this.authenticated = true;
 			this.getData();
 		} else if (notification === "DEU_PAGE_CHANGED") {
-			if (this.authenticated && (!this.loaded || this.assignments.length === 0)) {
+			if (this.authenticated && !this.loaded) {
 				this.getData();
 			}
 		} else if (notification === "DEU_AUTH_LOGOUT") {
@@ -113,6 +122,7 @@ Module.register("MMM-DEU-Sakai", {
 			this.todayCourses = [];
 			this.messages = [];
 			this.calendarEvents = [];
+			this._lastDataSig = null;
 			this.updateDom(0);
 		}
 	},
@@ -134,39 +144,41 @@ Module.register("MMM-DEU-Sakai", {
 		// ----------------------------------------------------------------------
 		// 1. BÖLÜM: YAKLAŞAN ÖDEVLER (MAX 4 SATIR)
 		// ----------------------------------------------------------------------
-		const asnSection = document.createElement("div");
-		asnSection.className = "deu-sk-section deu-sk-asn-section";
+		if (!this.assignmentsHiddenByFilter) {
+			const asnSection = document.createElement("div");
+			asnSection.className = "deu-sk-section deu-sk-asn-section";
 
-		const asnHeader = document.createElement("div");
-		asnHeader.className = "deu-sk-header";
-		asnHeader.innerHTML = `<span>YAKLAŞAN ÖDEVLER</span><span class="deu-sk-count">${this.assignments.length} Ödev</span>`;
-		asnSection.appendChild(asnHeader);
+			const asnHeader = document.createElement("div");
+			asnHeader.className = "deu-sk-header";
+			asnHeader.innerHTML = `<span>YAKLAŞAN ÖDEVLER</span><span class="deu-sk-count">${this.assignments.length} Ödev</span>`;
+			asnSection.appendChild(asnHeader);
 
-		const asnList = document.createElement("div");
-		asnList.className = "deu-sk-list";
+			const asnList = document.createElement("div");
+			asnList.className = "deu-sk-list";
 
-		if (this.assignments.length === 0) {
-			asnList.innerHTML = `<div class="deu-sk-empty dimmed xsmall">Aktif veya teslim edilmemiş ödev bulunmuyor.</div>`;
-		} else {
-			this.assignments.slice(0, this.config.maxAssignments).forEach((asn) => {
-				const item = document.createElement("div");
-				item.className = `deu-sk-item ${asn.badge_class || ""}`;
+			if (this.assignments.length === 0) {
+				asnList.innerHTML = `<div class="deu-sk-empty"><i class="fa fa-calendar-check" style="margin-right: 6px; opacity: 0.8;"></i>Yaklaşan ödeviniz bulunmuyor</div>`;
+			} else {
+				this.assignments.slice(0, this.config.maxAssignments).forEach((asn) => {
+					const item = document.createElement("div");
+					item.className = `deu-sk-item ${asn.badge_class || ""}`;
 
-				item.innerHTML = `
-					<div class="deu-sk-left">
-						<span class="deu-sk-title bright small">${asn.title}</span>
-						<span class="deu-sk-course dimmed xsmall">${asn.course_name || "Sakai LMS"}</span>
-					</div>
-					<div class="deu-sk-right">
-						<span class="deu-sk-date normal xsmall">${asn.due_date_text}</span>
-						<span class="deu-sk-status ${asn.badge_class}">${asn.status}</span>
-					</div>
-				`;
-				asnList.appendChild(item);
-			});
+					item.innerHTML = `
+						<div class="deu-sk-left">
+							<span class="deu-sk-title bright small">${asn.title}</span>
+							<span class="deu-sk-course dimmed xsmall">${asn.course_name || "Sakai LMS"}</span>
+						</div>
+						<div class="deu-sk-right">
+							<span class="deu-sk-date normal xsmall">${asn.due_date_text}</span>
+							<span class="deu-sk-status ${asn.badge_class}">${asn.status}</span>
+						</div>
+					`;
+					asnList.appendChild(item);
+				});
+			}
+			asnSection.appendChild(asnList);
+			wrapper.appendChild(asnSection);
 		}
-		asnSection.appendChild(asnList);
-		wrapper.appendChild(asnSection);
 
 		// ----------------------------------------------------------------------
 		// 2. BÖLÜM: GÜNÜN DERSLERİ (DEYSİS E-YOKLAMA VE MUAFİYET BİLGİSİ İLE)
@@ -184,7 +196,8 @@ Module.register("MMM-DEU-Sakai", {
 			courseList.className = "deu-sk-list";
 
 			if (this.todayCourses.length === 0) {
-				courseList.innerHTML = `<div class="deu-sk-empty dimmed xsmall">Bugün için planlanmış ders bulunmuyor.</div>`;
+				const emptyMsg = this.isTomorrow ? `${this.targetDayName} günü planlanmış dersiniz bulunmamaktadır` : "Bugün planlanmış dersiniz bulunmamaktadır";
+				courseList.innerHTML = `<div class="deu-sk-empty"><i class="fa fa-coffee" style="margin-right: 6px; opacity: 0.8;"></i>${emptyMsg}</div>`;
 			} else {
 				this.todayCourses.slice(0, 5).forEach((c) => {
 					const cItem = document.createElement("div");

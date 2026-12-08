@@ -24,6 +24,7 @@ const TTL: Duration = Duration::from_secs(120);
 
 pub struct OgrMailClient {
     http: reqwest::Client,
+    no_redirect: reqwest::Client,
     jar: Arc<PersistentJar>,
     logged_in: AtomicBool,
     working_user: Mutex<Option<String>>,
@@ -33,20 +34,24 @@ pub struct OgrMailClient {
 
 impl OgrMailClient {
     pub fn new() -> Self {
-        // ogrmail'in TLS sertifikası geçersiz (kurum içi sertifika zinciri);
-        // karşılıklı TLS yine de şifreli kalır, kimlik doğrulamadan feragat
-        // göze alındı — okuma amaçlı tek istemci, DEÜ ağı.
         let jar = Arc::new(PersistentJar::new());
-        let http = reqwest::Client::builder()
+        let http = crate::clients::http::add_deu_tls_roots(reqwest::Client::builder())
             .cookie_provider(jar.clone())
-            .danger_accept_invalid_certs(true)
             .redirect(reqwest::redirect::Policy::limited(6))
             .timeout(Duration::from_secs(15))
             .user_agent(UA)
             .build()
             .expect("ogrmail HTTP client");
+        let no_redirect = crate::clients::http::add_deu_tls_roots(reqwest::Client::builder())
+            .cookie_provider(jar.clone())
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(15))
+            .user_agent(UA)
+            .build()
+            .expect("ogrmail no-redirect client");
         Self {
             http,
+            no_redirect,
             jar,
             logged_in: AtomicBool::new(false),
             working_user: Mutex::new(None),
@@ -59,7 +64,15 @@ impl OgrMailClient {
         self.working_user.lock().unwrap().clone()
     }
 
-    /// `METİN SELAYET` → `metin.selayet` (ASCII katlama, İ/I uyumu).
+    /// Çıkış / hesap değişiminde Roundcube çerezlerini ve bellek önbelleğini sıfırlar.
+    pub fn logout(&self) {
+        self.jar.clear();
+        self.logged_in.store(false, Ordering::Relaxed);
+        *self.working_user.lock().unwrap() = None;
+        *self.cache.lock().unwrap() = None;
+    }
+
+    /// `AYŞE YILMAZ` → `ayse.yilmaz` (ASCII katlama, İ/I uyumu).
     fn fold_name(student_name: &str) -> String {
         student_name
             .chars()
@@ -133,20 +146,8 @@ impl OgrMailClient {
             ("_user", user),
             ("_pass", password),
         ];
-        // Yönlendirmesiz ama AYNI çerez kabını paylaşan istemci: 302 ->
-        // `_task=mail` başarının işareti; oturum çerezi jar'a doğrudan yazılır.
-        let no_redirect = reqwest::Client::builder()
-            .cookie_provider(self.jar.clone())
-            .danger_accept_invalid_certs(true)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15))
-            .user_agent(UA)
-            .build()
-            .ok();
-        let Some(no_redirect) = no_redirect else {
-            return false;
-        };
-        let res = no_redirect
+        let res = self
+            .no_redirect
             .post(format!("{BASE}/?_task=login"))
             .form(&params)
             .send()

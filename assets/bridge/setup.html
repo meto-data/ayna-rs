@@ -2,13 +2,10 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#050507" />
-  <title>DEÜ YBS • Akıllı Ayna Kontrol Терminali</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <title>DEÜ YBS • Akıllı Ayna Kontrol Terminali</title>
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
 
   <style>
     :root {
@@ -30,11 +27,24 @@
       --status-online: #10b981;
       --status-warn: #f59e0b;
       --status-danger: #ef4444;
+      --theme-accent: #ef4444;
+      --theme-accent-rgb: 239, 68, 68;
       --radius-lg: 14px;
       --radius-md: 10px;
       --radius-sm: 7px;
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color-scheme: dark;
+    }
+
+    body[data-theme="deu_green"] {
+      --theme-accent: #8edbd1;
+      --theme-accent-rgb: 142, 219, 209;
+      --bg-card: rgba(6, 22, 26, 0.82);
+      --bg-input: rgba(3, 14, 17, 0.88);
+      --bg-surface: #07191d;
+      --border-subtle: rgba(142, 219, 209, 0.16);
+      --border-focus: rgba(142, 219, 209, 0.45);
     }
 
     * {
@@ -48,8 +58,10 @@
       background-color: var(--bg-oled);
       color: var(--text-primary);
       font-family: var(--font-sans);
-      min-height: 100vh;
+      min-block-size: 100dvh;
       overflow-x: hidden;
+      overflow-wrap: anywhere;
+      accent-color: var(--theme-accent);
       -webkit-font-smoothing: antialiased;
     }
 
@@ -151,6 +163,95 @@
       gap: 8px;
     }
 
+    .hud-health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .hud-health-pill:hover { border-color: rgba(255,255,255,0.22); color: #fff; }
+    .hud-health-pill .h-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
+    .hud-health-pill.is-warn .h-dot { background: #fbbf24; }
+    .hud-health-pill.is-warn { border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
+    .hud-health-pill.is-down .h-dot { background: #f87171; }
+    .hud-health-pill.is-down { border-color: rgba(248, 113, 113, 0.45); color: #fca5a5; }
+
+    .health-list { display: flex; flex-direction: column; gap: 7px; }
+    .health-group-label {
+      font-size: 0.62rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 6px 0 2px;
+      font-weight: 600;
+    }
+    .health-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .health-row.st-down { border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.05); }
+    .health-row.st-auth { border-color: rgba(251, 146, 60, 0.38); background: rgba(251, 146, 60, 0.05); }
+    .health-row.st-degraded { border-color: rgba(251, 191, 36, 0.30); background: rgba(251, 191, 36, 0.04); }
+    .health-row-left { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .health-row-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .health-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .st-up .health-dot { background: #4ade80; }
+    .st-degraded .health-dot { background: #fbbf24; }
+    .st-auth .health-dot { background: #fb923c; }
+    .st-down .health-dot { background: #f87171; }
+    .st-standby .health-dot { border: 1px solid rgba(255,255,255,0.45); background: transparent; }
+    .st-disabled .health-dot { background: rgba(255,255,255,0.22); }
+    .health-name { font-size: 0.76rem; font-weight: 600; color: var(--text-primary); }
+    .health-host { font-size: 0.64rem; color: var(--text-muted); font-family: monospace; }
+    .health-err { font-size: 0.67rem; color: #fca5a5; margin-top: 2px; line-height: 1.3; }
+    .st-degraded .health-err { color: #fcd34d; }
+    .st-standby .health-err, .st-disabled .health-err { color: var(--text-muted); }
+    .health-meta-line { font-size: 0.63rem; color: var(--text-secondary); display: flex; gap: 8px; flex-wrap: wrap; }
+    .health-row-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .health-badge {
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-secondary);
+    }
+    .st-up .health-badge { color: #86efac; border-color: rgba(74, 222, 128, 0.3); }
+    .st-degraded .health-badge { color: #fcd34d; border-color: rgba(251, 191, 36, 0.35); }
+    .st-auth .health-badge { color: #fdba74; border-color: rgba(251, 146, 60, 0.4); }
+    .st-down .health-badge { color: #fca5a5; border-color: rgba(248, 113, 113, 0.45); }
+    .health-retest-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.03);
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.68rem;
+    }
+    .health-retest-btn:hover { color: #fff; border-color: rgba(255,255,255,0.28); }
+
     .hud-icon-btn {
       width: 38px;
       height: 38px;
@@ -183,9 +284,34 @@
 
     /* ANA KONTEYNER */
     .viewport-container {
-      max-width: 460px;
-      margin: 0 auto;
+      inline-size: 100%;
+      max-inline-size: 500px;
+      margin-inline: auto;
       padding: 16px;
+    }
+
+    #login-screen {
+      max-inline-size: 460px;
+      margin-inline: auto;
+    }
+
+    .tab-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tab-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-inline-size: 0;
+    }
+
+    .tab-col > .obsidian-card,
+    .tab-col > .mirror-preview-real,
+    .tab-grid > .obsidian-card {
+      margin-bottom: 0;
     }
 
     /* KART YAPISI (OBSIDIAN GLASS) */
@@ -494,12 +620,12 @@
       color: var(--text-muted);
     }
     .dpad-btn.active {
-      background: rgba(255, 255, 255, 0.08);
-      border-color: var(--text-primary);
+      background: rgba(var(--theme-accent-rgb), 0.12);
+      border-color: rgba(var(--theme-accent-rgb), 0.55);
       color: var(--text-primary);
     }
     .dpad-btn.active i {
-      color: var(--text-primary);
+      color: var(--theme-accent);
     }
 
     .page-step-row {
@@ -603,15 +729,23 @@
       border-radius: var(--radius-md);
       margin-bottom: 10px;
       overflow: hidden;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .res-course:hover {
+      border-color: rgba(var(--theme-accent-rgb), 0.34);
     }
     .res-course-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      padding: 11px 12px;
+      padding: 12px 13px;
       cursor: pointer;
       user-select: none;
+      transition: background 0.18s ease;
+    }
+    .res-course-head:hover {
+      background: rgba(var(--theme-accent-rgb), 0.06);
     }
     .res-course-head .res-course-title {
       font-size: 0.78rem;
@@ -620,35 +754,70 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      min-inline-size: 0;
+    }
+    .res-course-head .res-course-title i {
+      color: var(--theme-accent);
+      flex-shrink: 0;
     }
     .res-course-meta {
       font-family: var(--font-mono);
-      font-size: 0.62rem;
+      font-size: 0.64rem;
       color: var(--text-muted);
       white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .res-course-meta i {
+      color: var(--theme-accent);
+      transition: transform 0.2s ease;
+    }
+    .res-course.collapsed .res-course-meta i {
+      transform: rotate(-90deg);
+    }
+    .res-course.collapsed .res-course-body {
+      display: none;
     }
     .res-course-body {
       border-top: 1px solid var(--border-subtle);
       padding: 8px 10px 10px 10px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      max-height: 340px;
+      gap: 5px;
+      max-block-size: 360px;
       overflow-y: auto;
+      scrollbar-gutter: stable;
+      overscroll-behavior: contain;
     }
     .res-row {
       display: flex;
       align-items: center;
       gap: 9px;
-      padding: 6px 4px;
+      padding: 7px 8px;
       border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
     }
-    .res-row:hover { background: rgba(255, 255, 255, 0.04); }
-    .res-row .res-check { width: 16px; height: 16px; accent-color: var(--text-primary); flex-shrink: 0; }
+    .res-row:hover {
+      background: rgba(var(--theme-accent-rgb), 0.07);
+    }
+    .res-row:has(.res-check:checked) {
+      background: rgba(var(--theme-accent-rgb), 0.11);
+      border-color: rgba(var(--theme-accent-rgb), 0.30);
+    }
+    .res-row .res-check {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--theme-accent);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
     .res-row .res-name {
       flex: 1;
       min-width: 0;
-      font-size: 0.7rem;
+      font-size: 0.72rem;
       color: var(--text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -656,16 +825,18 @@
     }
     .res-row .res-tag {
       font-family: var(--font-mono);
-      font-size: 0.55rem;
-      color: var(--text-muted);
-      border: 1px solid var(--border-subtle);
-      border-radius: 3px;
-      padding: 1px 4px;
+      font-size: 0.56rem;
+      font-weight: 600;
+      color: var(--theme-accent);
+      background: rgba(var(--theme-accent-rgb), 0.10);
+      border: 1px solid rgba(var(--theme-accent-rgb), 0.28);
+      border-radius: 4px;
+      padding: 2px 6px;
       flex-shrink: 0;
     }
     .res-row .res-meta {
       font-family: var(--font-mono);
-      font-size: 0.58rem;
+      font-size: 0.6rem;
       color: var(--text-muted);
       flex-shrink: 0;
     }
@@ -673,26 +844,41 @@
       display: flex;
       gap: 8px;
       align-items: center;
-      margin-top: 4px;
+      margin-bottom: 12px;
     }
     .res-bar .btn-secondary-action {
       flex: 1;
+    }
+    #res-download-btn.has-selection {
+      background: var(--theme-accent);
+      border-color: var(--theme-accent);
+      color: #041113;
+      font-weight: 700;
+    }
+    #res-download-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
     .res-actions {
       display: flex;
       gap: 6px;
       justify-content: flex-end;
+      padding-bottom: 2px;
     }
     .res-actions button {
-      background: none;
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
+      background: rgba(var(--theme-accent-rgb), 0.08);
+      border: 1px solid rgba(var(--theme-accent-rgb), 0.25);
+      color: var(--theme-accent);
       border-radius: var(--radius-sm);
-      font-size: 0.6rem;
-      padding: 3px 8px;
+      font-size: 0.62rem;
+      font-weight: 600;
+      padding: 4px 9px;
       cursor: pointer;
+      transition: background 0.16s ease;
     }
-    .res-actions button:hover { color: var(--text-primary); }
+    .res-actions button:hover {
+      background: rgba(var(--theme-accent-rgb), 0.16);
+    }
     .res-loading {
       font-size: 0.7rem;
       color: var(--text-muted);
@@ -818,7 +1004,7 @@
     /* HAP BUTONLAR (FONT ÖLÇEĞİ) */
     .scale-pills {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 7px;
     }
     .scale-pill {
@@ -998,6 +1184,46 @@
       margin-top: 2px;
     }
 
+    /* EKRAN YÖNÜ SEÇİCİ KARTLAR */
+    .orientation-option {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 7px;
+      transition: 0.18s;
+      color: var(--text-secondary);
+    }
+    .orientation-option i {
+      font-size: 1.05rem;
+      color: var(--text-muted);
+      transition: 0.18s;
+    }
+    .orientation-option.active {
+      border-color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+    .orientation-option.active i {
+      color: var(--theme-accent, #ffffff);
+    }
+    .orient-meta h4 {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .orient-meta p {
+      font-size: 0.61rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+
     /* PARLAKLIK SLIDER */
     .range-row {
       display: flex;
@@ -1118,15 +1344,15 @@
       border-radius: 50%;
     }
     .hud-switch input:checked + .hud-switch-track {
-      background-color: rgba(255, 255, 255, 0.14);
-      border-color: var(--text-primary);
+      background-color: rgba(var(--theme-accent-rgb), 0.22);
+      border-color: var(--theme-accent);
     }
     .hud-switch input:checked + .hud-switch-track:before {
       transform: translateX(19px);
-      background-color: var(--text-primary);
+      background-color: var(--theme-accent);
     }
 
-    /* ALT NAVİGASYON BARI */
+    /* ALT NAVİGASYON BARI (MOBİLDE ALT DOCK, TABLETTE YÜZEN BAR, PC'DE SOL KENAR MENÜSÜ) */
     .bottom-dock {
       position: fixed;
       bottom: 0;
@@ -1139,12 +1365,12 @@
       border-top: 1px solid var(--border-subtle);
       display: flex;
       justify-content: space-around;
-      padding: 9px 8px 14px;
+      padding: 9px max(8px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     }
 
     .dock-tab {
       background: none;
-      border: none;
+      border: 1px solid transparent;
       color: var(--text-muted);
       display: flex;
       flex-direction: column;
@@ -1155,15 +1381,111 @@
       font-weight: 600;
       letter-spacing: 0.4px;
       cursor: pointer;
-      padding: 4px 16px;
-      border-radius: 8px;
+      padding: 6px 14px;
+      border-radius: 9px;
       transition: 0.18s;
     }
     .dock-tab i {
       font-size: 1.02rem;
     }
     .dock-tab.active {
-      color: var(--text-primary);
+      color: var(--theme-accent);
+      background: rgba(var(--theme-accent-rgb), 0.10);
+      border-color: rgba(var(--theme-accent-rgb), 0.28);
+    }
+
+    @media (pointer: coarse) {
+      .hud-icon-btn, .step-btn, .btn-primary-action, .btn-secondary-action, .dock-tab, .mail-read-btn {
+        min-block-size: 44px;
+      }
+    }
+
+    /* TABLET (768px - 1139px): GENİŞ 2 SÜTUNLU BENTO YERLEŞİMİ */
+    @media (min-width: 768px) {
+      .viewport-container {
+        max-inline-size: 960px;
+        padding: 22px 24px 104px;
+      }
+      .tab-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      #tab-resources .tab-grid {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+      }
+      .res-course-body {
+        max-block-size: 440px;
+      }
+      .scale-pills {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      .bottom-dock {
+        max-inline-size: 560px;
+        margin-inline: auto;
+        inset-block-end: 14px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 16px;
+        padding: 8px 12px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      }
+    }
+
+    /* MASAÜSTÜ / PC (>= 1140px): SOL KENAR MENÜSÜ + GENİŞ 2 SÜTUNLU ÇALIŞMA ALANI */
+    @media (min-width: 1140px) {
+      .hud-topbar {
+        padding-inline: 28px;
+      }
+      body.is-dashboard {
+        padding-bottom: 24px;
+      }
+      body.is-dashboard .viewport-container {
+        max-inline-size: 1520px;
+        padding: 24px 32px 40px 256px;
+      }
+      body.is-dashboard .bottom-dock {
+        inset-block-start: 65px;
+        inset-block-end: 0;
+        inset-inline-start: 0;
+        inset-inline-end: auto;
+        inline-size: 224px;
+        max-inline-size: none;
+        margin: 0;
+        border-radius: 0;
+        border-top: none;
+        border-right: 1px solid var(--border-subtle);
+        border-left: none;
+        border-bottom: none;
+        box-shadow: none;
+        background: rgba(5, 8, 12, 0.88);
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: stretch;
+        gap: 6px;
+        padding: 20px 14px;
+      }
+      body.is-dashboard .dock-tab {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 12px;
+        padding: 12px 14px;
+        font-size: 0.82rem;
+        border-radius: 10px;
+      }
+      body.is-dashboard .dock-tab i {
+        inline-size: 18px;
+        text-align: center;
+      }
+      .tab-grid {
+        gap: 20px;
+      }
+      .tab-col {
+        gap: 18px;
+      }
+      #hud-toast {
+        bottom: 26px;
+      }
     }
 
     /* BİLDİRİM TOAST */
@@ -1210,6 +1532,10 @@
       </div>
     </div>
     <div class="hud-quick-actions">
+      <button class="hud-health-pill" id="hud-health-btn" onclick="jumpToHealthCard()" title="Veri Kaynakları & Servis Sağlığı">
+        <span class="h-dot"></span>
+        <span id="hud-health-text">KAYNAKLAR</span>
+      </button>
       <button class="hud-icon-btn" id="quick-privacy-btn" onclick="togglePrivacyMode()" title="Misafir Gizlilik Modu (GANO ve Notları Buzla)">
         <i class="fa-solid fa-user-shield"></i>
       </button>
@@ -1365,9 +1691,10 @@
            SEKME 1: UZAKTAN KUMANDA & CANLI NOT (TAB: REMOTE)
            ==================================================================== -->
       <div id="tab-remote" class="tab-view">
-
-        <!-- AYNAYA CANLI NOT İĞNELEME -->
-        <div class="obsidian-card">
+        <div class="tab-grid">
+          <div class="tab-col">
+            <!-- AYNAYA CANLI NOT İĞNELEME -->
+            <div class="obsidian-card">
           <div class="card-header">
             <span class="card-title"><i class="fa-solid fa-thumbtack"></i> AYNAYA CANLI NOT İĞNELE</span>
             <span class="card-badge" id="sticky-status-badge">PASİF</span>
@@ -1439,6 +1766,47 @@
           </div>
         </div>
 
+        <!-- SİSTEM VE OTURUM KOMUTLARI -->
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-server"></i> SİSTEM & OTURUM İŞLEMLERİ</span>
+            <span class="card-badge">AYNA KÖPRÜSÜ</span>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" class="btn-secondary-action" onclick="sendRemoteCommand('FORCE_REFRESH')">
+              <i class="fa-solid fa-arrows-rotate"></i>
+              <span>Verileri Şimdi Çek</span>
+            </button>
+            <button type="button" class="btn-secondary-action" style="color: var(--accent-deu-red); border-color: rgba(239,68,68,0.25);" onclick="confirmLogout()">
+              <i class="fa-solid fa-right-from-bracket"></i>
+              <span>Oturumu Kapat</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- VERİ KAYNAKLARI & SERVİS SAĞLIĞI (CANLI TANILAMA) -->
+        <div class="obsidian-card" id="card-data-health">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-heart-pulse"></i> VERİ KAYNAKLARI &amp; SERVİS SAĞLIĞI</span>
+            <span class="card-badge" id="health-overall-badge">TARANIYOR...</span>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
+            <span id="health-updated-label" style="font-size: 0.67rem; color: var(--text-muted);">Son kontrol: bekleniyor</span>
+            <button type="button" id="btn-health-probe" class="btn-secondary-action" style="padding: 6px 11px; font-size: 0.72rem; width: auto;" onclick="probeHealthSources(null)">
+              <i class="fa-solid fa-stethoscope"></i>
+              <span>Şimdi Test Et</span>
+            </button>
+          </div>
+          <div id="health-sources-list" class="health-list">
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-align: center; padding: 10px;">
+              <i class="fa-solid fa-spinner fa-spin" style="margin-right: 5px;"></i> Veri kaynakları sorgulanıyor...
+            </div>
+          </div>
+        </div>
+          </div><!-- /tab-col left -->
+
+          <div class="tab-col">
         <!-- GÜNÜN DERSLERİ & E-YOKLAMA DURUMU (DEYSİS) -->
         <div class="obsidian-card" id="card-attendance-today">
           <div class="card-header">
@@ -1466,32 +1834,16 @@
             </div>
           </div>
         </div>
-
-        <!-- SİSTEM VE OTURUM KOMUTLARI -->
-        <div class="obsidian-card">
-          <div class="card-header">
-            <span class="card-title"><i class="fa-solid fa-server"></i> SİSTEM & OTURUM İŞLEMLERİ</span>
-            <span class="card-badge">FASTAPI KÖPRÜSÜ</span>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-            <button type="button" class="btn-secondary-action" onclick="sendRemoteCommand('FORCE_REFRESH')">
-              <i class="fa-solid fa-arrows-rotate"></i>
-              <span>Verileri Şimdi Çek</span>
-            </button>
-            <button type="button" class="btn-secondary-action" style="color: var(--accent-deu-red); border-color: rgba(239,68,68,0.25);" onclick="confirmLogout()">
-              <i class="fa-solid fa-right-from-bracket"></i>
-              <span>Oturumu Kapat</span>
-            </button>
-          </div>
-        </div>
+          </div><!-- /tab-col right -->
+        </div><!-- /tab-grid -->
       </div>
 
       <!-- ====================================================================
            SEKME 2: GÖRÜNÜM, TİPOGRAFİ VE RENK TEMASI (TAB: APPEARANCE)
            ==================================================================== -->
       <div id="tab-appearance" class="tab-view hidden">
-
+        <div class="tab-grid">
+          <div class="tab-col">
         <!-- CANLI AYNA ÖNİZLEMESİ: kiosk ekranının gerçek karesi -->
         <div id="live-mirror-preview" class="mirror-preview-real">
           <div class="preview-toolbar">
@@ -1510,16 +1862,33 @@
           <div class="preview-note">Kiosk ekranının anlık fotoğrafı — tema, parlaklık, sayfa ve veriler birebir aynayı yansır.</div>
         </div>
 
+        <!-- VARSAYILANA SIFIRLA -->
+        <button type="button" class="btn-secondary-action" style="width: 100%; padding: 13px;" onclick="resetAllSettings()">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>Tüm Görünüm ve Modülleri Varsayılana Sıfırla</span>
+        </button>
+          </div><!-- /tab-col left -->
 
-        <!-- AYNA YÖNÜ VE EN-BOY ORANI (16:9 YATAY VS 9:16 DİKEY) -->
+          <div class="tab-col">
+
+
+        <!-- AYNA YÖNÜ VE EN-BOY ORANI (OTOMATİK / 16:9 YATAY / 9:16 DİKEY) -->
         <div class="obsidian-card">
           <div class="card-header">
             <span class="card-title"><i class="fa-solid fa-display"></i> EKRAN YÖNÜ &amp; EN-BOY ORANI</span>
-            <span class="card-badge" id="orientation-badge">16:9 YATAY</span>
+            <span class="card-badge" id="orientation-badge">OTOMATİK</span>
           </div>
 
-          <div class="orientation-grid">
-            <div class="orientation-option active" data-orient="16:9" onclick="setMirrorOrientation('16:9')">
+          <div class="orientation-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
+            <div class="orientation-option active" data-orient="auto" onclick="setMirrorOrientation('auto')">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <div class="orient-meta">
+                <h4>Otomatik</h4>
+                <p id="auto-orient-desc">&lt;12" Dikey, &ge;12" Yatay</p>
+              </div>
+            </div>
+
+            <div class="orientation-option" data-orient="16:9" onclick="setMirrorOrientation('16:9')">
               <i class="fa-solid fa-tv"></i>
               <div class="orient-meta">
                 <h4>16:9 Yatay</h4>
@@ -1531,9 +1900,13 @@
               <i class="fa-solid fa-mobile-screen"></i>
               <div class="orient-meta">
                 <h4>9:16 Dikey</h4>
-                <p>24" Boy Aynası (akilli_ayna)</p>
+                <p>24" Boy Aynası</p>
               </div>
             </div>
+          </div>
+          <div id="display-hw-info" style="margin-top: 10px; font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono); display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-microchip"></i>
+            <span id="display-hw-text">Ekran donanımı ve İS taranıyor…</span>
           </div>
         </div>
 
@@ -1636,33 +2009,158 @@
             <i class="fa-solid fa-sun"></i>
           </div>
         </div>
-
-        <!-- VARSAYILANA SIFIRLA -->
-        <button type="button" class="btn-secondary-action" style="width: 100%; padding: 13px;" onclick="resetAllSettings()">
-          <i class="fa-solid fa-rotate-left"></i>
-          <span>Tüm Görünüm ve Modülleri Varsayılana Sıfırla</span>
-        </button>
+          </div><!-- /tab-col right -->
+        </div><!-- /tab-grid -->
       </div>
 
       <!-- ====================================================================
-           SEKME 3: MODÜL GÖRÜNÜRLÜK YÖNETİMİ (TAB: MODULES)
+           SEKME 3: MODÜL VE SAYFA DİZİLİMİ YÖNETİMİ (TAB: MODULES)
            ==================================================================== -->
       <div id="tab-modules" class="tab-view hidden">
+        <div class="tab-grid">
+          <div class="tab-col">
+        <!-- SAYFA YERLEŞİM DÜZENLEYİCİSİ (AYNA ERGONOMİSİ) -->
         <div class="obsidian-card">
           <div class="card-header">
-            <span class="card-title"><i class="fa-solid fa-cubes"></i> AYNA MODÜL YÖNETİCİSİ</span>
-            <span class="card-badge" id="active-modules-count">10 / 10 AKTİF</span>
+            <span class="card-title"><i class="fa-solid fa-layer-group"></i> SAYFA DİZİLİMİ &amp; AYNA YERLEŞİMİ</span>
+            <span class="card-badge" id="layout-editor-badge">1. SAYFA • GÜNLÜK</span>
+          </div>
+          <p style="font-size:0.72rem; color:var(--text-muted); margin:0 0 12px 0; line-height: 1.4;">
+            Aynanın ortası yüzünü ve üst gövdeni görebilmen için temiz tutulur. Modülleri <strong>Üst Kuşak</strong> veya <strong>Alt Kuşak</strong> arasında taşıyabilir, sıralamasını özelleştirebilirsin.
+          </p>
+
+          <!-- Sayfa Seçici Sekmeler -->
+          <div class="dpad-grid" id="layout-page-selector" style="margin-bottom: 14px;"></div>
+
+          <!-- Seçili Sayfanın Kuşakları -->
+          <div id="page-layout-builder"></div>
+        </div>
+
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-filter"></i> MUAF DERSLER &amp; BİLDİRİM KATEGORİLERİ</span>
+            <span class="card-badge" id="filter-summary-badge">VARSAYILAN</span>
+          </div>
+
+          <div class="module-item" style="border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; margin-bottom: 6px;">
+            <div class="module-info">
+              <div class="module-icon"><i class="fa-solid fa-eye-slash"></i></div>
+              <div class="module-text">
+                <h4>MUAF olduğum dersleri gizle</h4>
+                <p>Takvim, sınav, ödev, kaynak ve mesajlarda muaf dersleri gizler (kapatırsan tekrar görünür)</p>
+              </div>
+            </div>
+            <label class="hud-switch">
+              <input type="checkbox" id="switch-hide-exempt" checked onchange="toggleHideExempt(this.checked)" />
+              <span class="hud-switch-track"></span>
+            </label>
+          </div>
+
+          <div class="module-group-header">Duyuru &amp; Bildirim Türleri</div>
+          <div id="notification-filters-root">
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-regular fa-comment-dots"></i></div>
+                <div class="module-text"><h4>Sakai Hoca Mesajları</h4><p>Öğretim elemanlarının ders içi mesajları</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="sakaiMessages" checked onchange="toggleNotificationFilter('sakaiMessages', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-solid fa-bullhorn"></i></div>
+                <div class="module-text"><h4>Sakai Ders Duyuruları</h4><p>Ders sayfalarındaki genel duyurular</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="sakaiAnnouncements" checked onchange="toggleNotificationFilter('sakaiAnnouncements', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-solid fa-file-circle-plus"></i></div>
+                <div class="module-text"><h4>Yeni Kaynak Bildirimleri</h4><p>"Yeni ders kaynakları eklendi!" uyarı kartları</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="sakaiResources" checked onchange="toggleNotificationFilter('sakaiResources', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                <div class="module-text"><h4>Ders İptali &amp; Erteleme</h4><p>Acil iptal/telafi uyarı rozetleri</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="sakaiCancellations" checked onchange="toggleNotificationFilter('sakaiCancellations', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-solid fa-list-check"></i></div>
+                <div class="module-text"><h4>Yaklaşan Ödevler</h4><p>Sakai ödev teslim listesi ve acil rozeti</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="assignments" checked onchange="toggleNotificationFilter('assignments', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-solid fa-building-columns"></i></div>
+                <div class="module-text"><h4>Fakülte Duyuruları (İİBF)</h4><p>Flaş haber ve fakülte öğrenci işleri</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="facultyNews" checked onchange="toggleNotificationFilter('facultyNews', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+            <div class="module-item">
+              <div class="module-info">
+                <div class="module-icon"><i class="fa-solid fa-globe"></i></div>
+                <div class="module-text"><h4>Genel DEÜ Duyuruları</h4><p>Üniversite geneli rektörlük ve duyuru akışı</p></div>
+              </div>
+              <label class="hud-switch">
+                <input type="checkbox" data-notif-filter="deuGeneralNews" checked onchange="toggleNotificationFilter('deuGeneralNews', this.checked)" />
+                <span class="hud-switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="module-group-header" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Ders Bazlı Duyuru &amp; Mesaj Filtresi</span>
+            <button type="button" class="chip-btn" onclick="fetchFilterCourses(true)" style="font-size:0.62rem; padding:3px 8px;">
+              <i class="fa-solid fa-arrows-rotate"></i> Yenile
+            </button>
+          </div>
+          <div id="course-mute-list-root">
+            <div class="res-loading">Ders listesi yükleniyor…</div>
+          </div>
+        </div>
+          </div><!-- /tab-col left -->
+
+          <div class="tab-col">
+        <div class="obsidian-card">
+          <div class="card-header">
+            <span class="card-title"><i class="fa-solid fa-cubes"></i> MODÜL GÖRÜNÜRLÜK ANAHTARLARI</span>
+            <span class="card-badge" id="active-modules-count">14 / 14 AKTİF</span>
           </div>
           <div id="modules-list-root">
             <!-- JS ile sayfa gruplarına göre oluşturulur -->
           </div>
         </div>
+          </div><!-- /tab-col right -->
+        </div><!-- /tab-grid -->
       </div>
 
       <!-- ====================================================================
            SEKME 4: DERS KAYNAK İNDİRME MERKEZİ (TAB: RESOURCES)
            ==================================================================== -->
       <div id="tab-resources" class="tab-view hidden">
+        <div class="tab-grid">
 
         <div class="obsidian-card">
           <div class="card-header">
@@ -1701,33 +2199,7 @@
             <div class="res-loading">Gelen kutusu okunuyor…</div>
           </div>
         </div>
-
-        <!-- GOOGLE TAKVİM BAĞLANTISI (telefondan tek yapıştırma ile) -->
-        <div class="obsidian-card">
-          <div class="card-header">
-            <span class="card-title"><i class="fa-solid fa-calendar-plus"></i> GOOGLE TAKVİM BAĞLANTISI</span>
-            <span class="card-badge" id="calendar-status-badge">KAPALI</span>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 8px;">
-            <input id="calendar-url-input" type="url" autocomplete="off" spellcheck="false"
-                   placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
-                   style="background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
-                          color: var(--text-primary); font-family: var(--font-mono); font-size: 0.68rem; padding: 10px 12px; width: 100%;" />
-            <div class="res-bar">
-              <button type="button" class="btn-secondary-action" onclick="connectCalendar()">
-                <i class="fa-solid fa-link"></i>
-                <span id="calendar-connect-label">Takvimi Bağla</span>
-              </button>
-              <button type="button" class="btn-secondary-action" onclick="disconnectCalendar()" style="flex: 0 0 auto;">
-                <i class="fa-solid fa-link-slash"></i>
-              </button>
-            </div>
-            <div class="res-loading" id="calendar-note" style="text-align: left;">
-              Google Takvim → Ayarlar → Takvim'i İçe/Dışa Aktar → "iCal biçiminde gizli adres"'i yapıştır.
-              Bağlanınca ayna günün etkinliklerini canlı gösterir; takvimini her değiştirdiğinde otomatik yansır.
-            </div>
-          </div>
-        </div>
+        </div><!-- /tab-grid -->
       </div>
 
     </section>
@@ -1761,31 +2233,70 @@
 
   <script>
     /**
-     * 10 ADET DEÜ AKILLI AYNA MODÜL KATALOĞU (Sayfa Hiyerarşisine Göre)
+     * DEÜ AKILLI AYNA MODÜL KATALOĞU (Sayfa Hiyerarşisine Göre)
      */
     const DEU_MODULES_CATALOG = [
       { id: "clock", title: "Canlı Saat ve Tarih", desc: "Sol üst sabit zaman modülü", icon: "fa-regular fa-clock", group: "Ortak Üst Bar Modülleri" },
       { id: "MMM-DEU-Commute", title: "İzmir Hava & İZBAN Ulaşım", desc: "Yağış rozeti ve kampüs ulaşım durumu", icon: "fa-solid fa-cloud-rain", group: "Ortak Üst Bar Modülleri" },
       { id: "MMM-DEU-Sakai", title: "Sakai Ödevler & Günün Dersleri", desc: "Yaklaşan 4 ödev ve e-yoklama durumu", icon: "fa-solid fa-list-check", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Cafeteria", title: "SKS Günlük Yemekhane Menüsü", desc: "4 kap yemek ve kalori dökümü", icon: "fa-solid fa-utensils", group: "Sayfa 1 • Günlük Bakış" },
-      { id: "MMM-DEU-IIBF", title: "DEÜ İİBF Fakülte Duyuruları", desc: "Flaş haberler ve öğrenci işleri", icon: "fa-regular fa-newspaper", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-IIBF", title: "Fakülte & DEÜ Duyuruları", desc: "Fakülte ve üniversite geneli duyurular", icon: "fa-regular fa-newspaper", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Mail", title: "ogrmail Son E-postalar", desc: "Gelen kutusu özeti (gönderen + konu, gövde gizli)", icon: "fa-solid fa-envelope", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Sensor", title: "Oda Sıcaklığı & Nem (GPIO4)", desc: "Raspberry Pi yerel sensör kartı", icon: "fa-solid fa-temperature-half", group: "Sayfa 1 • Günlük Bakış" },
       { id: "MMM-DEU-Gano", title: "Akademik GANO & AKTS Rozeti", desc: "Sağ alt özet başarı göstergesi", icon: "fa-solid fa-award", group: "Sayfa 1 • Günlük Bakış" },
-      { id: "MMM-DEU-Schedule", title: "Haftalık DEBİS Ders Programı", desc: "5 günlük blok ders ve amfi çizelgesi", icon: "fa-regular fa-calendar", group: "Sayfa 2 • Ders Programı & İletiler" },
-      { id: "MMM-DEU-Messages", title: "Sakai Ders İçi Hoca İletileri", desc: "Öğretim elemanlarının son duyuruları", icon: "fa-regular fa-comment-dots", group: "Sayfa 2 • Ders Programı & İletiler" },
-      { id: "MMM-DEU-Grades", title: "DEBİS Akademik Not Dökümü", desc: "Vize, final ve harf notu dağılımı", icon: "fa-solid fa-chart-simple", group: "Sayfa 3 • Akademik Notlar" },
-      { id: "MMM-DEU-Exams", title: "İİBF Sınav Takvimi & Salonlar", desc: "Yaklaşan sınavlar, salon dağılımı ve gözetmenler (veri varsa Sayfa 4)", icon: "fa-solid fa-file-signature", group: "Sayfa 4 • Sınav Takvimi" }
+      { id: "MMM-DEU-Schedule", title: "Haftalık DEBİS Ders Programı", desc: "5 günlük blok ders ve amfi çizelgesi", icon: "fa-regular fa-calendar", group: "Sayfa 2 • Haftalık Program" },
+      { id: "MMM-DEU-Messages", title: "Sakai Ders İçi Hoca İletileri", desc: "Öğretim elemanlarının son duyuruları", icon: "fa-regular fa-comment-dots", group: "Sayfa 1 • Günlük Bakış" },
+      { id: "MMM-DEU-Grades", title: "DEBİS Akademik Not Dökümü", desc: "Vize, final, sınıf ortalaması ve harf notları", icon: "fa-solid fa-chart-simple", group: "Sayfa 3 • Akademik Notlar" },
+      { id: "MMM-DEU-Exams", title: "Fakülte Sınav Takvimi & Salonlar", desc: "Yaklaşan sınavlar, salon dağılımı ve gözetmenler", icon: "fa-solid fa-file-signature", group: "Sayfa 4 • Sınav Takvimi" },
+      { id: "MMM-DEU-SysRam", title: "Ayna Belleği Telemetrisi", desc: "Sağ üst köşe gerçek zamanlı bellek kullanımı", icon: "fa-solid fa-memory", group: "QR Bağlantı Sayfası" },
+      { id: "MMM-DEU-Net", title: "Ağ & İnternet Hızı Telemetrisi", desc: "Sağ alt köşe bağlı ağ ve hız ölçümü", icon: "fa-solid fa-wifi", group: "QR Bağlantı Sayfası" },
+      { id: "MMM-DEU-Health", title: "Veri Kaynakları Sağlık Şeridi", desc: "QR sayfasında DEÜ/Sakai/DEYSİS canlı durum şeridi", icon: "fa-solid fa-heart-pulse", group: "QR Bağlantı Sayfası" }
     ];
+
+    const PAGE_LAYOUT_DEFAULTS = {
+      dashboard: {
+        top: ["clock", "MMM-DEU-Commute", "MMM-DEU-Messages", "MMM-DEU-Sakai", "MMM-DEU-Cafeteria"],
+        bottom: ["MMM-DEU-IIBF", "MMM-DEU-Mail", "MMM-DEU-Sensor", "MMM-DEU-Gano"]
+      },
+      schedule: {
+        top: ["clock", "MMM-DEU-Commute", "MMM-DEU-Schedule"],
+        bottom: ["MMM-DEU-Sensor", "MMM-DEU-Gano"]
+      },
+      grades: {
+        top: ["clock", "MMM-DEU-Commute", "MMM-DEU-Grades"],
+        bottom: ["MMM-DEU-Sensor", "MMM-DEU-Gano"]
+      },
+      exams: {
+        top: ["clock", "MMM-DEU-Commute"],
+        bottom: ["MMM-DEU-Exams", "MMM-DEU-Sensor"]
+      },
+      connect: {
+        top: ["clock", "MMM-DEU-SysRam"],
+        bottom: ["MMM-DEU-Sensor", "MMM-DEU-Net"]
+      }
+    };
 
     const DEFAULT_MIRROR_STATE = {
       activePage: 1,
+      activePageId: "dashboard",
       sleeping: false,
       privacyMode: false,
       brightness: 100,
       fontScale: 1.0,
       theme: "deu_black",
-      orientation: "16:9",
+      orientation: "auto",
+      hideExemptCourses: true,
+      notificationFilters: {
+        sakaiMessages: true,
+        sakaiAnnouncements: true,
+        sakaiResources: true,
+        sakaiCancellations: true,
+        assignments: true,
+        facultyNews: true,
+        deuGeneralNews: true
+      },
+      mutedCourses: [],
+      pageLayouts: JSON.parse(JSON.stringify(PAGE_LAYOUT_DEFAULTS)),
       stickyNote: { enabled: false, text: "" },
       modules: {
         "clock": true,
@@ -1798,21 +2309,69 @@
         "MMM-DEU-Gano": true,
         "MMM-DEU-Schedule": true,
         "MMM-DEU-Messages": true,
-        "MMM-DEU-Grades": true
+        "MMM-DEU-Grades": true,
+        "MMM-DEU-Exams": true,
+        "MMM-DEU-SysRam": true,
+        "MMM-DEU-Net": true
       }
     };
 
     let mirrorState = JSON.parse(JSON.stringify(DEFAULT_MIRROR_STATE));
+    let filterCoursesData = [];
+    let filterCoursesLoadedAt = 0;
+    let currentEditorPageId = "dashboard";
     let wsConnection = null;
     let brightnessDebounce = null;
     let toastTimeout = null;
+    let lastBootSyncAt = 0;
+    const rangeLock = { fontScale: false, brightness: false };
+    let fontLockTimer = null;
+    let brightLockTimer = null;
+
+    function resetSessionCaches() {
+      resourcesData = [];
+      resourcesSelected.clear();
+      resourcesLoadedAt = 0;
+      mailLoadedAt = 0;
+      filterCoursesData = [];
+      filterCoursesLoadedAt = 0;
+      const coursesRoot = document.getElementById("course-mute-list-root");
+      if (coursesRoot) coursesRoot.innerHTML = '<div class="res-loading">Sekme açıldığında yüklenir…</div>';
+      const resRoot = document.getElementById("resources-list-root");
+      if (resRoot) resRoot.innerHTML = '<div class="res-loading">Sekme açıldığında yüklenir…</div>';
+      const mailRoot = document.getElementById("mail-list-root");
+      if (mailRoot) mailRoot.innerHTML = '<div class="res-loading">Gelen kutusu okunuyor…</div>';
+      const totalBadge = document.getElementById("resources-total-badge");
+      if (totalBadge) totalBadge.textContent = "—";
+      const mailBadge = document.getElementById("mail-unread-badge");
+      if (mailBadge) mailBadge.textContent = "—";
+      updateResourceSelection();
+    }
 
     /**
      * BAŞLANGIÇ: SUNUCU OTURUM DURUMUNU (/api/status) SORGULA VE WEBSOCKET BAĞLA
      */
+    // Tüm /api/* isteklerine X-Mirror-Token başlığını otomatik ekle
+    const _nativeFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (url.startsWith("/api/")) {
+        const tok = (typeof panelToken === "function" ? panelToken() : "") || "";
+        if (tok) {
+          const nextInit = Object.assign({}, init || {});
+          const hdrs = new Headers(nextInit.headers || {});
+          if (!hdrs.has("X-Mirror-Token")) hdrs.set("X-Mirror-Token", tok);
+          nextInit.headers = hdrs;
+          return _nativeFetch(input, nextInit);
+        }
+      }
+      return _nativeFetch(input, init);
+    };
+
     window.addEventListener("DOMContentLoaded", async () => {
       renderModulesList();
       await verifyServerSession();
+      fetchHealthSources();
       connectMirrorWebSocket();
 
       const tabHash = (window.location.hash || "").replace("#", "");
@@ -1832,6 +2391,7 @@
           if (data.student_number) {
             document.getElementById("hud-session-label").textContent = `WS SENKRONİZE • ${data.student_number}`;
           }
+          lastBootSyncAt = Date.now();
           switchScreen("dashboard");
           await fetchMirrorConfig();
           fetchTodayCoursesAndAttendance();
@@ -1848,6 +2408,7 @@
             }, 600000);
           }
         } else {
+          syncUrlTokenFromSetupUrl(data.setup_url);
           switchScreen("login");
         }
       } catch (err) {
@@ -1868,6 +2429,11 @@
             mirrorState = {
               ...DEFAULT_MIRROR_STATE,
               ...data.settings,
+              notificationFilters: {
+                ...DEFAULT_MIRROR_STATE.notificationFilters,
+                ...(data.settings.notificationFilters || {})
+              },
+              mutedCourses: Array.isArray(data.settings.mutedCourses) ? data.settings.mutedCourses : [],
               modules: { ...DEFAULT_MIRROR_STATE.modules, ...(data.settings.modules || {}) }
             };
             updateUIWithState();
@@ -1884,25 +2450,42 @@
     function connectMirrorWebSocket() {
       try {
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const wsUrl = `${proto}//${window.location.host}/ws`;
+        const tok = typeof panelToken === "function" ? panelToken() : "";
+        const wsUrl = `${proto}//${window.location.host}/ws${tok ? `?token=${encodeURIComponent(tok)}` : ""}`;
         wsConnection = new WebSocket(wsUrl);
 
         wsConnection.onopen = () => {
           document.getElementById("ws-dot").classList.remove("offline");
+          if (window.__wsPingTimer) clearInterval(window.__wsPingTimer);
+          window.__wsPingTimer = setInterval(() => {
+            if (wsConnection && wsConnection.readyState === WebSocket.OPEN) {
+              try { wsConnection.send("ping"); } catch (e) {}
+            }
+          }, 25000);
         };
 
         wsConnection.onmessage = (event) => {
           try {
+            if (event.data === "pong") return;
             const msg = JSON.parse(event.data);
             const msgType = msg.type || msg.event;
-            if (msgType === "SETTINGS_SYNC" && msg.payload) {
+            if (msgType === "HEALTH_SYNC" && msg.payload) {
+              renderHealthDiagnostics(msg.payload);
+            } else if (msgType === "SETTINGS_SYNC" && msg.payload) {
               mirrorState = {
                 ...mirrorState,
                 ...msg.payload,
+                notificationFilters: {
+                  ...DEFAULT_MIRROR_STATE.notificationFilters,
+                  ...(mirrorState.notificationFilters || {}),
+                  ...(msg.payload.notificationFilters || {})
+                },
+                mutedCourses: Array.isArray(msg.payload.mutedCourses)
+                  ? msg.payload.mutedCourses
+                  : (mirrorState.mutedCourses || []),
                 modules: { ...mirrorState.modules, ...(msg.payload.modules || {}) }
               };
               updateUIWithState();
-              refreshMirrorSnapshot(false);
             } else if (msgType === "PAGES_SYNC" && Array.isArray(msg.pages)) {
               // Sınav sayfası doğdu/düştü: düğmeler yeniden çizilir.
               normalizePages(msg.pages);
@@ -1912,21 +2495,41 @@
               if (Array.isArray(msg.pages)) normalizePages(msg.pages);
               // Yeniden bağlanınca ekranı sunucudaki gerçek oturum durumuna getir.
               if (msg.authenticated === true) {
+                const sn = msg.student_number || msg.student_no;
+                if (sn) {
+                  document.getElementById("hud-session-label").textContent = `WS SENKRONİZE • ${sn}`;
+                }
                 switchScreen("dashboard");
-                fetchMirrorConfig();
-                fetchTodayCoursesAndAttendance();
+                if (Date.now() - lastBootSyncAt > 1500) {
+                  lastBootSyncAt = Date.now();
+                  fetchMirrorConfig();
+                  fetchTodayCoursesAndAttendance();
+                }
               } else {
+                syncUrlTokenFromSetupUrl(msg.setup_url);
+                resetSessionCaches();
                 resetLoginForm();
                 switchScreen("login");
               }
             } else if (msgType === "AUTH_LOGOUT" || msgType === "SESSION_EXPIRED") {
+              syncUrlTokenFromSetupUrl(msg.setup_url);
+              resetSessionCaches();
               resetLoginForm();
               switchScreen("login");
               showHudToast("Ayna oturumu sonlandırıldı");
             } else if (msgType === "AUTH_SUCCESS") {
+              const sn = msg.student_number || msg.student_no;
+              if (sn) {
+                document.getElementById("hud-session-label").textContent = `WS SENKRONİZE • ${sn}`;
+              }
+              if (Array.isArray(msg.pages)) normalizePages(msg.pages);
+              resetSessionCaches();
               switchScreen("dashboard");
-              fetchMirrorConfig();
-              fetchTodayCoursesAndAttendance();
+              if (Date.now() - lastBootSyncAt > 1500) {
+                lastBootSyncAt = Date.now();
+                fetchMirrorConfig();
+                fetchTodayCoursesAndAttendance();
+              }
             }
           } catch (err) {}
         };
@@ -2010,8 +2613,12 @@
         if (res.ok) {
           const okData = await res.json().catch(() => ({}));
           document.getElementById("hud-session-label").textContent = `WS SENKRONİZE • ${studentNumber}`;
+          if (Array.isArray(okData.pages)) normalizePages(okData.pages);
+          resetSessionCaches();
+          lastBootSyncAt = Date.now();
           switchScreen("dashboard");
           await fetchMirrorConfig();
+          fetchTodayCoursesAndAttendance();
           showHudToast(okData.message || "Ayna eşleşti ve oturum açıldı");
         } else {
           const errData = await res.json().catch(() => ({}));
@@ -2040,15 +2647,20 @@
       };
       updateUIWithState();
 
-      if (toastLabel) showHudToast(toastLabel);
-
       try {
-        await fetch("/api/config/mirror", {
+        const res = await fetch("/api/config/mirror", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(patch)
         });
-      } catch (e) {}
+        if (!res.ok) {
+          showHudToast("Ayar sunucuya kaydedilemedi");
+          return;
+        }
+        if (toastLabel) showHudToast(toastLabel);
+      } catch (e) {
+        showHudToast("Ağ hatası: ayar aynaya gönderilemedi");
+      }
     }
 
     /* SAYFA LİSTESİ — TEK DOĞRULUK KAYNAĞI SUNUCUDUR (/api/status + PAGES_SYNC).
@@ -2186,6 +2798,10 @@
     function handleFontScaleSlide(val) {
       const pct = Number(val);
       const scale = Math.round((pct / 100) * 100) / 100;
+      rangeLock.fontScale = true;
+      clearTimeout(fontLockTimer);
+      fontLockTimer = setTimeout(() => { rangeLock.fontScale = false; }, 450);
+
       document.getElementById("font-scale-badge").textContent = `%${pct}`;
       mirrorState.fontScale = scale;
 
@@ -2198,7 +2814,7 @@
       clearTimeout(fontScaleDebounce);
       fontScaleDebounce = setTimeout(() => {
         pushMirrorConfig({ fontScale: scale }, `Yazı boyutu %${pct} yapıldı`);
-      }, 90);
+      }, 180);
     }
 
     function setFontScale(scale) {
@@ -2215,10 +2831,17 @@
     }
 
     function setMirrorOrientation(orient) {
-      pushMirrorConfig({ orientation: orient }, orient === "9:16" ? "9:16 Dikey Boy Aynası seçildi" : "16:9 Yatay Konsol seçildi");
+      const label = orient === "auto"
+        ? "Otomatik Yön (<12\" Dikey, ≥12\" Yatay) aktif"
+        : (orient === "9:16" ? "9:16 Dikey Boy Aynası seçildi" : "16:9 Yatay Konsol seçildi");
+      pushMirrorConfig({ orientation: orient }, label);
     }
 
     function handleBrightnessSlide(val) {
+      rangeLock.brightness = true;
+      clearTimeout(brightLockTimer);
+      brightLockTimer = setTimeout(() => { rangeLock.brightness = false; }, 450);
+
       document.getElementById("brightness-badge").textContent = `%${val}`;
       mirrorState.brightness = Number(val);
       updateLivePreviewBox();
@@ -2226,7 +2849,7 @@
       clearTimeout(brightnessDebounce);
       brightnessDebounce = setTimeout(() => {
         pushMirrorConfig({ brightness: Number(val) }, `Parlaklık %${val}`);
-      }, 90);
+      }, 180);
     }
 
     /* MODÜL AÇ / KAPA */
@@ -2238,13 +2861,190 @@
       );
     }
 
+    /* SAYFA YERLEŞİM DÜZENLEYİCİSİ (AYNA ERGONOMİSİ) */
+    function getModuleMeta(id) {
+      const found = DEU_MODULES_CATALOG.find(m => m.id === id);
+      if (found) return found;
+      if (id === "clock") return { id: "clock", title: "Canlı Saat & Tarih", icon: "fa-regular fa-clock" };
+      if (id === "MMM-DEU-Auth") return { id: "MMM-DEU-Auth", title: "QR Kontrol Terminali", icon: "fa-solid fa-qrcode" };
+      return { id: id, title: id.replace("MMM-DEU-", ""), icon: "fa-solid fa-cube" };
+    }
+
+    function renderLayoutEditor() {
+      const pageSelector = document.getElementById("layout-page-selector");
+      const builder = document.getElementById("page-layout-builder");
+      const badge = document.getElementById("layout-editor-badge");
+      if (!pageSelector || !builder) return;
+
+      const pageObj = mirrorPages.find(p => p.id === currentEditorPageId) || mirrorPages[0];
+      if (!pageObj) return;
+      currentEditorPageId = pageObj.id;
+
+      if (badge) {
+        badge.textContent = `${pageObj.index}. SAYFA • ${pageObj.short.toUpperCase()}`;
+      }
+
+      pageSelector.innerHTML = mirrorPages.map(p => `
+        <button type="button" class="dpad-btn${p.id === currentEditorPageId ? " active" : ""}"
+                onclick="selectEditorPage('${p.id}')">
+          <i class="${p.icon}"></i>
+          <span class="dpad-title">${p.index}. ${p.short}</span>
+        </button>
+      `).join("");
+
+      if (!mirrorState.pageLayouts) mirrorState.pageLayouts = JSON.parse(JSON.stringify(PAGE_LAYOUT_DEFAULTS));
+      const layout = mirrorState.pageLayouts[currentEditorPageId] || PAGE_LAYOUT_DEFAULTS[currentEditorPageId] || { top: [], bottom: [] };
+      const topList = (layout.top || []).filter(m => !(currentEditorPageId === "dashboard" && m === "MMM-DEU-Schedule"));
+      const bottomList = (layout.bottom || []).filter(m => !(currentEditorPageId === "dashboard" && m === "MMM-DEU-Schedule"));
+
+      const isFixedLayout = (currentEditorPageId === "dashboard" || currentEditorPageId === "schedule");
+      const renderCard = (modId, zone, index, total) => {
+        const meta = getModuleMeta(modId);
+        const isFirst = index === 0;
+        const isLast = index === total - 1;
+        const targetZone = zone === "top" ? "bottom" : "top";
+        const targetLabel = zone === "top" ? "Alt Kuşağa İndir" : "Üst Kuşağa Çıkar";
+        const targetIcon = zone === "top" ? "fa-solid fa-arrow-down" : "fa-solid fa-arrow-up";
+
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; background:var(--bg-input); border:1px solid var(--border-subtle); border-radius:var(--radius-sm); margin-bottom:6px;">
+            <div style="display:flex; align-items:center; gap:9px; min-width:0; flex:1;">
+              <i class="${meta.icon}" style="color:var(--theme-accent, #ef4444); width:16px; text-align:center;"></i>
+              <span style="font-size:0.75rem; font-weight:600; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${meta.title}</span>
+            </div>
+            ${isFixedLayout ? `<span style="font-size:0.60rem; color:var(--text-muted); font-family:var(--font-mono);">SABİT</span>` : `
+            <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+              <button type="button" class="mail-read-btn" title="Yukarı taşı" ${isFirst ? "disabled style='opacity:0.35; cursor:not-allowed;'" : ""} onclick="moveModuleWithinZone('${currentEditorPageId}', '${zone}', ${index}, -1)">
+                <i class="fa-solid fa-chevron-up"></i>
+              </button>
+              <button type="button" class="mail-read-btn" title="Aşağı taşı" ${isLast ? "disabled style='opacity:0.35; cursor:not-allowed;'" : ""} onclick="moveModuleWithinZone('${currentEditorPageId}', '${zone}', ${index}, 1)">
+                <i class="fa-solid fa-chevron-down"></i>
+              </button>
+              <button type="button" class="chip-btn" title="${targetLabel}" onclick="moveModuleBetweenZones('${currentEditorPageId}', '${zone}', '${targetZone}', ${index})">
+                <i class="${targetIcon}"></i> ${zone === 'top' ? 'Alta Al' : 'Üste Al'}
+              </button>
+            </div>`}
+          </div>
+        `;
+      };
+
+      builder.innerHTML = `
+        ${isFixedLayout ? `
+          <div style="margin-bottom:10px; padding:8px 10px; border-radius:var(--radius-sm); background:rgba(255,255,255,0.03); border:1px dashed var(--border-subtle); font-size:0.68rem; color:var(--text-muted); line-height:1.4;">
+            <i class="fa-solid fa-lock" style="margin-right:5px;"></i> Bu sayfanın kuşak düzeni ayna hizalamasını korumak için sabittir (modül açıp kapamayı aşağıdan yapabilirsiniz).
+          </div>
+        ` : ""}
+        <div style="margin-bottom: 10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">
+              <i class="fa-solid fa-arrow-down"></i> Üst Kuşak (Tepeden Aşağı Dizilir)
+            </span>
+            <span style="font-size:0.64rem; font-family:var(--font-mono); color:var(--text-muted);">${topList.length} modül</span>
+          </div>
+          ${topList.length ? topList.map((id, i) => renderCard(id, "top", i, topList.length)).join("") : '<div style="font-size:0.7rem; color:var(--text-muted); padding:8px; text-align:center; background:rgba(255,255,255,0.02); border-radius:6px;">Üst kuşakta modül yok.</div>'}
+        </div>
+
+        <div style="margin: 14px 0; padding: 12px; border: 1px dashed rgba(255,255,255,0.18); border-radius: var(--radius-sm); text-align: center; color: var(--text-muted); font-size: 0.72rem; display: flex; align-items: center; justify-content: center; gap: 8px; background: rgba(0,0,0,0.3);">
+          <i class="fa-solid fa-user" style="color: var(--theme-accent, #ef4444); opacity: 0.8;"></i>
+          <span><strong>ORTA ALAN • YANSIMA BÖLGESİ</strong> (Yüz ve Gövde İçin Boş Ayna)</span>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">
+              <i class="fa-solid fa-arrow-up"></i> Alt Kuşak (Tabandan Yukarı Dizilir)
+            </span>
+            <span style="font-size:0.64rem; font-family:var(--font-mono); color:var(--text-muted);">${bottomList.length} modül</span>
+          </div>
+          ${bottomList.length ? bottomList.map((id, i) => renderCard(id, "bottom", i, bottomList.length)).join("") : '<div style="font-size:0.7rem; color:var(--text-muted); padding:8px; text-align:center; background:rgba(255,255,255,0.02); border-radius:6px;">Alt kuşakta modül yok.</div>'}
+        </div>
+
+        <div style="margin-top: 12px; display:flex; justify-content:flex-end;">
+          <button type="button" class="chip-btn" onclick="resetEditorPageLayout('${currentEditorPageId}')">
+            <i class="fa-solid fa-rotate-left"></i> Bu Sayfayı Varsayılana Sıfırla
+          </button>
+        </div>
+      `;
+    }
+
+    function selectEditorPage(pageId) {
+      currentEditorPageId = pageId;
+      renderLayoutEditor();
+    }
+
+    function ensurePageLayout(pageId) {
+      if (!mirrorState.pageLayouts) mirrorState.pageLayouts = JSON.parse(JSON.stringify(PAGE_LAYOUT_DEFAULTS));
+      if (!mirrorState.pageLayouts[pageId]) {
+        mirrorState.pageLayouts[pageId] = JSON.parse(JSON.stringify(PAGE_LAYOUT_DEFAULTS[pageId] || { top: [], bottom: [] }));
+      }
+      const layout = mirrorState.pageLayouts[pageId];
+      if (!Array.isArray(layout.top)) layout.top = [];
+      if (!Array.isArray(layout.bottom)) layout.bottom = [];
+      return layout;
+    }
+
+    function moveModuleWithinZone(pageId, zone, index, delta) {
+      const layout = ensurePageLayout(pageId);
+      const list = layout[zone];
+      const targetIndex = index + delta;
+      if (targetIndex < 0 || targetIndex >= list.length) return;
+      const temp = list[index];
+      list[index] = list[targetIndex];
+      list[targetIndex] = temp;
+      pushMirrorConfig({ pageLayouts: mirrorState.pageLayouts }, "Sayfa yerleşimi güncellendi");
+      renderLayoutEditor();
+    }
+
+    function moveModuleBetweenZones(pageId, fromZone, toZone, index) {
+      const layout = ensurePageLayout(pageId);
+      const item = layout[fromZone].splice(index, 1)[0];
+      if (!item) return;
+      layout[toZone].push(item);
+      pushMirrorConfig({ pageLayouts: mirrorState.pageLayouts }, "Modül kuşağı değiştirildi");
+      renderLayoutEditor();
+    }
+
+    function resetEditorPageLayout(pageId) {
+      if (!mirrorState.pageLayouts) mirrorState.pageLayouts = JSON.parse(JSON.stringify(PAGE_LAYOUT_DEFAULTS));
+      mirrorState.pageLayouts[pageId] = JSON.parse(JSON.stringify(PAGE_LAYOUT_DEFAULTS[pageId] || { top: [], bottom: [] }));
+      pushMirrorConfig({ pageLayouts: mirrorState.pageLayouts }, "Sayfa yerleşimi varsayılana sıfırlandı");
+      renderLayoutEditor();
+    }
+
     /* VARSAYILANA SIFIRLA */
     async function resetAllSettings() {
-      mirrorState = JSON.parse(JSON.stringify(DEFAULT_MIRROR_STATE));
-      updateUIWithState();
-      showHudToast("Tüm ayarlar varsayılana sıfırlandı");
+      const preservedDisplay = mirrorState.display;
       try {
-        await fetch("/api/config/reset", { method: "POST" });
+        const res = await fetch("/api/config/reset", { method: "POST" });
+        if (!res.ok) throw new Error("Reset failed");
+        const data = await res.json().catch(() => ({}));
+        mirrorState = data.settings
+          ? {
+              ...DEFAULT_MIRROR_STATE,
+              ...data.settings,
+              notificationFilters: {
+                ...DEFAULT_MIRROR_STATE.notificationFilters,
+                ...(data.settings.notificationFilters || {})
+              },
+              mutedCourses: Array.isArray(data.settings.mutedCourses) ? data.settings.mutedCourses : [],
+              modules: { ...DEFAULT_MIRROR_STATE.modules, ...(data.settings.modules || {}) }
+            }
+          : JSON.parse(JSON.stringify(DEFAULT_MIRROR_STATE));
+        if (preservedDisplay && !mirrorState.display) mirrorState.display = preservedDisplay;
+        updateUIWithState();
+        showHudToast("Tüm ayarlar varsayılana sıfırlandı");
+      } catch (e) {
+        showHudToast("Ayarlar sıfırlanamadı; bağlantıyı kontrol edin");
+      }
+    }
+
+    function syncUrlTokenFromSetupUrl(setupUrl) {
+      if (!setupUrl) return;
+      try {
+        const newToken = new URL(setupUrl).searchParams.get("token");
+        if (newToken) {
+          history.replaceState(null, "", `${window.location.pathname}?token=${encodeURIComponent(newToken)}`);
+        }
       } catch (e) {}
     }
 
@@ -2252,15 +3052,21 @@
     async function sendRemoteCommand(actionName) {
       showHudToast(actionName === "FORCE_REFRESH" ? "DEBİS & Sakai verileri yenileniyor..." : "Komut gönderildi");
       try {
-        await fetch("/api/mirror/remote-action", {
+        const res = await fetch("/api/mirror/remote-action", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: actionName })
         });
-        if (actionName === "FORCE_REFRESH") {
-          setTimeout(fetchTodayCoursesAndAttendance, 600);
+        if (!res.ok) {
+          showHudToast("Komut aynaya iletilemedi");
+          return;
         }
-      } catch (e) {}
+        if (actionName === "FORCE_REFRESH" && (!wsConnection || wsConnection.readyState !== WebSocket.OPEN)) {
+          fetchTodayCoursesAndAttendance();
+        }
+      } catch (e) {
+        showHudToast("Sunucuya ulaşılamadı");
+      }
     }
 
     async function confirmLogout() {
@@ -2273,19 +3079,13 @@
         const data = await res.json().catch(() => ({}));
 
         // Sunucu yeni eşleme tokenı ürettiyse URL'yi de güncelle.
-        if (data.setup_url) {
-          try {
-            const newToken = new URL(data.setup_url).searchParams.get("token");
-            if (newToken) {
-              history.replaceState(null, "", `${window.location.pathname}?token=${encodeURIComponent(newToken)}`);
-            }
-          } catch (e) {}
-        }
+        syncUrlTokenFromSetupUrl(data.setup_url);
       } catch (err) {
         showHudToast("Çıkış yapılamadı; bağlantıyı kontrol edip tekrar deneyin");
         return;
       }
 
+      resetSessionCaches();
       resetLoginForm();
       switchScreen("login");
       showHudToast("Oturum kapatıldı, ayna QR ekrana döndü");
@@ -2303,6 +3103,7 @@
 
     function switchScreen(target) {
       const isLogin = target === "login";
+      document.body.classList.toggle("is-dashboard", !isLogin);
       document.getElementById("login-screen").classList.toggle("hidden", !isLogin);
       document.getElementById("dashboard-screen").classList.toggle("hidden", isLogin);
       document.getElementById("hud-header").classList.toggle("hidden", isLogin);
@@ -2322,10 +3123,12 @@
       if (tabKey === "appearance") {
         refreshMirrorSnapshot(true);
       }
+      if (tabKey === "modules") {
+        fetchFilterCourses(false);
+      }
       if (tabKey === "resources") {
         fetchSakaiResources();
         fetchLatestMails();
-        fetchCalendarConfig();
       }
     }
 
@@ -2354,10 +3157,10 @@
           <div style="display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;">
             <span style="flex-shrink: 0; font-size: 0.56rem; font-family: var(--font-mono); letter-spacing: 0.6px; padding: 2px 6px; border-radius: 3px; ${chipStyle}">${label}</span>
             <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${(m.subject || "").replace(/</g, "&lt;")}</div>
-              <div style="font-size: 0.62rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${(m.course || "")} ${m.body ? "&bull; " + m.body.replace(/</g, "&lt;") : ""}</div>
+              <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${panelEscape(m.subject || "")}</div>
+              <div style="font-size: 0.62rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${panelEscape(m.course || "")} ${m.body ? "&bull; " + panelEscape(m.body) : ""}</div>
             </div>
-            <span style="flex-shrink: 0; font-size: 0.58rem; font-family: var(--font-mono); color: var(--text-muted);">${(m.date || "").slice(5)}</span>
+            <span style="flex-shrink: 0; font-size: 0.58rem; font-family: var(--font-mono); color: var(--text-muted);">${panelEscape((m.date || "").slice(5))}</span>
           </div>
         `);
       });
@@ -2401,11 +3204,11 @@
           item.innerHTML = `
             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;">
               <div style="font-size: 0.76rem; font-weight: 600; color: var(--text-primary);">
-                ${c.code ? `<span style="color: var(--text-muted); font-family: var(--font-mono); font-size: 0.70rem; margin-right: 4px;">${c.code}</span>` : ""}${c.title}
+                ${c.code ? `<span style="color: var(--text-muted); font-family: var(--font-mono); font-size: 0.70rem; margin-right: 4px;">${panelEscape(c.code)}</span>` : ""}${panelEscape(c.title)}
               </div>
               ${att.is_offline ? `
                 <span class="att-badge att-badge-offline">
-                  <i class="fa-solid fa-cloud-arrow-down" style="margin-right: 3px;"></i>ÇEVRİM DIŞI${att.last_sync ? ` • ${att.last_sync}` : ""}
+                  <i class="fa-solid fa-cloud-arrow-down" style="margin-right: 3px;"></i>ÇEVRİM DIŞI${att.last_sync ? ` • ${panelEscape(att.last_sync)}` : ""}
                 </span>
               ` : `
                 <span class="att-badge att-badge-live">
@@ -2414,14 +3217,14 @@
               `}
             </div>
             <div style="font-size: 0.65rem; color: var(--text-muted);">
-              <span>${c.location || "Derslik Bilgisi Yok"} • ${c.instructor || ""}</span>
-              ${c.time_range ? `<span style="margin-left: 6px; color: var(--text-secondary); font-family: var(--font-mono);">${c.time_range}</span>` : ""}
+              <span>${panelEscape(c.location || "Derslik Bilgisi Yok")} • ${panelEscape(c.instructor || "")}</span>
+              ${c.time_range ? `<span style="margin-left: 6px; color: var(--text-secondary); font-family: var(--font-mono);">${panelEscape(c.time_range)}</span>` : ""}
             </div>
             ${att.summary_text ? `
               <div class="att-stats-pill">
                 <i class="fa-solid fa-clipboard-check"></i>
-                <span>${att.summary_text}</span>
-                ${att.remaining_text ? `<span style="color: var(--text-muted);">•</span><span style="color: #fca5a5; font-weight: 600;">${att.remaining_text}</span>` : ""}
+                <span>${panelEscape(att.summary_text)}</span>
+                ${att.remaining_text ? `<span style="color: var(--text-muted);">•</span><span style="color: #fca5a5; font-weight: 600;">${panelEscape(att.remaining_text)}</span>` : ""}
               </div>
             ` : ""}
           `;
@@ -2479,6 +3282,98 @@
       root.innerHTML = html;
     }
 
+    function toggleHideExempt(enabled) {
+      mirrorState.hideExemptCourses = Boolean(enabled);
+      pushMirrorConfig(
+        { hideExemptCourses: Boolean(enabled) },
+        enabled ? "Muaf dersler gizlendi" : "Muaf dersler de gösterilecek"
+      );
+      if (filterCoursesData.length) renderCourseMuteList();
+    }
+
+    function toggleNotificationFilter(key, enabled) {
+      if (!mirrorState.notificationFilters) {
+        mirrorState.notificationFilters = { ...DEFAULT_MIRROR_STATE.notificationFilters };
+      }
+      mirrorState.notificationFilters[key] = Boolean(enabled);
+      pushMirrorConfig(
+        { notificationFilters: { [key]: Boolean(enabled) } },
+        enabled ? "Bildirim türü açıldı" : "Bildirim türü kapatıldı"
+      );
+    }
+
+    async function fetchFilterCourses(force) {
+      const root = document.getElementById("course-mute-list-root");
+      if (!root) return;
+      if (!force && Date.now() - filterCoursesLoadedAt < 120000 && filterCoursesData.length) {
+        renderCourseMuteList();
+        return;
+      }
+      root.innerHTML = '<div class="res-loading">Ders listesi yükleniyor…</div>';
+      try {
+        const res = await fetch("/api/sakai/courses", { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          root.innerHTML = '<div class="res-loading">Ders listesi alınamadı.</div>';
+          return;
+        }
+        filterCoursesData = Array.isArray(data.courses) ? data.courses : [];
+        filterCoursesLoadedAt = Date.now();
+        renderCourseMuteList();
+      } catch (e) {
+        root.innerHTML = '<div class="res-loading">Ders listesi yüklenemedi.</div>';
+      }
+    }
+
+    function renderCourseMuteList() {
+      const root = document.getElementById("course-mute-list-root");
+      if (!root) return;
+      if (!filterCoursesData.length) {
+        root.innerHTML = '<div class="res-loading">Kayıtlı Sakai dersi bulunamadı.</div>';
+        return;
+      }
+      const mutedSet = new Set(
+        (mirrorState.mutedCourses || []).map((x) => String(x || "").trim().toLowerCase())
+      );
+      const hideExempt = mirrorState.hideExemptCourses !== false;
+      root.innerHTML = filterCoursesData.map((c) => {
+        const muteKey = String(c.mute_key || c.code || c.site_id || "");
+        const isMuted = mutedSet.has(muteKey.toLowerCase())
+          || (c.site_id && mutedSet.has(String(c.site_id).toLowerCase()));
+        const exemptBadge = c.is_exempt
+          ? `<span style="margin-left:6px; font-size:0.55rem; padding:1px 5px; border-radius:3px; border:1px solid rgba(255,255,255,0.28); color:var(--text-secondary); font-family:var(--font-mono);">${hideExempt ? "MUAF • GİZLİ" : "MUAF"}</span>`
+          : "";
+        return `
+          <div class="module-item">
+            <div class="module-info">
+              <div class="module-icon"><i class="fa-solid fa-book"></i></div>
+              <div class="module-text">
+                <h4>${panelEscape(c.title || muteKey)}${exemptBadge}</h4>
+                <p>${c.is_exempt && hideExempt ? "Muaf ders filtresi nedeniyle tamamen gizli" : "Kapatılırsa bu dersin mesaj, duyuru ve kaynak uyarısı gizlenir"}</p>
+              </div>
+            </div>
+            <label class="hud-switch">
+              <input type="checkbox" data-course-mute-key="${panelEscape(muteKey)}" ${isMuted ? "" : "checked"} onchange="toggleCourseNotifications('${panelEscape(muteKey)}', this.checked)" />
+              <span class="hud-switch-track"></span>
+            </label>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function toggleCourseNotifications(muteKey, enabled) {
+      const key = String(muteKey || "").trim();
+      if (!key) return;
+      const cur = Array.isArray(mirrorState.mutedCourses) ? [...mirrorState.mutedCourses] : [];
+      const filtered = cur.filter((x) => String(x || "").trim().toLowerCase() !== key.toLowerCase());
+      if (!enabled) filtered.push(key);
+      mirrorState.mutedCourses = filtered;
+      pushMirrorConfig(
+        { mutedCourses: filtered },
+        enabled ? `${key} bildirimleri açıldı` : `${key} bildirimleri susturuldu`
+      );
+    }
+
     /**
      * ARAYÜZ BİLEŞENLERİNİ MEVCUT DURUMLA (mirrorState) EŞİTLE
      */
@@ -2526,17 +3421,51 @@
         deu_green: "#8edbd1"
       };
       const activeAccent = themeColors[theme] || "#ef4444";
+      const activeRgb = theme === "deu_green" ? "142, 219, 209" : "239, 68, 68";
       document.documentElement.style.setProperty("--theme-accent", activeAccent);
+      document.documentElement.style.setProperty("--theme-accent-rgb", activeRgb);
 
-      // Ekran Yönü (16:9 vs 9:16)
-      const orient = mirrorState.orientation || "16:9";
+      // Ekran Yönü (Otomatik vs 16:9 vs 9:16) ve İS / Donanım Bilgisi
+      const orient = mirrorState.orientation || "auto";
       const orientBadge = document.getElementById("orientation-badge");
-      if (orientBadge) {
-        orientBadge.textContent = orient === "9:16" ? "9:16 DİKEY" : "16:9 YATAY";
+      const hwText = document.getElementById("display-hw-text");
+      const autoSub = document.getElementById("auto-orient-desc");
+      if (mirrorState.display && mirrorState.display.detected) {
+        const d = mirrorState.display;
+        const diag = d.diagonal_inches;
+        const autoMode = d.auto_orientation === "9:16" ? "Dikey" : "Yatay";
+        const resInfo = (d.width_px && d.height_px) ? ` ${d.width_px}×${d.height_px}` : "";
+        const osInfo = d.os_name ? ` • ${d.os_name}` : "";
+        if (hwText) {
+          hwText.textContent = `Panel: ${diag}" (${d.width_cm}×${d.height_cm} cm${resInfo}) • ${d.connector}${osInfo}`;
+        }
+        if (autoSub) {
+          autoSub.textContent = `<12" Dikey, ≥12" Yatay (${diag}" ${autoMode})`;
+        }
+        if (orientBadge) {
+          orientBadge.textContent = orient === "auto"
+            ? `OTOMATİK (${diag}" ${autoMode.toUpperCase()})`
+            : (orient === "9:16" ? "9:16 DİKEY" : "16:9 YATAY");
+        }
+      } else {
+        if (hwText) hwText.textContent = "Standart ekran • <12\" Dikey, ≥12\" Yatay kuralı devrede";
+        if (orientBadge) {
+          orientBadge.textContent = orient === "auto" ? "OTOMATİK" : (orient === "9:16" ? "9:16 DİKEY" : "16:9 YATAY");
+        }
       }
       document.querySelectorAll(".orientation-option[data-orient]").forEach(opt => {
         opt.classList.toggle("active", opt.dataset.orient === orient);
       });
+
+      const previewFrame = document.getElementById("mirror-snapshot-frame");
+      if (previewFrame) {
+        const effVertical = orient === "9:16" || (orient === "auto" && mirrorState.display && mirrorState.display.auto_orientation === "9:16");
+        previewFrame.style.aspectRatio = effVertical ? "9 / 16" : "16 / 9";
+        previewFrame.style.maxHeight = effVertical ? "420px" : "";
+        previewFrame.style.margin = effVertical ? "0 auto" : "";
+      }
+
+      renderLayoutEditor();
 
       if (note.enabled && note.text) {
         notePreview.classList.remove("hidden");
@@ -2553,12 +3482,14 @@
       const scale = Number(mirrorState.fontScale || 1.0);
       const fontPct = Math.round(scale * 100);
       const fontBadge = document.getElementById("font-scale-badge");
-      if (fontBadge) fontBadge.textContent = `%${fontPct}`;
+      if (fontBadge && !rangeLock.fontScale) fontBadge.textContent = `%${fontPct}`;
       const fontRange = document.getElementById("font-scale-range");
-      if (fontRange) fontRange.value = fontPct;
-      document.querySelectorAll(".scale-pill").forEach(pill => {
-        pill.classList.toggle("active", Math.abs(Number(pill.dataset.scale) - scale) < 0.02);
-      });
+      if (fontRange && !rangeLock.fontScale) fontRange.value = fontPct;
+      if (!rangeLock.fontScale) {
+        document.querySelectorAll(".scale-pill").forEach(pill => {
+          pill.classList.toggle("active", Math.abs(Number(pill.dataset.scale) - scale) < 0.02);
+        });
+      }
 
       // 5. Renk Teması
       document.querySelectorAll(".theme-option[data-theme]").forEach(card => {
@@ -2567,10 +3498,34 @@
 
       // 6. Parlaklık
       const bright = Number(mirrorState.brightness || 100);
-      document.getElementById("brightness-range").value = bright;
-      document.getElementById("brightness-badge").textContent = `%${bright}`;
+      if (!rangeLock.brightness) {
+        document.getElementById("brightness-range").value = bright;
+        document.getElementById("brightness-badge").textContent = `%${bright}`;
+      }
 
-      // 7. Modül Anahtarları
+      // 7. Modül Anahtarları & Muaf/Bildirim Filtreleri
+      const hideExemptChk = document.getElementById("switch-hide-exempt");
+      if (hideExemptChk) hideExemptChk.checked = mirrorState.hideExemptCourses !== false;
+
+      const nf = mirrorState.notificationFilters || DEFAULT_MIRROR_STATE.notificationFilters;
+      let disabledFilterCount = 0;
+      document.querySelectorAll("input[data-notif-filter]").forEach((chk) => {
+        const k = chk.dataset.notifFilter;
+        const on = nf[k] !== false;
+        chk.checked = on;
+        if (!on) disabledFilterCount++;
+      });
+      const mutedCount = Array.isArray(mirrorState.mutedCourses) ? mirrorState.mutedCourses.length : 0;
+      const filterBadge = document.getElementById("filter-summary-badge");
+      if (filterBadge) {
+        const parts = [];
+        parts.push(mirrorState.hideExemptCourses !== false ? "MUAF GİZLİ" : "MUAF AÇIK");
+        if (disabledFilterCount > 0) parts.push(`${disabledFilterCount} TÜR KAPALI`);
+        if (mutedCount > 0) parts.push(`${mutedCount} DERS SUSTURULDU`);
+        filterBadge.textContent = parts.join(" • ");
+      }
+      if (filterCoursesData.length) renderCourseMuteList();
+
       let activeCount = 0;
       document.querySelectorAll("input[data-mod-id]").forEach(chk => {
         const id = chk.dataset.modId;
@@ -2617,9 +3572,13 @@
       root.innerHTML = '<div class="res-loading">Kaynaklar Sakai\u2019den okunuyor\u2026</div>';
       try {
         const res = await fetch(`/api/sakai/resources?token=${encodeURIComponent(panelToken())}`, { cache: "no-store" });
-        const data = await res.json();
-        if (!data.success || data.locked) {
-          root.innerHTML = '<div class="res-loading">Kaynaklar kilitli \u2014 aynaya QR ile giriş yapın.</div>';
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          root.innerHTML = '<div class="res-loading">E\u015fleme token\u0131 eksik veya s\u00fcresi dolmu\u015f \u2014 aynadaki QR kodu okutun.</div>';
+          return;
+        }
+        if (!res.ok || !data.success || data.locked) {
+          root.innerHTML = '<div class="res-loading">Kaynaklar kilitli \u2014 aynaya QR ile giri\u015f yap\u0131n.</div>';
           return;
         }
         resourcesData = data.courses || [];
@@ -2627,7 +3586,7 @@
         resourcesSelected.clear();
         renderResourcesList();
       } catch (e) {
-        root.innerHTML = '<div class="res-loading">Kaynaklar okunamadı; bağlantıyı kontrol edin.</div>';
+        root.innerHTML = '<div class="res-loading">Kaynaklar okunamad\u0131; ba\u011flant\u0131y\u0131 kontrol edin.</div>';
       }
     }
 
@@ -2638,14 +3597,15 @@
       const totalSize = resourcesData.reduce((a, c) => a + (c.total_size || 0), 0);
       const badge = document.getElementById("resources-total-badge");
       if (badge) badge.textContent = `${totalFiles} DOSYA \u2022 ${fmtSize(totalSize)}`;
+      resourcesData = resourcesData.filter(c => c.items && c.items.length);
       if (!resourcesData.length) {
-        root.innerHTML = '<div class="res-loading">Kaynak bulunamadı.</div>';
+        root.innerHTML = '<div class="res-loading">Kaynak bulunamad\u0131.</div>';
         return;
       }
-      root.innerHTML = resourcesData.filter(c => c.items.length).map((c, ci) => `
+      root.innerHTML = resourcesData.map((c, ci) => `
         <div class="res-course">
           <div class="res-course-head" onclick="toggleCourseBody(${ci})">
-            <span class="res-course-title"><i class="fa-solid fa-book-open"></i> ${c.code || c.title}</span>
+            <span class="res-course-title"><i class="fa-solid fa-book-open"></i> ${panelEscape(c.code || c.title)}</span>
             <span class="res-course-meta">${c.items.length} dosya \u2022 ${fmtSize(c.total_size)} <i class="fa-solid fa-chevron-down"></i></span>
           </div>
           <div class="res-course-body" id="res-course-${ci}">
@@ -2654,10 +3614,10 @@
             </div>
             ${c.items.map(f => `
               <label class="res-row">
-                <input type="checkbox" class="res-check" data-url="${f.url}" onchange="toggleResourceSelect(this)" />
+                <input type="checkbox" class="res-check" data-url="${panelEscape(f.url)}" onchange="toggleResourceSelect(this)" />
                 <span class="res-name" title="${panelEscape(f.title)}">${panelEscape(f.title)}</span>
-                <span class="res-tag">${f.kind || "DOSYA"}</span>
-                <span class="res-meta">${f.modified || ""} \u2022 ${fmtSize(f.size)}</span>
+                <span class="res-tag">${panelEscape(f.kind || "DOSYA")}</span>
+                <span class="res-meta">${panelEscape(f.modified || "")} \u2022 ${fmtSize(f.size)}</span>
               </label>`).join("")}
           </div>
         </div>`).join("");
@@ -2666,7 +3626,9 @@
 
     function toggleCourseBody(ci) {
       const el = document.getElementById(`res-course-${ci}`);
-      if (el) el.classList.toggle("hidden");
+      if (!el) return;
+      const card = el.closest(".res-course");
+      if (card) card.classList.toggle("collapsed");
     }
 
     function toggleCourseAll(ci) {
@@ -2691,10 +3653,13 @@
     function updateResourceSelection() {
       const label = document.getElementById("res-download-label");
       if (label) label.textContent = resourcesSelected.size
-        ? `${resourcesSelected.size} dosyay\u0131 ZIP indir`
-        : "Se\u00e7ilenleri ZIP indir";
+        ? `${resourcesSelected.size} dosyayı ZIP indir`
+        : "Seçilenleri ZIP indir";
       const btn = document.getElementById("res-download-btn");
-      if (btn) btn.disabled = resourcesSelected.size === 0;
+      if (btn) {
+        btn.disabled = resourcesSelected.size === 0;
+        btn.classList.toggle("has-selection", resourcesSelected.size > 0);
+      }
     }
 
     async function downloadSelectedResources() {
@@ -2743,11 +3708,15 @@
       if (!force && Date.now() - mailLoadedAt < 120000) return;
       try {
         const res = await fetch(`/api/mail/latest?limit=5&token=${encodeURIComponent(panelToken())}`, { cache: "no-store" });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          root.innerHTML = '<div class="res-loading">E\u015fleme token\u0131 eksik veya s\u00fcresi dolmu\u015f \u2014 QR kodu yeniden okutun.</div>';
+          return;
+        }
         mailLoadedAt = Date.now();
         renderMailList(data);
       } catch (e) {
-        root.innerHTML = '<div class="res-loading">Gelen kutusu okunamadı.</div>';
+        root.innerHTML = '<div class="res-loading">Gelen kutusu okunamad\u0131.</div>';
       }
     }
 
@@ -2813,69 +3782,206 @@
       } catch (e) { showHudToast("Sunucuya ulasilamadi"); }
     }
 
-    /* ====================================================================
-       GOOGLE TAKVİM BAĞLANTISI (iCal gizli adresi; tek seferlik kurulum)
-       ==================================================================== */
-    let calendarState = { connected: false };
+    function panelEscape(v) {
+      let str = String(v == null ? "" : v);
+      for (let i = 0; i < 3; i++) {
+        str = str
+          .replace(/&amp;/gi, "&")
+          .replace(/&#0*(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+          .replace(/&#x0*([0-9a-fA-F]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+          .replace(/&apos;/gi, "'")
+          .replace(/&quot;/gi, '"')
+          .replace(/&nbsp;/gi, " ")
+          .replace(/&lt;/gi, "<")
+          .replace(/&gt;/gi, ">");
+      }
+      return str
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
 
-    async function fetchCalendarConfig() {
+    let healthProbeCooldownTimer = null;
+    function jumpToHealthCard() {
+      const btn = document.querySelector(".dock-tab[data-tab='remote']");
+      if (btn) switchDashboardTab("remote", btn);
+      setTimeout(() => {
+        const card = document.getElementById("card-data-health");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+
+    async function fetchHealthSources() {
       try {
-        const res = await fetch("/api/config/calendar", { cache: "no-store" });
+        const res = await fetch("/api/health/sources", { cache: "no-store" });
+        if (!res.ok) return;
         const data = await res.json();
-        calendarState = data;
-        const badge = document.getElementById("calendar-status-badge");
-        if (badge) {
-          badge.textContent = data.connected ? `${data.host.toUpperCase()} bağlı` : "KAPALI";
-          badge.style.color = data.connected ? "var(--theme-accent, #8edbd1)" : "var(--text-muted)";
-        }
+        renderHealthDiagnostics(data);
       } catch (e) {}
     }
 
-    async function connectCalendar() {
-      const input = document.getElementById("calendar-url-input");
-      const label = document.getElementById("calendar-connect-label");
-      const url = (input && input.value || "").trim();
-      if (!url) { showHudToast("Önce gizli iCal adresini yapıştır"); return; }
-      if (label) label.textContent = "Doğrulanıyor…";
+    async function probeHealthSources(sourceId) {
+      const btn = document.getElementById("btn-health-probe");
+      if (btn && !sourceId) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Test Ediliyor...</span>';
+      }
       try {
-        const res = await fetch("/api/config/calendar", {
+        const res = await fetch("/api/health/sources/probe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: panelToken(), url })
+          body: JSON.stringify({ token: panelToken(), source: sourceId || null })
         });
-        const data = await res.json();
-        if (res.ok && data.connected) {
-          showHudToast(data.events_today > 0
-            ? `Bağlandı — bugün ${data.events_today} etkinlik`
-            : "Bağlandı — bugün etkinlik yok");
-          fetchCalendarConfig();
+        if (res.ok) {
+          const data = await res.json();
+          renderHealthDiagnostics(data);
+          showHudToast(data.throttled ? "Kısa süre önce test edildi, beklemede" : "Veri kaynakları teyit edildi");
+          startHealthProbeCooldown(Number(data.next_probe_allowed_in_secs || 15));
         } else {
-          showHudToast((data && data.detail) || "Adres doğrulanamadı");
+          showHudToast("Sağlık testi yetkisiz veya başarısız");
+          if (btn && !sourceId) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-stethoscope"></i><span>Şimdi Test Et</span>';
+          }
         }
       } catch (e) {
         showHudToast("Sunucuya ulaşılamadı");
-      } finally {
-        if (label) label.textContent = "Takvimi Bağla";
+        if (btn && !sourceId) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-stethoscope"></i><span>Şimdi Test Et</span>';
+        }
       }
     }
 
-    async function disconnectCalendar() {
-      if (!confirm("Takvim bağlantısı koparılsın mı?")) return;
-      try {
-        await fetch("/api/config/calendar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: panelToken(), url: "" })
-        });
-        showHudToast("Takvim bağlantısı koparıldı");
-        fetchCalendarConfig();
-      } catch (e) {}
+    function startHealthProbeCooldown(secs) {
+      const btn = document.getElementById("btn-health-probe");
+      if (!btn) return;
+      if (healthProbeCooldownTimer) clearInterval(healthProbeCooldownTimer);
+      let rem = Math.max(0, Math.min(30, Math.ceil(secs)));
+      if (rem <= 0) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-stethoscope"></i><span>Şimdi Test Et</span>';
+        return;
+      }
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-clock"></i><span>${rem} sn</span>`;
+      healthProbeCooldownTimer = setInterval(() => {
+        rem -= 1;
+        if (rem <= 0) {
+          clearInterval(healthProbeCooldownTimer);
+          healthProbeCooldownTimer = null;
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-stethoscope"></i><span>Şimdi Test Et</span>';
+        } else {
+          btn.innerHTML = `<i class="fa-solid fa-clock"></i><span>${rem} sn</span>`;
+        }
+      }, 1000);
     }
 
-    function panelEscape(v) {
-      return String(v == null ? "" : v)
-        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    function renderHealthDiagnostics(data) {
+      if (!data || !Array.isArray(data.sources)) return;
+      const c = data.counts || {};
+      const issues = (c.down || 0) + (c.auth_expired || 0) + (c.degraded || 0);
+      const overallBadge = document.getElementById("health-overall-badge");
+      const hudBtn = document.getElementById("hud-health-btn");
+      const hudText = document.getElementById("hud-health-text");
+      const updatedLabel = document.getElementById("health-updated-label");
+      const listEl = document.getElementById("health-sources-list");
+
+      if (overallBadge) {
+        if (issues === 0) {
+          overallBadge.textContent = `${c.up || 0} AKTİF`;
+          overallBadge.style.color = "#86efac";
+          overallBadge.style.borderColor = "rgba(74,222,128,0.35)";
+        } else if ((c.down || 0) + (c.auth_expired || 0) > 0) {
+          overallBadge.textContent = `${issues} SORUNLU`;
+          overallBadge.style.color = "#fca5a5";
+          overallBadge.style.borderColor = "rgba(248,113,113,0.45)";
+        } else {
+          overallBadge.textContent = `${issues} UYARI`;
+          overallBadge.style.color = "#fcd34d";
+          overallBadge.style.borderColor = "rgba(251,191,36,0.4)";
+        }
+      }
+
+      if (hudBtn && hudText) {
+        hudBtn.classList.remove("is-warn", "is-down");
+        if (issues === 0) {
+          hudText.textContent = `${c.up || 0}/${c.total || data.sources.length}`;
+        } else if ((c.down || 0) + (c.auth_expired || 0) > 0) {
+          hudBtn.classList.add("is-down");
+          hudText.textContent = `${issues} SORUN`;
+        } else {
+          hudBtn.classList.add("is-warn");
+          hudText.textContent = `${issues} UYARI`;
+        }
+      }
+
+      if (updatedLabel && data.updated_at) {
+        const hhmmss = String(data.updated_at).slice(11, 19);
+        updatedLabel.textContent = `Son tarama: ${hhmmss || data.updated_at}`;
+      }
+
+      if (!listEl) return;
+      const catNames = {
+        university: "Üniversite Portalları",
+        campus: "Kampüs & Duyuru Kaynakları",
+        external: "Harici Servisler",
+        infra: "Uzak Erişim & Tünel",
+        local: "Yerel Donanım & Sistem"
+      };
+      const stMeta = {
+        UP: { cls: "st-up", label: "AKTİF" },
+        DEGRADED: { cls: "st-degraded", label: "YAVAŞ / ÖNB." },
+        AUTH_EXPIRED: { cls: "st-auth", label: "OTURUM DÜŞTÜ" },
+        DOWN: { cls: "st-down", label: "KAPALI" },
+        STANDBY: { cls: "st-standby", label: "BEKLEMEDE" },
+        DISABLED: { cls: "st-disabled", label: "FİLTRELİ" }
+      };
+
+      const grouped = {};
+      data.sources.forEach((s) => {
+        const cat = s.category || "local";
+        if (!grouped[cat]) grouped[cat] = [];
+        grouped[cat].push(s);
+      });
+
+      const order = ["university", "campus", "external", "infra", "local"];
+      let html = "";
+      order.forEach((cat) => {
+        const items = grouped[cat];
+        if (!items || !items.length) return;
+        html += `<div class="health-group-label">${panelEscape(catNames[cat] || cat)}</div>`;
+        items.forEach((s) => {
+          const meta = stMeta[s.status] || stMeta.STANDBY;
+          const bits = [];
+          if (typeof s.latency_ms === "number") bits.push(`${s.latency_ms} ms`);
+          if (typeof s.http_status === "number") bits.push(`HTTP ${s.http_status}`);
+          if (s.last_ok_at) bits.push(`Son OK: ${String(s.last_ok_at).slice(11, 16)}`);
+          if (s.serving_stale_cache) {
+            const ageMin = s.cache_age_secs ? Math.max(1, Math.round(s.cache_age_secs / 60)) : null;
+            bits.push(ageMin ? `Önbellek (${ageMin} dk)` : "Bayat Önbellek");
+          }
+          const canRetest = s.probe_mode === "passive+active";
+          html += `
+            <div class="health-row ${meta.cls}">
+              <div class="health-row-left">
+                <div class="health-row-top">
+                  <span class="health-dot"></span>
+                  <span class="health-name">${panelEscape(s.name)}</span>
+                  <span class="health-host">${panelEscape(s.endpoint)}</span>
+                </div>
+                ${bits.length ? `<div class="health-meta-line">${bits.map((b) => `<span>${panelEscape(b)}</span>`).join("<span>•</span>")}</div>` : ""}
+                ${s.error_message ? `<div class="health-err">${panelEscape(s.error_message)}</div>` : ""}
+              </div>
+              <div class="health-row-right">
+                <span class="health-badge">${panelEscape(meta.label)}</span>
+                ${canRetest ? `<button type="button" class="health-retest-btn" title="Bu kaynağı test et" onclick="probeHealthSources('${panelEscape(s.id)}')"><i class="fa-solid fa-rotate"></i></button>` : ""}
+              </div>
+            </div>
+          `;
+        });
+      });
+      listEl.innerHTML = html;
     }
 
     function showHudToast(msg) {

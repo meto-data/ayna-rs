@@ -42,18 +42,29 @@ pub fn spawn(state: Arc<AppState>) {
 }
 
 fn find_cloudflared(configured: &str) -> Option<PathBuf> {
-    for candidate in [
-        configured.to_string(),
-        "/home/logos/.local/bin/cloudflared".into(),
-        "/usr/local/bin/cloudflared".into(),
-        "/usr/bin/cloudflared".into(),
-    ] {
-        let p = PathBuf::from(&candidate);
-        if p.is_file() {
-            return Some(p);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let cfg_path = PathBuf::from(configured);
+    if cfg_path.is_file() {
+        return Some(cfg_path);
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.trim().is_empty() {
+            candidates.push(PathBuf::from(home.trim()).join(".local/bin/cloudflared"));
         }
     }
-    None
+    candidates.push(PathBuf::from("/usr/local/bin/cloudflared"));
+    candidates.push(PathBuf::from("/usr/bin/cloudflared"));
+    if let Some(path_env) = std::env::var_os("PATH") {
+        let bin_name = cfg_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("cloudflared");
+        for dir in std::env::split_paths(&path_env) {
+            candidates.push(dir.join(bin_name));
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
 }
 
 async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
@@ -132,7 +143,7 @@ async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
             }
             _ = tokio::time::sleep(Duration::from_secs(30)) => {
                 let alive = verify_client
-                    .get(format!("{url}/api/status"))
+                    .get(format!("{url}/healthz"))
                     .send()
                     .await
                     .map(|r| r.status().is_success())
@@ -140,7 +151,7 @@ async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
                 if !alive {
                     tokio::time::sleep(Duration::from_secs(4)).await;
                     let retry = verify_client
-                        .get(format!("{url}/api/status"))
+                        .get(format!("{url}/healthz"))
                         .send()
                         .await
                         .map(|r| r.status().is_success())
@@ -169,7 +180,7 @@ async fn verify_reachable(url: &str, timeout: Duration) -> bool {
     tokio::time::sleep(Duration::from_secs(2)).await;
     let start = Instant::now();
     while start.elapsed() < timeout {
-        if let Ok(res) = client.get(format!("{url}/api/status")).send().await {
+        if let Ok(res) = client.get(format!("{url}/healthz")).send().await {
             if res.status().is_success() {
                 return true;
             }

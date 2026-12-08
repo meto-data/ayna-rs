@@ -8,6 +8,8 @@ use tokio::sync::broadcast;
 
 use crate::bridge::auth::AuthService;
 use crate::bridge::snapshot::SnapshotCache;
+use crate::clients::health::HealthRegistry;
+use crate::clients::sysinfo::SystemTelemetryManager;
 use crate::config::AppConfig;
 use crate::settings::load_settings;
 
@@ -38,7 +40,7 @@ impl TunnelInfo {
 
 pub struct AppState {
     pub cfg: AppConfig,
-    pub settings: RwLock<Value>,
+    pub settings: Arc<RwLock<Value>>,
     /// Ayarlar oku-değiştir-yaz döngüsünü serileştirir: WS sayfa değişimi ile
     /// REST yaması eşzamanlı gelirse son yazan kazanmaz, ikisi de korunur.
     pub settings_write: std::sync::Mutex<()>,
@@ -51,6 +53,12 @@ pub struct AppState {
     pub exams_available: AtomicBool,
     /// Kiosk ekranının gerçek karesi (mobil panel önizlemesi).
     pub snapshot: SnapshotCache,
+    /// RAM, aktif ağ ve internet hız telemetrisi (4. sayfa QR HUD için).
+    pub sysinfo: Arc<SystemTelemetryManager>,
+    /// Tüm harici ve yerel veri kaynaklarının sağlık/durum sicili.
+    pub health: Arc<HealthRegistry>,
+    /// Yerel DHT22/DS18B20 sensöründen son alınan okuma (POST veya /tmp/ayna_dht22.json).
+    pub sensor_reading: RwLock<Option<(std::time::Instant, Value)>>,
 }
 
 impl AppState {
@@ -59,7 +67,7 @@ impl AppState {
     }
 
     pub fn from_config(cfg: AppConfig) -> Arc<Self> {
-        let settings = load_settings(&cfg);
+        let settings = Arc::new(RwLock::new(load_settings(&cfg)));
         let local_ip = local_ip_address::local_ip()
             .map(|ip| ip.to_string())
             .unwrap_or_else(|_| "127.0.0.1".into());
@@ -69,11 +77,13 @@ impl AppState {
         } else {
             TunnelPhase::Disabled
         };
-        let auth = AuthService::new(cfg.clone());
+        let health = HealthRegistry::new();
+        health.sync_tunnel(&tunnel_phase);
+        let auth = AuthService::new_with_shared(cfg.clone(), settings.clone(), health.clone());
         let (bridge_tx, _) = broadcast::channel(128);
         Arc::new(Self {
             cfg,
-            settings: RwLock::new(settings),
+            settings,
             settings_write: std::sync::Mutex::new(()),
             auth,
             tunnel: RwLock::new(TunnelInfo {
@@ -84,6 +94,83 @@ impl AppState {
             started_at: Local::now(),
             exams_available: AtomicBool::new(false),
             snapshot: SnapshotCache::new(),
+            sysinfo: SystemTelemetryManager::new(),
+            health,
+            sensor_reading: RwLock::new(None),
+        })
+    }
+
+    pub fn update_sensor_reading(&self, mut payload: Value) -> Value {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.entry("unit").or_insert_with(|| json!("°C"));
+            obj.entry("pin").or_insert_with(|| json!("GPIO4"));
+            obj.entry("model").or_insert_with(|| json!("DHT22"));
+            obj.entry("status").or_insert_with(|| json!("OK"));
+        }
+        *self.sensor_reading.write().unwrap_or_else(|e| e.into_inner()) =
+            Some((std::time::Instant::now(), payload.clone()));
+        self.health.record_ok(
+            crate::clients::health::SourceId::SensorGpio,
+            None,
+            Some(200),
+            false,
+            false,
+            None,
+            "",
+        );
+        payload
+    }
+
+    pub fn current_sensor_payload(&self) -> Value {
+        let authed = self.auth.is_authenticated();
+        // 1) Bellek içi taze okuma (< 60 sn)
+        if let Some((at, mut v)) = self.sensor_reading.read().unwrap_or_else(|e| e.into_inner()).clone() {
+            if at.elapsed() < std::time::Duration::from_secs(60) {
+                v["authenticated"] = json!(authed);
+                return v;
+            }
+        }
+        // 2) /tmp/ayna_dht22.json üzerinden dosya bazlı yedek okuma
+        if let Ok(meta) = std::fs::metadata("/tmp/ayna_dht22.json") {
+            let fresh = meta
+                .modified()
+                .ok()
+                .and_then(|m| m.elapsed().ok())
+                .map(|d| d < std::time::Duration::from_secs(60))
+                .unwrap_or(false);
+            if fresh {
+                if let Ok(text) = std::fs::read_to_string("/tmp/ayna_dht22.json") {
+                    if let Ok(mut v) = serde_json::from_str::<Value>(&text) {
+                        v["authenticated"] = json!(authed);
+                        self.health.record_ok(
+                            crate::clients::health::SourceId::SensorGpio,
+                            None,
+                            Some(200),
+                            false,
+                            false,
+                            None,
+                            "",
+                        );
+                        return v;
+                    }
+                }
+            }
+        }
+        self.health.set_standby(
+            crate::clients::health::SourceId::SensorGpio,
+            None,
+            None,
+            "DHT22 / DS18B20 sensör bağlı değil (GPIO4)",
+        );
+        json!({
+            "status": "WAITING_SENSOR",
+            "authenticated": authed,
+            "temperature": "--",
+            "humidity": "--",
+            "unit": "°C",
+            "pin": "GPIO4",
+            "model": "DHT22 / DS18B20",
+            "message": "Sensör Bekleniyor",
         })
     }
 
@@ -108,14 +195,36 @@ impl AppState {
     }
 
     pub fn set_public_url(&self, url: Option<String>) {
-        self.tunnel.write().unwrap().phase = match url {
+        let phase = match url {
             Some(public_url) => TunnelPhase::Ready { public_url },
             None => TunnelPhase::Starting,
         };
+        self.health.sync_tunnel(&phase);
+        self.tunnel.write().unwrap().phase = phase;
     }
 
     pub fn set_tunnel_error(&self, last_error: String) {
-        self.tunnel.write().unwrap().phase = TunnelPhase::Unavailable { last_error };
+        let phase = TunnelPhase::Unavailable { last_error };
+        self.health.sync_tunnel(&phase);
+        self.tunnel.write().unwrap().phase = phase;
+    }
+
+    pub fn health_sync_payload(&self) -> Value {
+        json!({
+            "event": "HEALTH_SYNC",
+            "type": "HEALTH_SYNC",
+            "payload": self.health.snapshot_json(),
+        })
+    }
+
+    pub fn status_payload_public(&self) -> Value {
+        let st = self.auth.status();
+        json!({
+            "authenticated": st.status.is_authenticated(),
+            "status": st.status,
+            "tunnel": self.tunnel_payload(),
+            "health_summary": self.health.summary_json(),
+        })
     }
 
     fn tunnel_payload(&self) -> Value {
@@ -147,6 +256,7 @@ impl AppState {
             "student_number": st.student_no,
             "settings": self.settings(),
             "pages": self.pages_payload(),
+            "health_summary": self.health.summary_json(),
         })
     }
 
@@ -166,6 +276,7 @@ impl AppState {
             "setup_url": setup_url,
             "settings": self.settings(),
             "pages": self.pages_payload(),
+            "health_summary": self.health.summary_json(),
         })
     }
 
@@ -175,7 +286,7 @@ impl AppState {
     pub fn pages_payload(&self) -> Value {
         const PAGES: &[(&str, &str, &str)] = &[
             ("dashboard", "GÜNLÜK BAKIŞ", "Günlük"),
-            ("schedule", "DERS PROGRAMI & DUYURULAR", "Program"),
+            ("schedule", "HAFTALIK DERS PROGRAMI", "Program"),
             ("grades", "AKADEMİK NOTLAR", "Notlar"),
             ("exams", "SINAV TAKVİMİ", "Sınavlar"),
             ("connect", "KONTROL TERMİNALİ", "QR Bağlantı"),

@@ -42,6 +42,12 @@ impl SakaiMessageManager {
         }
     }
 
+    pub fn clear(&self) {
+        self.tool_id_cache.lock().unwrap().clear();
+        self.tool_id_miss.lock().unwrap().clear();
+        self.body_cache.lock().unwrap().clear();
+    }
+
     pub async fn get_tool_id_for_site(&self, site_id: &str) -> Option<String> {
         if let Some(id) = self.tool_id_cache.lock().unwrap().get(site_id).cloned() {
             return Some(id);
@@ -246,13 +252,13 @@ impl SakaiMessageManager {
                 let mut detail_key = None;
                 if let Some(a) = subj_a {
                     if let Some(onclick) = a.value().attr("onclick") {
-                        if let Ok(re) = Regex::new(r"'([^']+)':'([^']+)'") {
-                            for c in re.captures_iter(onclick) {
-                                if &c[1] == "current_msg_detail" {
-                                    detail_id = Some(c[2].to_string());
-                                } else {
-                                    detail_key = Some(c[1].to_string());
-                                }
+                        static RE_ONCLICK: std::sync::LazyLock<Regex> =
+                            std::sync::LazyLock::new(|| Regex::new(r"'([^']+)':'([^']+)'").unwrap());
+                        for c in RE_ONCLICK.captures_iter(onclick) {
+                            if &c[1] == "current_msg_detail" {
+                                detail_id = Some(c[2].to_string());
+                            } else {
+                                detail_key = Some(c[1].to_string());
                             }
                         }
                     }

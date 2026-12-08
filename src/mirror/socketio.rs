@@ -22,6 +22,11 @@ pub struct EngineSession {
     namespaces: Mutex<HashMap<String, String>>,
 }
 
+const MAX_SESSIONS: usize = 32;
+const MAX_QUEUED_PACKETS: usize = 256;
+const MAX_NAMESPACES: usize = 32;
+const MAX_POST_PACKETS: usize = 64;
+
 impl EngineSession {
     fn new() -> Self {
         Self {
@@ -37,7 +42,12 @@ impl EngineSession {
         if self.closed.load(Ordering::Relaxed) {
             return;
         }
-        self.packets.lock().unwrap().push_back(packet);
+        let mut q = self.packets.lock().unwrap();
+        if q.len() >= MAX_QUEUED_PACKETS {
+            q.pop_front();
+        }
+        q.push_back(packet);
+        drop(q);
         self.notify.notify_one();
     }
 
@@ -139,12 +149,17 @@ async fn engine_get(
     }
 
     let Some(sid) = params.get("sid") else {
+        let mut sessions = io.sessions.lock().unwrap();
+        sessions.retain(|_, s| {
+            !s.closed.load(Ordering::Relaxed) && s.idle_for() < Duration::from_secs(600)
+        });
+        if sessions.len() >= MAX_SESSIONS {
+            return (StatusCode::SERVICE_UNAVAILABLE, "Too many sessions").into_response();
+        }
         let id = Uuid::new_v4().to_string();
         let session = Arc::new(EngineSession::new());
-        io.sessions
-            .lock()
-            .unwrap()
-            .insert(id.clone(), session.clone());
+        sessions.insert(id.clone(), session.clone());
+        drop(sessions);
         let open = json!({
             "sid": id,
             "upgrades": [],
@@ -179,7 +194,6 @@ async fn engine_get(
     }
 }
 
-#[axum::debug_handler]
 async fn engine_post(
     State(io): State<Arc<SocketIoState>>,
     Query(params): Query<HashMap<String, String>>,
@@ -193,7 +207,7 @@ async fn engine_post(
     };
     session.touch();
     let payload = String::from_utf8_lossy(&body);
-    for packet in payload.split('\u{1e}') {
+    for packet in payload.split('\u{1e}').take(MAX_POST_PACKETS) {
         if packet.is_empty() {
             continue;
         }
@@ -233,7 +247,7 @@ async fn handle_socketio_packet(io: &Arc<SocketIoState>, session: &Arc<EngineSes
     let Some((_, kind)) = chars.next() else {
         return;
     };
-    let mut idx = 1;
+    let mut idx = kind.len_utf8();
     let mut namespace = "/".to_string();
     if rest[idx..].starts_with('/') {
         if let Some(comma) = rest[idx..].find(',') {
@@ -246,12 +260,13 @@ async fn handle_socketio_packet(io: &Arc<SocketIoState>, session: &Arc<EngineSes
     match kind {
         '0' => {
             // Socket.IO CONNECT
+            let mut ns = session.namespaces.lock().unwrap();
+            if ns.len() >= MAX_NAMESPACES && !ns.contains_key(&namespace) {
+                return;
+            }
             let socket_sid = Uuid::new_v4().to_string();
-            session
-                .namespaces
-                .lock()
-                .unwrap()
-                .insert(namespace.clone(), socket_sid.clone());
+            ns.insert(namespace.clone(), socket_sid.clone());
+            drop(ns);
             let prefix = ns_prefix(&namespace);
             let ack = json!({ "sid": socket_sid });
             session.push(format!("40{prefix}{}", ack));
@@ -299,7 +314,52 @@ async fn handle_notification(
     let (event, body): (&str, Value) = match name {
         "FETCH_CAFETERIA_MENU" => {
             let body = if auth.is_authenticated() {
-                auth.cafeteria.get_upcoming_menu().await
+                let t0 = Instant::now();
+                let res = auth.cafeteria.get_upcoming_menu().await;
+                let ms = t0.elapsed().as_millis() as u64;
+                let has_items = res
+                    .get("dishes")
+                    .and_then(Value::as_array)
+                    .map(|a| !a.is_empty())
+                    .unwrap_or(false)
+                    || res
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .map(|a| !a.is_empty())
+                        .unwrap_or(false);
+                if has_items {
+                    app.health.record_ok(
+                        crate::clients::health::SourceId::Cafeteria,
+                        Some(ms),
+                        Some(200),
+                        false,
+                        false,
+                        None,
+                        "",
+                    );
+                } else if auth.debis.is_debis_down() {
+                    app.health.record_error(
+                        crate::clients::health::SourceId::Cafeteria,
+                        crate::clients::health::ErrorKind::Connect,
+                        None,
+                        Some(ms),
+                        "DEBİS erişilemediği için menü alınamadı",
+                        false,
+                        None,
+                        false,
+                    );
+                } else {
+                    app.health.record_ok(
+                        crate::clients::health::SourceId::Cafeteria,
+                        Some(ms),
+                        Some(200),
+                        false,
+                        false,
+                        None,
+                        "Haftanın menüsü henüz yayınlanmadı",
+                    );
+                }
+                res
             } else {
                 json!({"success": false, "authenticated": false, "dishes": [], "items": []})
             };
@@ -340,14 +400,8 @@ async fn handle_notification(
         }
         "FETCH_MESSAGES_DATA" => ("MESSAGES_DATA", auth.get_formatted_assignments(5).await),
         "FETCH_IIBF_NEWS" => {
-            let limit = payload.get("limit").and_then(Value::as_u64).unwrap_or(3) as usize;
-            let body = if auth.is_authenticated() {
-                let items = auth.iibf.get_all_news(limit, false).await;
-                json!({"success": true, "authenticated": true, "items": items})
-            } else {
-                json!({"success": false, "authenticated": false, "items": []})
-            };
-            ("IIBF_NEWS_DATA", body)
+            let limit = payload.get("limit").and_then(Value::as_u64).unwrap_or(5) as usize;
+            ("IIBF_NEWS_DATA", auth.get_news_payload(limit, false).await)
         }
         "FETCH_MAIL_DATA" => {
             let max = payload
@@ -356,29 +410,8 @@ async fn handle_notification(
                 .unwrap_or(3) as usize;
             ("MAIL_DATA", app.auth.mail_summary(max.min(10)).await)
         }
-        "FETCH_SENSOR_DATA" => {
-            let body = if auth.is_authenticated() {
-                json!({
-                    "status": "WAITING_SENSOR",
-                    "authenticated": true,
-                    "temperature": "--",
-                    "humidity": "--",
-                    "unit": "°C",
-                    "pin": "GPIO4",
-                    "model": "DHT22 / DS18B20",
-                    "message": "Sensör Bekleniyor",
-                })
-            } else {
-                json!({
-                    "success": false,
-                    "authenticated": false,
-                    "status": "LOCKED",
-                    "temperature": "--",
-                    "humidity": "--",
-                })
-            };
-            ("SENSOR_DATA", body)
-        }
+        "FETCH_HEALTH_DATA" => ("HEALTH_DATA", app.health.snapshot_json()),
+        "FETCH_SENSOR_DATA" => ("SENSOR_DATA", app.current_sensor_payload()),
         "REFRESH_SCHEDULE" => ("DEU_SCHEDULE_DATA", auth.get_formatted_schedule().await),
         "REFRESH_EXAMS" => {
             let force = payload

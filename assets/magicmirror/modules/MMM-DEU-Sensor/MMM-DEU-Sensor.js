@@ -47,9 +47,7 @@ Module.register("MMM-DEU-Sensor", {
 		}, 1000);
 
 		this.timer = setInterval(() => {
-			if (this.authenticated) {
-				this.getData();
-			}
+			this.getData();
 		}, this.config.updateInterval);
 	},
 
@@ -63,12 +61,13 @@ Module.register("MMM-DEU-Sensor", {
 		if (notification === "SENSOR_DATA") {
 			if (payload && payload.authenticated === false) {
 				this.authenticated = false;
-				this.loaded = false;
-				this.updateDom(0);
 				return;
 			}
 			if (payload) {
-				this.authenticated = true;
+				const sig = JSON.stringify(payload);
+				if (this.loaded && this._lastDataSig === sig) return;
+				this._lastDataSig = sig;
+				this.authenticated = Boolean(payload.authenticated);
 				this.sensorData = payload;
 				this.loaded = true;
 				this.updateDom(0);
@@ -81,13 +80,12 @@ Module.register("MMM-DEU-Sensor", {
 			this.authenticated = true;
 			this.getData();
 		} else if (notification === "DEU_PAGE_CHANGED") {
-			if (this.authenticated && !this.loaded) {
+			if (!this.loaded) {
 				this.getData();
 			}
 		} else if (notification === "DEU_AUTH_LOGOUT") {
 			this.authenticated = false;
-			this.loaded = false;
-			this.updateDom(0);
+			this.getData();
 		}
 	},
 
@@ -95,27 +93,27 @@ Module.register("MMM-DEU-Sensor", {
 		const wrapper = document.createElement("div");
 		wrapper.className = "deu-sensor-box";
 
-		if (!this.authenticated) {
-			wrapper.style.display = "none";
-			return wrapper;
-		}
-
-		const isWaiting = this.sensorData.status === "WAITING_SENSOR" || this.sensorData.temperature === "--";
-		const tempDisplay = isWaiting ? "--" : `${this.sensorData.temperature}${this.sensorData.unit || "°C"}`;
-		const msgDisplay = isWaiting ? "Sensör Bekleniyor" : "Aktif Telemetri";
-		const pinDisplay = this.sensorData.pin || "GPIO4";
+		const isWaiting = this.sensorData.status === "WAITING_SENSOR" || this.sensorData.status === "LOCKED" || this.sensorData.temperature === "--";
+		const isTempWaiting = this.sensorData.temperature === undefined || this.sensorData.temperature === null || this.sensorData.temperature === "--";
+		const isHumWaiting = this.sensorData.humidity === undefined || this.sensorData.humidity === null || this.sensorData.humidity === "--";
+		const tempDisplay = isTempWaiting ? "-- °C" : `${this.sensorData.temperature}${this.sensorData.unit || "°C"}`;
+		const humDisplay = isHumWaiting ? "% --" : `%${this.sensorData.humidity}`;
+		const subHtml = isWaiting
+			? `<span><i class="fa fa-microchip" style="margin-right: 4px; opacity: 0.7;"></i>DHT22 • Hazır (Standby)</span>`
+			: `<span><i class="fa fa-wifi" style="margin-right: 4px;"></i>Canlı Telemetri • ${this.sensorData.pin || "GPIO4"}</span>`;
 
 		wrapper.innerHTML = `
 			<div class="deu-sensor-header dimmed xsmall">
 				<i class="fa fa-temperature-half deu-sensor-icon"></i>
-				<span>ODA SICAKLIĞI</span>
+				<span>ODA SICAKLIĞI & NEM</span>
 			</div>
 			<div class="deu-sensor-main">
 				<span class="deu-sensor-temp bright">${tempDisplay}</span>
-				<span class="deu-sensor-unit bright">${isWaiting ? "°C" : ""}</span>
+				<span class="deu-sensor-sep dimmed">·</span>
+				<span class="deu-sensor-hum bright">${humDisplay}</span>
 			</div>
 			<div class="deu-sensor-sub dimmed xsmall">
-				<span>(${msgDisplay} • ${pinDisplay})</span>
+				${subHtml}
 			</div>
 		`;
 

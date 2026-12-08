@@ -9,7 +9,7 @@ use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::http::{default_headers, PersistentJar};
+use super::http::{add_deu_tls_roots, default_headers, PersistentJar};
 use crate::config::AppConfig;
 
 const BASE_URL: &str = "https://online.deu.edu.tr";
@@ -56,7 +56,7 @@ pub struct SakaiCredentials {
 impl SakaiClient {
     pub fn new(cfg: &AppConfig) -> Self {
         let jar = Arc::new(PersistentJar::new());
-        let http = reqwest::Client::builder()
+        let http = add_deu_tls_roots(reqwest::Client::builder())
             .cookie_provider(jar.clone())
             .default_headers(default_headers())
             .redirect(reqwest::redirect::Policy::limited(12))
@@ -109,23 +109,15 @@ impl SakaiClient {
             "user": self.user(),
             "cookies": self.jar.flat(),
         });
-        if let Some(parent) = self.session_file.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        match fs::write(
+        match crate::clients::http::write_secret_atomic(
             &self.session_file,
-            serde_json::to_vec_pretty(&payload).unwrap_or_default(),
+            &serde_json::to_vec_pretty(&payload).unwrap_or_default(),
         ) {
-            Ok(_) => {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ =
-                        fs::set_permissions(&self.session_file, fs::Permissions::from_mode(0o600));
-                }
-                true
+            Ok(_) => true,
+            Err(e) => {
+                tracing::warn!("[Sakai] oturum kaydedilemedi: {e}");
+                false
             }
-            Err(_) => false,
         }
     }
 
@@ -164,9 +156,12 @@ impl SakaiClient {
             .send()
             .await
         else {
-            self.mark_expired();
+            // Ağ kesintisinde oturumu "süresi doldu" diye işaretleme; sunucu geçici kapalı olabilir.
             return false;
         };
+        if res.status().is_server_error() {
+            return false;
+        }
         if res.status() != reqwest::StatusCode::OK {
             self.mark_expired();
             return false;
@@ -359,6 +354,41 @@ impl SakaiClient {
         {
             Ok(r) => r.status() == reqwest::StatusCode::OK,
             Err(_) => false,
+        }
+    }
+
+    pub async fn probe_health(&self) -> crate::clients::health::ProbeOutcome {
+        use crate::clients::health::{classify_reqwest_error, ErrorKind, ProbeOutcome};
+        match self
+            .http
+            .get(format!("{BASE_URL}/direct/site.json"))
+            .header(reqwest::header::ACCEPT, "application/json")
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        {
+            Ok(r) => {
+                let code = r.status().as_u16();
+                let u = r.url().as_str().to_string();
+                if r.status().is_server_error() {
+                    ProbeOutcome::Err(ErrorKind::Http5xx, Some(code), format!("Sakai sunucu hatası (HTTP {code})"))
+                } else if code == 401 || code == 403 || u.contains("xlogin") {
+                    ProbeOutcome::AuthExpired(code, "Sakai oturumu düştü".into())
+                } else if r.status().is_success() {
+                    let body = r.text().await.unwrap_or_default();
+                    if body.contains("\"site_collection\"") {
+                        ProbeOutcome::Up(code)
+                    } else {
+                        ProbeOutcome::AuthExpired(code, "Sakai oturumu geçersiz".into())
+                    }
+                } else {
+                    ProbeOutcome::Err(ErrorKind::Http4xx, Some(code), format!("Sakai HTTP {code}"))
+                }
+            }
+            Err(e) => {
+                let (kind, code, msg) = classify_reqwest_error(&e);
+                ProbeOutcome::Err(kind, code, msg)
+            }
         }
     }
 

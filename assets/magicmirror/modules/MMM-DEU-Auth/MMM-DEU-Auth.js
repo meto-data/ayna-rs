@@ -297,6 +297,12 @@ Module.register("MMM-DEU-Auth", {
 				this.sendNotification("DEU_FORCE_REFRESH");
 				break;
 
+			case "HEALTH_SYNC":
+				if (data.payload) {
+					this.sendNotification("DEU_HEALTH_SYNC", data.payload);
+				}
+				break;
+
 			case "SESSION_EXPIRED":
 			case "AUTH_LOGOUT":
 				if (typeof localStorage !== "undefined") {
@@ -379,22 +385,30 @@ Module.register("MMM-DEU-Auth", {
 				});
 			}
 		} else if (notification === "DEU_PAGE_CHANGED") {
-			const isConnectPage = Boolean(
-				payload && (payload.pageId ? payload.pageId === "connect" : payload.pageIndex === 3)
-			);
+			const isConnectPage = Boolean(payload && payload.pageId === "connect");
 			if (isConnectPage) {
-				this.isTerminalPageActive = true;
-				if (!this.qrDataUri) {
+				if (!this.qrDataUri || !this.setupUrl) {
 					this.fetchBridgeStatus();
 				}
-				this.show(0, () => {}, { force: true });
-				this.updateDom(0);
-			} else if (this.authenticated) {
+				if (!this.isTerminalPageActive || this.hidden) {
+					this.isTerminalPageActive = true;
+					this.show(0, () => {}, { force: true });
+					this.updateDom(0);
+				}
+			} else if (this.authenticated && (this.isTerminalPageActive || !this.hidden)) {
 				this.isTerminalPageActive = false;
 				this.hide(0, () => {}, { force: true });
 				this.updateDom(0);
 			}
 		}
+	},
+
+	escapeHtml (v) {
+		return String(v == null ? "" : v)
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
 	},
 
 	/**
@@ -406,9 +420,10 @@ Module.register("MMM-DEU-Auth", {
 		const wrapper = document.createElement("div");
 		wrapper.className = "deu-auth-container";
 
-		// SAYFA 4: KONTROL TERMİNALİ VE CANLI QR KOD (Oturum açıkken telefondan anında kontrol)
+		// SON SAYFA: ORTADA BÜYÜK QR KONTROL TERMİNALİ
 		if (this.authenticated && this.isTerminalPageActive) {
 			const cleanUrl = this.setupUrl || "";
+			const localUrl = (this.localSetupUrl && this.localSetupUrl !== cleanUrl) ? this.localSetupUrl : "";
 			wrapper.innerHTML = `
 				<div class="deu-terminal-card">
 					<div class="deu-terminal-header">
@@ -419,24 +434,25 @@ Module.register("MMM-DEU-Auth", {
 					<div class="deu-terminal-content">
 						<div class="deu-terminal-qr">
 							${this.qrDataUri 
-								? `<img src="${this.qrDataUri}" alt="Kontrol QR Kodu" class="deu-qr-graphic" />` 
+								? `<img src="${this.qrDataUri}" alt="Kontrol QR Kodu" class="deu-qr-graphic-lg" />` 
 								: '<div class="dimmed small">QR Kod Hazırlanıyor...</div>'
 							}
 						</div>
 
 						<div class="deu-terminal-info">
 							<div class="deu-terminal-student bright medium">
-								<i class="fa fa-user-circle" style="margin-right: 6px;"></i> ${this.studentName || "Öğrenci"}
+								<i class="fa fa-user-circle" style="margin-right: 6px;"></i> ${this.escapeHtml(this.studentName || "Öğrenci")}
 							</div>
 							<div class="deu-terminal-student-no dimmed small">
-								${this.studentNo ? `Öğrenci No: ${this.studentNo}` : "DEÜ Öğrenci Oturumu"}
+								${this.studentNo ? `Öğrenci No: ${this.escapeHtml(this.studentNo)}` : "DEÜ Öğrenci Oturumu"}
 							</div>
 							<div class="deu-terminal-desc normal small">
-								Telefonunuzun kamerasıyla QR kodu taratarak ayna yönetim ve kumanda paneline anında bağlanabilirsiniz. Oturumunuz aynı tarayıcıda açıksa doğrudan kumanda paneli açılacaktır.
+								Telefonunuzun kamerasıyla QR kodu taratarak ayna yönetim ve kumanda paneline anında bağlanabilirsiniz.
 							</div>
 							<div class="deu-terminal-url dimmed xsmall">
-								<i class="fa fa-link" style="margin-right: 5px;"></i> ${cleanUrl}
+								<i class="fa fa-link" style="margin-right: 5px;"></i> ${this.escapeHtml(cleanUrl)}
 							</div>
+							${localUrl ? `<div class="deu-terminal-url dimmed xsmall"><i class="fa fa-wifi" style="margin-right: 5px;"></i> Aynı Wi-Fi: ${this.escapeHtml(localUrl)}</div>` : ""}
 						</div>
 					</div>
 				</div>

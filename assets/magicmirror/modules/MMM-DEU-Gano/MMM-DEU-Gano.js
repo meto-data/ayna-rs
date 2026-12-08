@@ -54,13 +54,18 @@ Module.register("MMM-DEU-Gano", {
 	socketNotificationReceived (notification, payload) {
 		if (notification === "ACADEMIC_DATA") {
 			if (payload && payload.authenticated === false) {
+				if (!this.authenticated && !this.loaded && this.academicData === null) return;
 				this.authenticated = false;
 				this.academicData = null;
 				this.loaded = false;
+				this._lastDataSig = null;
 				this.updateDom(0);
 				return;
 			}
 			if (payload && (payload.success || payload.student_name)) {
+				const sig = JSON.stringify(payload);
+				if (this.loaded && this._lastDataSig === sig) return;
+				this._lastDataSig = sig;
 				this.authenticated = true;
 				this.academicData = payload;
 				this.loaded = true;
@@ -81,6 +86,7 @@ Module.register("MMM-DEU-Gano", {
 			this.authenticated = false;
 			this.academicData = null;
 			this.loaded = false;
+			this._lastDataSig = null;
 			this.updateDom(0);
 		}
 	},

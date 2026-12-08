@@ -1,42 +1,60 @@
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, State};
-use axum::http::{header, StatusCode};
+use axum::extract::{ConnectInfo, Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 
 use super::auth::AuthService;
-use crate::clients::calendar::today_calendar_events;
+use crate::clients::health::SourceId;
 use crate::settings::{
     apply_settings_patch, default_settings, patch_keys, reset_settings, save_settings,
 };
 use crate::state::AppState;
 
 pub fn router(state: Arc<AppState>) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list([
+            HeaderValue::from_static("http://127.0.0.1:8080"),
+            HeaderValue::from_static("http://localhost:8080"),
+            HeaderValue::from_static("http://127.0.0.1:5050"),
+            HeaderValue::from_static("http://localhost:5050"),
+        ]))
+        .allow_methods(AllowMethods::list([Method::GET, Method::POST, Method::OPTIONS]))
+        .allow_headers(AllowHeaders::list([
+            header::CONTENT_TYPE,
+            header::AUTHORIZATION,
+            header::HeaderName::from_static("x-mirror-token"),
+        ]));
+
     Router::new()
         .route("/", get(setup_page))
         .route("/setup", get(setup_page))
+        .route("/healthz", get(api_healthz))
         .route("/api/status", get(api_status))
+        .route("/api/health/sources", get(api_health_sources))
+        .route("/api/health/sources/probe", post(api_health_probe))
         .route("/api/debis/schedule", get(api_schedule))
         .route("/api/debis/academic", get(api_academic))
         .route("/api/sakai/assignments", get(api_assignments))
+        .route("/api/sakai/courses", get(api_sakai_courses))
         .route("/api/exams", get(api_exams))
-        .route("/api/calendar/today", get(api_calendar))
-    .route("/api/preview/snapshot", get(super::snapshot::api_preview_snapshot))
-    .route("/api/sakai/resources", get(api_sakai_resources))
-    .route("/api/sakai/resources/download", post(api_sakai_resources_download))
-    .route("/api/mail/latest", get(api_mail_latest))
-    .route("/api/mail/mark", post(api_mail_mark))
-    .route("/api/config/calendar", get(get_calendar_config).post(set_calendar_config))
+        .route("/api/preview/snapshot", get(super::snapshot::api_preview_snapshot))
+        .route("/api/sakai/resources", get(api_sakai_resources))
+        .route("/api/sakai/resources/download", post(api_sakai_resources_download))
+        .route("/api/mail/latest", get(api_mail_latest))
+        .route("/api/mail/mark", post(api_mail_mark))
         .route("/api/iibf/news", get(api_iibf))
-        .route("/api/sensor/temperature", get(api_sensor))
+        .route("/api/sensor/temperature", get(api_sensor).post(api_sensor_post))
+        .route("/api/system/telemetry", get(api_system_telemetry))
         .route("/api/cafeteria/menu", get(api_cafeteria))
         .route("/api/commute/status", get(api_commute))
         .route("/api/logout", post(api_logout))
@@ -53,8 +71,106 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/login/sakai", post(api_login_sakai))
         .route("/ws", get(ws_handler))
         .route("/favicon.ico", get(favicon_no_content))
-        .layer(CorsLayer::permissive())
+        .nest_service(
+            "/vendor/fontawesome",
+            tower_http::services::ServeDir::new(
+                state
+                    .cfg
+                    .mm_dir
+                    .join("vendor/@fortawesome/fontawesome-free"),
+            ),
+        )
+        .layer(cors)
         .with_state(state)
+}
+
+/// Fiziksel ayna kiosku (doğrudan loopback, Cloudflare/proxy başlığı yok) ile
+/// uzaktan gelen istekleri (Cloudflare tüneli / LAN) kesin ayırır.
+pub(crate) fn is_direct_local_kiosk(headers: &HeaderMap, addr: Option<SocketAddr>) -> bool {
+    let Some(sock) = addr else {
+        return false;
+    };
+    if !sock.ip().is_loopback() {
+        return false;
+    }
+    for proxy_hdr in [
+        "cf-connecting-ip",
+        "cf-ray",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "forwarded",
+    ] {
+        if headers.contains_key(proxy_hdr) {
+            return false;
+        }
+    }
+    match headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+        Some(h) => {
+            let host_only = h.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
+            host_only == "127.0.0.1" || host_only == "localhost" || host_only == "::1"
+        }
+        None => true,
+    }
+}
+
+pub(crate) fn extract_token(
+    headers: &HeaderMap,
+    query: Option<&HashMap<String, String>>,
+    body: Option<&Value>,
+) -> String {
+    if let Some(t) = headers
+        .get("x-mirror-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return t.to_string();
+    }
+    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
+        if let Some(rest) = auth.strip_prefix("Bearer ").or_else(|| auth.strip_prefix("bearer ")) {
+            let t = rest.trim();
+            if !t.is_empty() {
+                return t.to_string();
+            }
+        }
+    }
+    if let Some(q) = query {
+        if let Some(t) = q.get("token").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            return t.to_string();
+        }
+    }
+    if let Some(b) = body {
+        if let Some(t) = b.get("token").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            return t.to_string();
+        }
+    }
+    String::new()
+}
+
+pub(crate) fn is_authorized(
+    state: &AppState,
+    headers: &HeaderMap,
+    addr: Option<SocketAddr>,
+    query: Option<&HashMap<String, String>>,
+    body: Option<&Value>,
+) -> bool {
+    if is_direct_local_kiosk(headers, addr) {
+        return true;
+    }
+    let token = extract_token(headers, query, body);
+    state.auth.is_token_valid(&token)
+}
+
+fn forbidden_response() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({"detail": "Geçersiz veya eksik oturum token'ı."})),
+    )
+        .into_response()
+}
+
+async fn api_healthz() -> Json<Value> {
+    Json(json!({ "ok": true }))
 }
 
 async fn setup_page(State(state): State<Arc<AppState>>) -> Response {
@@ -78,42 +194,121 @@ async fn setup_page(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
-async fn api_status(State(state): State<Arc<AppState>>) -> Json<Value> {
-    Json(state.status_payload())
+async fn api_status(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    if is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        Json(state.status_payload())
+    } else {
+        Json(state.status_payload_public())
+    }
 }
 
-async fn api_schedule(State(state): State<Arc<AppState>>) -> Json<Value> {
-    Json(state.auth.get_formatted_schedule().await)
+async fn api_health_sources(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    Json(state.health.snapshot_json()).into_response()
 }
 
-#[axum::debug_handler]
-async fn api_academic(State(state): State<Arc<AppState>>) -> Json<Value> {
-    Json(state.auth.get_academic_data().await)
+async fn api_health_probe(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(body): Json<Value>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), None, Some(&body)) {
+        return forbidden_response();
+    }
+    let only = body
+        .get("source")
+        .and_then(Value::as_str)
+        .and_then(SourceId::from_str);
+    let (mut snap, throttled) = state.health.run_safe_probes(&state, true, only).await;
+    snap["throttled"] = json!(throttled);
+    if !throttled {
+        state.broadcast(state.health_sync_payload());
+    }
+    Json(snap).into_response()
+}
+
+async fn api_schedule(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    Json(state.auth.get_formatted_schedule().await).into_response()
+}
+
+async fn api_academic(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    Json(state.auth.get_academic_data().await).into_response()
 }
 
 async fn api_assignments(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Query(q): Query<HashMap<String, String>>,
-) -> Json<Value> {
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     let limit = q
         .get("limit")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(5)
         .clamp(1, 20);
-    Json(state.auth.get_formatted_assignments(limit).await)
+    Json(state.auth.get_formatted_assignments(limit).await).into_response()
+}
+
+async fn api_sakai_courses(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    Json(state.auth.get_enrolled_courses_summary().await).into_response()
 }
 
 async fn api_exams(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Query(q): Query<HashMap<String, String>>,
-) -> Json<Value> {
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     let refresh = q
         .get("refresh")
         .map(|v| v == "true" || v == "1")
         .unwrap_or(false);
     let payload = state.auth.get_formatted_exams(refresh).await;
     sync_pages_availability(&state, &payload);
-    Json(payload)
+    Json(payload).into_response()
 }
 
 /// Sınav sayfasının varlığını hem `pages` listesine hem (değişirse)
@@ -178,135 +373,6 @@ async fn api_sakai_resources(
         .await;
     Json(json!({ "success": true, "authenticated": true, "courses": list }))
         .into_response()
-}
-
-/// GET /api/config/calendar — takvim bağlantı durumu (URL maskeli).
-async fn get_calendar_config(State(state): State<Arc<AppState>>) -> Json<Value> {
-    let url = crate::clients::calendar::configured_url(&state.cfg);
-    match url {
-        Some(u) => {
-            let host = url::Url::parse(&u)
-                .ok()
-                .and_then(|p| p.host_str().map(str::to_string))
-                .unwrap_or_default();
-            Json(json!({ "connected": true, "host": host, "url_masked": mask_url(&u) }))
-        }
-        None => Json(json!({ "connected": false, "host": "", "url_masked": "" })),
-    }
-}
-
-/// URL'in kişisel bölümünü taşlamaz: https://takvim.google.com/… gibi.
-fn mask_url(u: &str) -> String {
-    let show = u
-        .split('/')
-        .take_while(|p| !p.contains('~'))
-        .collect::<Vec<_>>();
-    let base = show.join("/");
-    format!("{base}/…")
-}
-
-/// POST /api/config/calendar {url} — iCal gizli adresini bağlar/koparır.
-/// Kaydetmeden önce adres gerçekten VCALENDAR yayını mı diye doğrulanır.
-async fn set_calendar_config(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<Value>,
-) -> Response {
-    let token = body.get("token").and_then(Value::as_str).unwrap_or("");
-    if !state.auth.is_token_valid(token) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({"detail": "Geçersiz veya süresi dolmuş token."})),
-        )
-            .into_response();
-    }
-    let url = body
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if url.is_empty() {
-        let _ = std::fs::remove_file(state.cfg.data_path(".calendar_url.json"));
-        crate::clients::calendar::invalidate_cache();
-        return Json(json!({ "connected": false, "host": "", "url_masked": "" })).into_response();
-    }
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"detail": "Bağlantı adresi http(s) ile başlamalı."})),
-        )
-            .into_response();
-    }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .user_agent("Mozilla/5.0 (X11; Linux x86_64) Chrome/125")
-        .build();
-    let Ok(client) = client else {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"detail": "Ağ istemcisi kurulamadı."})),
-        )
-            .into_response();
-    };
-    let probe = client.get(&url).send().await;
-    let ok = match probe {
-        Ok(r) if r.status().is_success() => match r.bytes().await {
-            Ok(b) => {
-                let head = String::from_utf8_lossy(&b[..b.len().min(65536)]).to_lowercase();
-                let hit = head.contains("begin:vcalendar");
-                if !hit {
-                    tracing::warn!(
-                        "[Takvim] aday adres VCALENDAR içermiyor: {} bayt, ilk iz: {}",
-                        b.len(),
-                        &head[..head.len().min(60)]
-                    );
-                }
-                hit
-            }
-            Err(_) => false,
-        },
-        Ok(r) => {
-            tracing::warn!("[Takvim] aday adres HTTP {} döndü", r.status());
-            false
-        }
-        Err(e) => {
-            tracing::warn!("[Takvim] aday adrese erişilemedi: {e}");
-            false
-        }
-    };
-    if !ok {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"detail": "Adres bir iCal (VCALENDAR) yayını döndürmedi; gizli adresi kontrol edin."})),
-        )
-            .into_response();
-    }
-    let path = state.cfg.data_path(".calendar_url.json");
-    if let Ok(bytes) = serde_json::to_vec_pretty(&json!({ "url": url })) {
-        let _ = std::fs::write(&path, bytes);
-    }
-    crate::clients::calendar::invalidate_cache();
-    let ev = crate::clients::calendar::today_calendar_events(true, &state.cfg.data_dir).await;
-    let count = ev
-        .get("events")
-        .and_then(Value::as_array)
-        .map(|a| a.len())
-        .unwrap_or(0);
-    let host = url::Url::parse(&url)
-        .ok()
-        .and_then(|p| p.host_str().map(str::to_string))
-        .unwrap_or_default();
-    state.broadcast(json!({
-        "event": "CALENDAR_SYNC",
-        "type": "CALENDAR_SYNC",
-        "connected": true,
-        "events_today": count,
-    }));
-    Json(json!({
-        "connected": true, "host": host,
-        "url_masked": mask_url(&url), "events_today": count
-    }))
-    .into_response()
 }
 
 /// GET /api/mail/latest?token=… — ogrmail (Roundcube) gelen kutusu özeti.
@@ -391,8 +457,6 @@ async fn api_sakai_resources_download(
     }
     // SSRF kilidi: yalnız Sakai içerik adresleri. "Kaynaklar" (content) ve
     // "Ders İçerikleri" (lessonbuilder) ikisi de online.deu.edu.tr altında.
-    const ALLOWED_CONTENT: &str = "https://online.deu.edu.tr/access/content/";
-    const ALLOWED_LB: &str = "https://online.deu.edu.tr/access/lessonbuilder/";
     let Some(items) = req.get("items").and_then(Value::as_array) else {
         return (StatusCode::BAD_REQUEST, Json(json!({"detail": "items dizisi gerekli."})))
             .into_response();
@@ -410,7 +474,22 @@ async fn api_sakai_resources_download(
             return (StatusCode::BAD_REQUEST, Json(json!({"detail": "Geçersiz öğe."})))
                 .into_response();
         };
-        if !u.starts_with(ALLOWED_CONTENT) && !u.starts_with(ALLOWED_LB) {
+        let parsed = match url::Url::parse(u) {
+            Ok(p) => p,
+            Err(_) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({"detail": "Geçersiz kaynak URL'si."})),
+                )
+                    .into_response();
+            }
+        };
+        let path_low = parsed.path().to_ascii_lowercase();
+        let valid_origin = parsed.scheme() == "https" && parsed.host_str() == Some("online.deu.edu.tr");
+        let valid_prefix = parsed.path().starts_with("/access/content/")
+            || parsed.path().starts_with("/access/lessonbuilder/");
+        let has_traversal = path_low.contains("..") || path_low.contains("%2e%2e");
+        if !valid_origin || !valid_prefix || has_traversal {
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"detail": "Yalnız Sakai ders kaynakları indirilebilir."})),
@@ -420,22 +499,32 @@ async fn api_sakai_resources_download(
         urls.push(u.to_string());
     }
 
-    // Paralel indirme (aynı anda 4), DISKE akıtarak: canlı ders kayıtları
-    // gibi yüzlerce MB'lık MP4'ler bile RAM'i şişirmez. Dosya başına
-    // 500 MB / toplamda 1 GB sınır; aşan öge atlanır (zip'e not düşer).
+    // Paralel indirme (aynı anda 4), istek başına izole geçici klasörde:
+    // eşzamanlı indirmeler çakışmaz ve akış bittiğinde klasör otomatik silinir.
     use futures_util::stream::{self, StreamExt};
     use tokio::io::AsyncWriteExt;
     let client = state.auth.sakai.http.clone();
     let per_file_max: u64 = 500 * 1024 * 1024;
     let total_max: u64 = 1024 * 1024 * 1024;
-    let spool_dir = std::env::temp_dir().join("deu-kaynak-indir");
-    let _ = std::fs::create_dir_all(&spool_dir);
-    // Önceki turun kalıntıları temizlenir.
-    if let Ok(entries) = std::fs::read_dir(&spool_dir) {
-        for e in entries.flatten() {
-            let _ = std::fs::remove_file(e.path());
+    let spool_dir = std::env::temp_dir().join(format!("deu-kaynak-{}", uuid::Uuid::new_v4().simple()));
+    if let Err(e) = tokio::fs::create_dir_all(&spool_dir).await {
+        tracing::warn!("[Kaynaklar] geçici klasör açılamadı: {e}");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"detail": "Geçici indirme klasörü oluşturulamadı."})),
+        )
+            .into_response();
+    }
+    struct DirCleanupGuard(Option<std::path::PathBuf>);
+    impl Drop for DirCleanupGuard {
+        fn drop(&mut self) {
+            if let Some(dir) = self.0.take() {
+                let _ = std::fs::remove_dir_all(&dir);
+            }
         }
     }
+    let mut cleanup_guard = DirCleanupGuard(Some(spool_dir.clone()));
+
     let titles = state.auth.resources.url_title_map();
     let dl = |url: String| {
         let c = client.clone();
@@ -448,12 +537,17 @@ async fn api_sakai_resources_download(
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r,
+                Ok(r)
+                    if r.status().is_success()
+                        && r.url().host_str() == Some("online.deu.edu.tr") =>
+                {
+                    r
+                }
                 _ => return (url, None::<(String, std::path::PathBuf)>),
             };
             let path = dir.join(format!("item-{}", short_hash(&url)));
             let zip_name = title
-                .map(|t| sanitize_zip_name(&t.replace(['/', '\\', ':', '\\', '?'], "_")))
+                .map(|t| sanitize_zip_name(&t.replace(['/', '\\', ':', '?'], "_")))
                 .unwrap_or_else(|| url_file_name(&url));
             let mut file = match tokio::fs::File::create(&path).await {
                 Ok(f) => f,
@@ -462,11 +556,20 @@ async fn api_sakai_resources_download(
             let mut res = res;
             let mut total: u64 = 0;
             let mut failed = false;
-            while let Ok(Some(chunk)) = res.chunk().await {
-                total += chunk.len() as u64;
-                if total > per_file_max || file.write_all(&chunk).await.is_err() {
-                    failed = true;
-                    break;
+            loop {
+                match res.chunk().await {
+                    Ok(Some(chunk)) => {
+                        total += chunk.len() as u64;
+                        if total > per_file_max || file.write_all(&chunk).await.is_err() {
+                            failed = true;
+                            break;
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(_) => {
+                        failed = true;
+                        break;
+                    }
                 }
             }
             if failed || total == 0 {
@@ -547,8 +650,13 @@ async fn api_sakai_resources_download(
                 .into_response();
         }
     };
-    let stream = tokio_util::io::ReaderStream::with_capacity(file, 256 * 1024);
-    let body = axum::body::Body::from_stream(stream);
+    let stream_dir = cleanup_guard.0.take();
+    let reader = tokio_util::io::ReaderStream::with_capacity(file, 256 * 1024);
+    let guarded_stream = futures_util::stream::unfold(
+        (reader, DirCleanupGuard(stream_dir)),
+        |(mut r, g)| async move { r.next().await.map(|item| (item, (r, g))) },
+    );
+    let body = axum::body::Body::from_stream(guarded_stream);
     let cd = "attachment; filename=\"deu-kaynaklar.zip\"".to_string();
     (
         StatusCode::OK,
@@ -642,66 +750,121 @@ fn build_zip_on_disk(
 
 
 
-async fn api_calendar(State(state): State<Arc<AppState>>) -> Json<Value> {
-    let authed = state.auth.is_authenticated();
-    Json(today_calendar_events(authed, &state.cfg.data_dir).await)
-}
-
 async fn api_iibf(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Query(q): Query<HashMap<String, String>>,
-) -> Json<Value> {
-    if !state.auth.is_authenticated() {
-        return Json(json!({"success": false, "authenticated": false, "items": []}));
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
     }
     let limit = q
         .get("limit")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(5)
         .clamp(1, 30);
-    let items = state.auth.iibf.get_all_news(limit, false).await;
-    Json(json!({"success": true, "authenticated": true, "items": items}))
+    Json(state.auth.get_news_payload(limit, false).await).into_response()
 }
 
-async fn api_sensor(State(state): State<Arc<AppState>>) -> Json<Value> {
-    if !state.auth.is_authenticated() {
-        return Json(json!({
-            "success": false,
-            "authenticated": false,
-            "status": "LOCKED",
-            "temperature": "--",
-            "humidity": "--",
-        }));
+async fn api_sensor(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
     }
-    Json(json!({
-        "status": "WAITING_SENSOR",
-        "authenticated": true,
-        "temperature": "--",
-        "humidity": "--",
-        "unit": "°C",
-        "pin": "GPIO4",
-        "model": "DHT22 / DS18B20",
-        "message": "Sensör Bekleniyor",
-    }))
+    Json(state.current_sensor_payload()).into_response()
 }
 
-async fn api_cafeteria(State(state): State<Arc<AppState>>) -> Json<Value> {
+async fn api_sensor_post(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(body): Json<Value>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), None, Some(&body)) {
+        return forbidden_response();
+    }
+    let updated = state.update_sensor_reading(body);
+    Json(updated).into_response()
+}
+
+async fn api_system_telemetry(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    let tunnel_active = matches!(
+        state.tunnel.read().unwrap().phase,
+        crate::state::TunnelPhase::Ready { .. }
+    );
+    let snap = state.sysinfo.snapshot(tunnel_active).await;
+    let has_net = snap
+        .get("network")
+        .and_then(|n| n.get("connected"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let speed_ok = snap
+        .get("speed")
+        .and_then(|s| s.get("download_mbps"))
+        .and_then(Value::as_f64)
+        .map(|v| v > 0.0)
+        .unwrap_or(false)
+        || snap
+            .get("speed")
+            .and_then(|s| s.get("probing"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+    let ping_ms = snap
+        .get("speed")
+        .and_then(|s| s.get("latency_ms"))
+        .and_then(Value::as_u64);
+    state.health.sync_sysinfo(has_net, speed_ok, ping_ms);
+    Json(snap).into_response()
+}
+
+async fn api_cafeteria(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     if !state.auth.is_authenticated() {
         return Json(json!({
             "success": false,
             "authenticated": false,
             "dishes": [],
             "items": [],
-        }));
+        }))
+        .into_response();
     }
     let mut data = state.auth.cafeteria.get_upcoming_menu().await;
     data["authenticated"] = json!(true);
-    Json(data)
+    Json(data).into_response()
 }
 
-async fn api_commute(State(state): State<Arc<AppState>>) -> Json<Value> {
+async fn api_commute(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     if !state.auth.is_authenticated() {
-        return Json(json!({"success": false, "authenticated": false, "has_rain": false}));
+        return Json(json!({"success": false, "authenticated": false, "has_rain": false}))
+            .into_response();
     }
     let mut body = state.auth.weather.analyze_status().await;
     let badge = state
@@ -715,13 +878,18 @@ async fn api_commute(State(state): State<Arc<AppState>>) -> Json<Value> {
         );
     body["notification_badge"] = badge;
     body["authenticated"] = json!(true);
-    Json(body)
+    Json(body).into_response()
 }
 
-async fn api_logout(State(state): State<Arc<AppState>>) -> Json<Value> {
+async fn perform_logout(state: &Arc<AppState>) {
     state.auth.logout().await;
-    // Ayna oturumda sınav modülü kullanılabilirliği false'a çeker
-    // (DEU_AUTH_LOGOUT); panel de pages listesiyle aynı davransın.
+    let refreshed_settings = crate::settings::load_settings(&state.cfg);
+    state.set_settings(refreshed_settings.clone());
+    state.broadcast(json!({
+        "event": "SETTINGS_SYNC",
+        "type": "SETTINGS_SYNC",
+        "payload": refreshed_settings,
+    }));
     if state.set_exams_available(false) {
         state.broadcast(json!({
             "event": "PAGES_SYNC",
@@ -731,80 +899,154 @@ async fn api_logout(State(state): State<Arc<AppState>>) -> Json<Value> {
     }
     let setup_url = state.setup_url();
     let qr = AuthService::generate_qr_data_uri(&setup_url);
-    let payload = json!({
+    state.broadcast(json!({
         "event": "AUTH_LOGOUT",
         "type": "AUTH_LOGOUT",
         "authenticated": false,
         "status": "WAITING_DEBIS",
         "qr_data_uri": qr,
         "setup_url": setup_url,
-    });
-    state.broadcast(payload);
+    }));
+}
+
+async fn api_logout(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
+    perform_logout(&state).await;
     Json(json!({
         "success": true,
         "message": "Oturum sonlandırıldı. Ayna QR kod moduna geçti.",
         "setup_url": state.setup_url(),
     }))
+    .into_response()
 }
 
-async fn get_mirror_config(State(state): State<Arc<AppState>>) -> Json<Value> {
+async fn get_mirror_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     Json(json!({
         "status": "ok",
         "settings": state.settings(),
         "defaults": default_settings(),
     }))
+    .into_response()
 }
 
 async fn update_mirror_config(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Json(body): Json<Value>,
 ) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), None, Some(&body)) {
+        return forbidden_response();
+    }
     // Oku-değiştir-yaz kilidi: eşzamanlı WS/REST yamaları çakışmasın.
-    let _rw = state.settings_write_lock();
     let keys = patch_keys(&body);
-    let current = apply_settings_patch(&state.cfg, &body);
-    state.set_settings(current.clone());
+    let current = {
+        let _rw = state.settings_write_lock();
+        let c = apply_settings_patch(&state.cfg, &body);
+        state.set_settings(c.clone());
+        c
+    };
     state.broadcast(json!({
         "event": "SETTINGS_SYNC",
         "type": "SETTINGS_SYNC",
         "payload": current,
         "patch_keys": keys,
     }));
+    let affects_data = keys.iter().any(|k| {
+        matches!(
+            k.as_str(),
+            "hideExemptCourses" | "notificationFilters" | "mutedCourses"
+        )
+    });
+    if affects_data {
+        state.auth.invalidate_data_caches();
+        state.broadcast(json!({
+            "event": "FORCE_REFRESH",
+            "type": "FORCE_REFRESH",
+        }));
+        let st = state.clone();
+        tokio::spawn(async move {
+            let (exams, data) = tokio::join!(
+                st.auth.get_formatted_exams(false),
+                st.auth.get_formatted_assignments(5),
+            );
+            sync_pages_availability(&st, &exams);
+            let badge = data.get("notification_badge").cloned().unwrap_or(json!({}));
+            st.broadcast(json!({
+                "event": "DATA_REFRESH",
+                "type": "DATA_REFRESH",
+                "notification_badge": badge,
+            }));
+        });
+    }
     Json(json!({"status": "ok", "settings": current})).into_response()
 }
 
-async fn reset_mirror_config(State(state): State<Arc<AppState>>) -> Json<Value> {
+async fn reset_mirror_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     let defaults = {
         let _rw = state.settings_write.lock().unwrap();
         let d = reset_settings(&state.cfg);
         state.set_settings(d.clone());
         d
     };
+    state.auth.invalidate_data_caches();
     state.broadcast(json!({
         "event": "SETTINGS_SYNC",
         "type": "SETTINGS_SYNC",
         "payload": defaults.clone(),
     }));
-    Json(json!({"status": "ok", "settings": defaults}))
+    state.broadcast(json!({
+        "event": "FORCE_REFRESH",
+        "type": "FORCE_REFRESH",
+    }));
+    Json(json!({"status": "ok", "settings": defaults})).into_response()
 }
 
-async fn remote_action(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> Json<Value> {
+async fn remote_action(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(body): Json<Value>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), None, Some(&body)) {
+        return forbidden_response();
+    }
     let action = body.get("action").and_then(Value::as_str).unwrap_or("");
     if action == "LOGOUT" {
-        state.auth.logout().await;
-        let setup_url = state.setup_url();
-        state.broadcast(json!({
-            "event": "AUTH_LOGOUT",
-            "type": "AUTH_LOGOUT",
-            "authenticated": false,
-            "status": "WAITING_DEBIS",
-            "qr_data_uri": AuthService::generate_qr_data_uri(&setup_url),
-            "setup_url": setup_url,
-        }));
-        return Json(json!({"status":"ok","action":action}));
+        perform_logout(&state).await;
+        return Json(json!({"status":"ok","action":action})).into_response();
     }
     if action == "FORCE_REFRESH" {
-        let data = state.auth.get_formatted_assignments(5).await;
+        state.auth.invalidate_data_caches();
+        let (data, exams, _) = tokio::join!(
+            state.auth.get_formatted_assignments(5),
+            state.auth.get_formatted_exams(true),
+            state.auth.get_news_payload(5, true),
+        );
+        sync_pages_availability(&state, &exams);
         let badge = data.get("notification_badge").cloned().unwrap_or(json!({}));
         // DATA_REFRESH: mobil panelin kendi arabirimini günceller.
         state.broadcast(json!({
@@ -818,14 +1060,14 @@ async fn remote_action(State(state): State<Arc<AppState>>, Json(body): Json<Valu
             "event": "FORCE_REFRESH",
             "type": "FORCE_REFRESH",
         }));
-        return Json(json!({"status":"ok","action":action}));
+        return Json(json!({"status":"ok","action":action})).into_response();
     }
     state.broadcast(json!({
         "event": "REMOTE_ACTION",
         "type": "REMOTE_ACTION",
         "payload": body,
     }));
-    Json(json!({"status":"ok","action":action}))
+    Json(json!({"status":"ok","action":action})).into_response()
 }
 
 #[derive(Deserialize, Default)]
@@ -866,7 +1108,6 @@ impl UnifiedLogin {
     }
 }
 
-#[axum::debug_handler]
 async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<UnifiedLogin>) -> Response {
     if !state.auth.is_token_valid(&req.token()) {
         return (
@@ -886,20 +1127,26 @@ async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<UnifiedLo
         )
             .into_response();
     }
+    let refreshed_settings = crate::settings::load_settings(&state.cfg);
+    state.set_settings(refreshed_settings.clone());
     let st = state.auth.status();
+    let pages = state.pages_payload();
     let payload = json!({
         "event": "AUTH_SUCCESS",
         "type": "AUTH_SUCCESS",
         "student_name": st.student_name,
         "student_no": st.student_no,
         "student_number": st.student_no,
-        "settings": state.settings(),
+        "settings": refreshed_settings,
+        "pages": pages,
     });
     state.broadcast(payload);
-    // Cevabi bloklamadan tum veri kaynaklarini arka planda isit.
-    let auth = state.auth.clone();
+    // Cevabi bloklamadan tum veri kaynaklarini arka planda isit ve sınav sayfasını senkronize et.
+    let st_bg = state.clone();
     tokio::spawn(async move {
-        auth.warm_caches().await;
+        st_bg.auth.warm_caches().await;
+        let exams = st_bg.auth.get_formatted_exams(false).await;
+        sync_pages_availability(&st_bg, &exams);
     });
     Json(json!({
         "success": true,
@@ -908,6 +1155,7 @@ async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<UnifiedLo
         "student_no": st.student_no,
         "student_number": st.student_no,
         "settings": state.settings(),
+        "pages": pages,
     }))
     .into_response()
 }
@@ -945,6 +1193,7 @@ async fn api_login_sakai(
             .into_response();
     }
     let st = state.auth.status();
+    let pages = state.pages_payload();
     state.broadcast(json!({
         "event": "AUTH_SUCCESS",
         "type": "AUTH_SUCCESS",
@@ -952,10 +1201,13 @@ async fn api_login_sakai(
         "student_no": st.student_no,
         "student_number": st.student_no,
         "settings": state.settings(),
+        "pages": pages,
     }));
-    let auth = state.auth.clone();
+    let st_bg = state.clone();
     tokio::spawn(async move {
-        auth.warm_caches().await;
+        st_bg.auth.warm_caches().await;
+        let exams = st_bg.auth.get_formatted_exams(false).await;
+        sync_pages_availability(&st_bg, &exams);
     });
     Json(json!({
         "success": true,
@@ -964,6 +1216,7 @@ async fn api_login_sakai(
         "student_no": st.student_no,
         "student_number": st.student_no,
         "settings": state.settings(),
+        "pages": pages,
     }))
     .into_response()
 }
@@ -973,7 +1226,16 @@ async fn favicon_no_content() -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<Arc<AppState>>) -> Response {
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_authorized(&state, &headers, Some(addr), Some(&q), None) {
+        return forbidden_response();
+    }
     ws.on_upgrade(move |socket| bridge_ws(socket, state))
 }
 
@@ -983,6 +1245,7 @@ async fn bridge_ws(socket: WebSocket, state: Arc<AppState>) {
 
     let init = state.status_init_payload();
     let settings = state.settings_sync_payload();
+    let health = state.health_sync_payload();
     if sender
         .send(Message::Text(init.to_string().into()))
         .await
@@ -992,6 +1255,9 @@ async fn bridge_ws(socket: WebSocket, state: Arc<AppState>) {
     }
     let _ = sender
         .send(Message::Text(settings.to_string().into()))
+        .await;
+    let _ = sender
+        .send(Message::Text(health.to_string().into()))
         .await;
 
     loop {
@@ -1009,12 +1275,8 @@ async fn bridge_ws(socket: WebSocket, state: Arc<AppState>) {
                             if evt == "PAGE_CHANGED" {
                                 let new_page = payload.get("activePage").and_then(Value::as_i64);
                                 let page_id = payload.get("pageId").and_then(Value::as_str);
-                                let is_connect = match page_id {
-                                    Some(id) => id == "connect",
-                                    None => new_page == Some(4),
-                                };
                                 if let Some(p) = new_page {
-                                    if (1..=5).contains(&p) && !is_connect {
+                                    if (1..=5).contains(&p) {
                                         let _rw = state.settings_write_lock();
                                         let mut current = state.settings();
                                         current["activePage"] = json!(p);

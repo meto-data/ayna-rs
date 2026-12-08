@@ -28,7 +28,7 @@ pub struct LessonTracker {
     sakai: Arc<SakaiClient>,
     cache_file: PathBuf,
     events: Mutex<Vec<LessonEvent>>,
-    last_refresh: Mutex<Option<Instant>>,
+    next_refresh_at: Mutex<Option<Instant>>,
 }
 
 impl LessonTracker {
@@ -41,20 +41,27 @@ impl LessonTracker {
             sakai,
             cache_file,
             events: Mutex::new(events),
-            last_refresh: Mutex::new(None),
+            next_refresh_at: Mutex::new(None),
         }
+    }
+
+    pub fn clear(&self) {
+        self.events.lock().unwrap().clear();
+        *self.next_refresh_at.lock().unwrap() = None;
+        let _ = std::fs::remove_file(&self.cache_file);
     }
 
     /// 6 saatte bir tüm ders takvimlerini yeniden çeker.
     pub async fn refresh_if_stale(&self, courses: &[(String, String)]) {
         {
-            let mut last = self.last_refresh.lock().unwrap();
-            if let Some(t) = *last {
-                if t.elapsed() < REFRESH_EVERY {
+            let mut next = self.next_refresh_at.lock().unwrap();
+            let now = Instant::now();
+            if let Some(t) = *next {
+                if now < t {
                     return;
                 }
             }
-            *last = Some(Instant::now());
+            *next = Some(now + REFRESH_EVERY);
         }
 
         let mut events = Vec::new();
@@ -105,8 +112,7 @@ impl LessonTracker {
         } else {
             // Bos takvim (olası ağ hatası) 6 saate mahkum edilmesin:
             // kelepçeyi 10 dakikaya ceker; bir sonraki cağri tekrar dener.
-            *self.last_refresh.lock().unwrap() =
-                Some(Instant::now() - REFRESH_EVERY + Duration::from_secs(600));
+            *self.next_refresh_at.lock().unwrap() = Some(Instant::now() + Duration::from_secs(600));
             tracing::warn!("[Ders-Takip] takvim bos dondu; 10 dk icinde tekrar denenecek");
         }
     }

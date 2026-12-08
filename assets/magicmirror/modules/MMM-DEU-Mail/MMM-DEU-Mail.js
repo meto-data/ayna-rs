@@ -17,7 +17,15 @@ Module.register("MMM-DEU-Mail", {
 
 	start () {
 		this.data_ = null;
+		this.loaded = false;
+		this._lastDataSig = null;
 		Log.info("[MMM-DEU-Mail] başlatıldı");
+		setTimeout(() => {
+			this.fetchData();
+		}, 800);
+		this.timer = setInterval(() => {
+			this.fetchData();
+		}, 120 * 1000);
 	},
 
 	getStyles () {
@@ -25,27 +33,49 @@ Module.register("MMM-DEU-Mail", {
 	},
 
 	notificationReceived (notification, payload) {
-		if (notification === "DEU_AUTH_COMPLETED" || notification === "AUTH_SUCCESS" || notification === "DEU_AUTH_LOGOUT") {
+		if (notification === "DEU_AUTH_COMPLETED" || notification === "AUTH_SUCCESS" || notification === "DEU_FORCE_REFRESH") {
 			this.fetchData();
-		} else if (notification === "DEU_FORCE_REFRESH") {
-			this.fetchData();
+		} else if (notification === "DEU_AUTH_LOGOUT") {
+			this.loaded = false;
+			this.data_ = null;
+			this._lastDataSig = null;
+			this.updateDom(0);
 		} else if (notification === "DEU_PAGE_CHANGED" && payload && payload.pageId === "dashboard") {
-			this.fetchData();
+			if (!this.loaded || !this.data_) {
+				this.fetchData();
+			}
 		}
 	},
 
 	socketNotificationReceived (notification, payload) {
 		if (notification !== "MAIL_DATA") return;
-		this.data_ = payload || {};
-		this.updateDom(300);
+		const nextData = payload || {};
+		const sig = JSON.stringify(nextData);
+		if (this.loaded && this._lastDataSig === sig) return;
+		this._lastDataSig = sig;
+		this.data_ = nextData;
+		this.loaded = true;
+		this.updateDom(0);
 	},
 
 	fetchData () {
 		this.sendSocketNotification("FETCH_MAIL_DATA", { maxItems: this.config.maxMails });
 	},
 
-	esc (s) {
-		return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	cleanText (s) {
+		let str = String(s == null ? "" : s);
+		for (let i = 0; i < 4; i++) {
+			str = str
+				.replace(/&#0*39;/g, "'")
+				.replace(/&#0*34;/g, '"')
+				.replace(/&#0*(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+				.replace(/&#x0*([0-9a-fA-F]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+				.replace(/&apos;/gi, "'")
+				.replace(/&quot;/gi, '"')
+				.replace(/&nbsp;/gi, " ")
+				.replace(/&amp;/gi, "&");
+		}
+		return str;
 	},
 
 	getDom () {
@@ -56,21 +86,52 @@ Module.register("MMM-DEU-Mail", {
 			wrapper.style.display = "none";
 			return wrapper;
 		}
-		const rows = d.mails.map((m) => `
-			<div class="deu-sk-item deu-sk-cal-item">
-				<div class="deu-sk-left">
-					<span class="deu-sk-title bright small">${this.esc(m.subject)}</span>
-					<span class="deu-sk-course dimmed xsmall">${this.esc(m.from_name || m.from_email)}</span>
-				</div>
-				<div class="deu-sk-right"><span class="deu-sk-time bright xsmall">${this.esc(m.date)}</span></div>
-			</div>`).join("");
-		wrapper.innerHTML = `
-			<div class="deu-sk-header">
-				<span><i class="fa fa-envelope deu-sk-icon-accent"></i> SON E-POSTALAR</span>
-				<span class="deu-sk-count">${d.mails.length} E-POSTA</span>
-			</div>
-			<div class="deu-sk-list">${rows || '<div class="deu-sk-empty dimmed xsmall">Gelen kutusunda e-posta bulunmuyor.</div>'}</div>
+
+		const mails = (d.mails || []).slice(0, this.config.maxMails);
+
+		const header = document.createElement("div");
+		header.className = "deu-sk-header";
+		header.innerHTML = `
+			<span><i class="fa fa-envelope deu-sk-icon-accent"></i> SON E-POSTALAR</span>
+			<span class="deu-sk-count">${mails.length} E-POSTA</span>
 		`;
+		wrapper.appendChild(header);
+
+		const list = document.createElement("div");
+		list.className = "deu-sk-list";
+
+		if (mails.length === 0) {
+			list.innerHTML = '<div class="deu-sk-empty"><i class="fa fa-inbox" style="margin-right: 6px;"></i>Gelen kutusunda e-posta bulunmuyor.</div>';
+		} else {
+			mails.forEach((m) => {
+				const item = document.createElement("div");
+				item.className = "deu-sk-item deu-sk-cal-item";
+
+				const left = document.createElement("div");
+				left.className = "deu-sk-left";
+				const title = document.createElement("span");
+				title.className = "deu-sk-title bright small";
+				title.textContent = this.cleanText(m.subject);
+				const course = document.createElement("span");
+				course.className = "deu-sk-course dimmed xsmall";
+				course.textContent = this.cleanText(m.from_name || m.from_email);
+				left.appendChild(title);
+				left.appendChild(course);
+
+				const right = document.createElement("div");
+				right.className = "deu-sk-right";
+				const time = document.createElement("span");
+				time.className = "deu-sk-time bright xsmall";
+				time.textContent = this.cleanText(m.date);
+				right.appendChild(time);
+
+				item.appendChild(left);
+				item.appendChild(right);
+				list.appendChild(item);
+			});
+		}
+
+		wrapper.appendChild(list);
 		return wrapper;
 	}
 });

@@ -31,20 +31,41 @@ Module.register("MMM-DEU-Schedule", {
 		this.authenticated = (typeof localStorage !== "undefined" && localStorage.getItem("deu_authenticated") === "true");
 		this.scheduleData = null;
 		this.loaded = false;
+		this._lastDayKey = new Date().toDateString();
 
 		this.sendSocketNotification("CONFIG", this.config);
+
+		const interval = Math.max(60000, Number(this.config.updateInterval) || 120000);
+		this.timer = setInterval(() => {
+			const dayKey = new Date().toDateString();
+			if (dayKey !== this._lastDayKey) {
+				this._lastDayKey = dayKey;
+				this._lastDataSig = null;
+				if (this.loaded && this.scheduleData) {
+					this.updateDom(0);
+				}
+			}
+			if (this.authenticated) {
+				this.sendSocketNotification("REFRESH_SCHEDULE", {});
+			}
+		}, interval);
 	},
 
 	socketNotificationReceived (notification, payload) {
 		if (notification === "DEU_SCHEDULE_DATA") {
 			if (payload && payload.authenticated === false) {
+				if (!this.authenticated && !this.loaded && this.scheduleData === null) return;
 				this.authenticated = false;
 				this.loaded = false;
 				this.scheduleData = null;
+				this._lastDataSig = null;
 				this.updateDom(0);
 				return;
 			}
 			if (payload && payload.success) {
+				const sig = JSON.stringify(payload);
+				if (this.loaded && this._lastDataSig === sig) return;
+				this._lastDataSig = sig;
 				this.authenticated = true;
 				this.scheduleData = payload;
 				this.loaded = true;
@@ -65,6 +86,7 @@ Module.register("MMM-DEU-Schedule", {
 			this.authenticated = false;
 			this.loaded = false;
 			this.scheduleData = null;
+			this._lastDataSig = null;
 			this.updateDom(0);
 		}
 	},
@@ -72,6 +94,39 @@ Module.register("MMM-DEU-Schedule", {
 	getTodayName () {
 		const dayNames = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 		return dayNames[new Date().getDay()];
+	},
+
+	cleanLocationString (loc) {
+		if (!loc) return "";
+		let s = loc.trim();
+		const parts = s.split(/\s*•\s*/);
+		if (parts.length >= 2) {
+			const dedupedParts = [];
+			const seenParts = new Set();
+			for (const p of parts) {
+				const low = p.trim().toLocaleLowerCase("tr-TR");
+				if (!seenParts.has(low)) {
+					seenParts.add(low);
+					dedupedParts.push(p.trim());
+				}
+			}
+			s = dedupedParts.join(" • ");
+		}
+		const tokens = s.split(/\s+/);
+		if (tokens.length >= 2 && tokens.length % 2 === 0) {
+			const half = tokens.length / 2;
+			const firstHalf = tokens.slice(0, half).join(" ");
+			const secondHalf = tokens.slice(half).join(" ");
+			if (firstHalf.toLocaleLowerCase("tr-TR") === secondHalf.toLocaleLowerCase("tr-TR")) {
+				return firstHalf;
+			}
+		}
+		return s;
+	},
+
+	cleanCourseTitle (title) {
+		if (!title) return "";
+		return title.replace(/\s*\(dbi\)/gi, "").replace(/\s*\([a-z0-9]+\)$/i, "").trim();
 	},
 
 	toTitleCase (str) {
@@ -164,28 +219,35 @@ Module.register("MMM-DEU-Schedule", {
 					const headline = document.createElement("div");
 					headline.className = "deu-sc-headline";
 
-					const formattedTitle = this.toTitleCase(c.full_name || c.title || "");
+					const rawTitle = this.cleanCourseTitle(c.full_name || c.title || "");
+					const formattedTitle = this.toTitleCase(rawTitle);
 					const statusBadge = c.devam_durumu ? `<span class="deu-sc-badge ${c.devam_durumu === 'MUAF' ? 'exempt' : 'mandatory'}">${c.devam_durumu}</span>` : "";
+
 					headline.innerHTML = `
-						<span class="deu-sc-time dimmed">${c.time_range}</span>
 						<span class="deu-sc-title ${isToday ? "bright" : "normal"}">${formattedTitle}</span>
-						${statusBadge}
+						<span class="deu-sc-time dimmed">${c.time_range}</span>
 					`;
 					card.appendChild(headline);
 
-					if (this.config.showLocation || this.config.showInstructor) {
+					const cleanLoc = this.cleanLocationString(c.location);
+					const cleanInst = this.toTitleCase(c.instructor || "");
+
+					if (cleanLoc || cleanInst || statusBadge) {
 						const subline = document.createElement("div");
 						subline.className = "deu-sc-subline dimmed xsmall";
 
 						let parts = [];
-						if (this.config.showLocation && c.location) {
-							parts.push(this.toTitleCase(c.location));
+						if (this.config.showLocation && cleanLoc) {
+							parts.push(this.toTitleCase(cleanLoc));
 						}
-						if (this.config.showInstructor && c.instructor) {
-							parts.push(this.toTitleCase(c.instructor));
+						if (this.config.showInstructor && cleanInst) {
+							parts.push(cleanInst);
 						}
 
-						subline.innerText = parts.join(" • ");
+						subline.innerHTML = `
+							<span class="deu-sc-sub-text">${parts.join(" • ")}</span>
+							${statusBadge}
+						`;
 						card.appendChild(subline);
 					}
 

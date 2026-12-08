@@ -50,18 +50,19 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Sıcak tutma döngüsü: hava 10 dk, İİBF duyuruları 10 dk'da bir yenilenir;
-    // yalnızca giriş yapılmışsa yemekhane sayfası tazelenir. Böylece bir
-    // sonraki modül isteği ağ yerine sıcak bellekten döner.
+    // Sıcak tutma döngüsü: hava 10 dk, İİBF/DEÜ duyuruları 10 dk'da bir yenilenir;
+    // yalnızca giriş yapılmışsa yemekhane sayfası tazelenir.
     {
         let state = state.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(600)).await;
                 let _ = state.auth.weather.analyze_status().await;
-                let _ = state.auth.iibf.get_all_news(5, true).await;
                 if state.auth.is_authenticated() {
+                    let _ = state.auth.get_news_payload(5, true).await;
                     let _ = state.auth.cafeteria.get_upcoming_menu().await;
+                } else {
+                    let _ = state.auth.iibf.get_all_news(5, true).await;
                 }
             }
         });
@@ -111,7 +112,6 @@ async fn main() -> anyhow::Result<()> {
                     state.auth.expire_sessions();
                     state.broadcast(state.status_init_payload());
                 }
-                let _ = state.auth.sakai.ping_heartbeat().await;
                 if state.auth.is_authenticated() {
                     // Sınav sayfası var/yok durumu 2 dakikada bir teyit edilir:
                     // son sınav geçtiğinde sayfa panelle birlikte düşer.
@@ -131,28 +131,51 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Sakai oturumu: 60 saniyede bir sağlık teyidi; bayatladığında kayıtlı
-    // kimlikle (data/.sakai_creds.json, chmod 600) kendiliğinden yeniden girer.
+    // Sakai oturumu: 60 saniyede bir sağlık teyidi; açılışta creds olmasa da
+    // döngü hayatta kalır ve kullanıcı sonradan giriş yaptığında devreye girer.
     {
         let state = state.clone();
         tokio::spawn(async move {
-            if state.auth.sakai.read_creds().is_none() {
-                tracing::info!("[Sakai-Oturum] otomatik yenileme kapalı (creds dosyası yok)");
-                return;
-            }
-            tracing::info!("[Sakai-Oturum] otomatik oturum yenileme aktif (60 sn teyit)");
-            // Açılışta bir kez teyit; gerekirse hemen tazele.
-            if !state.auth.sakai.session_alive().await {
-                state.auth.sakai.relogin_from_creds().await;
+            tracing::info!("[Sakai-Oturum] otomatik oturum izleyici aktif (60 sn teyit)");
+            if state.auth.is_authenticated() && state.auth.sakai.read_creds().is_some() {
+                if !state.auth.sakai.session_alive().await
+                    && state.auth.sakai.relogin_from_creds().await
+                {
+                    state.auth.invalidate_data_caches();
+                }
             }
             loop {
                 tokio::time::sleep(Duration::from_secs(60)).await;
+                if !state.auth.is_authenticated() || state.auth.sakai.read_creds().is_none() {
+                    continue;
+                }
                 if !state.auth.sakai.session_alive().await {
                     tracing::warn!("[Sakai-Oturum] oturum bayatladı; yeniden giriş deneniyor");
                     if state.auth.sakai.relogin_from_creds().await {
+                        state.auth.invalidate_data_caches();
                         state.broadcast(state.status_init_payload());
+                        state.broadcast(json!({
+                            "event": "FORCE_REFRESH",
+                            "type": "FORCE_REFRESH",
+                        }));
                     }
                 }
+            }
+        });
+    }
+
+    // Veri kaynakları sağlık izleyici: açılışta 8 sn sonra ilk tarama,
+    // ardından her 180 sn'de pasif ölçüm almamış kaynaklara güvenli hafif tarama.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            let _ = state.health.run_safe_probes(&state, false, None).await;
+            state.broadcast(state.health_sync_payload());
+            loop {
+                tokio::time::sleep(Duration::from_secs(180)).await;
+                let _ = state.health.run_safe_probes(&state, false, None).await;
+                state.broadcast(state.health_sync_payload());
             }
         });
     }
@@ -173,7 +196,12 @@ async fn main() -> anyhow::Result<()> {
     info!("MagicMirror host listening on http://{mirror_addr}");
 
     let bridge_task = tokio::spawn(async move {
-        if let Err(e) = axum::serve(bridge_listener, bridge_app).await {
+        if let Err(e) = axum::serve(
+            bridge_listener,
+            bridge_app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        {
             warn!("Bridge server stopped: {e}");
         }
     });

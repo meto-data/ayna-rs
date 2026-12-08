@@ -21,6 +21,8 @@ fn wmo(code: i64) -> (&'static str, &'static str) {
 
 pub struct CommuteWeatherManager {
     cache: Mutex<Option<(Instant, Value)>>,
+    analyzed_cache: Mutex<Option<(Instant, Value)>>,
+    inflight: tokio::sync::Mutex<()>,
     http: reqwest::Client,
 }
 
@@ -28,6 +30,8 @@ impl CommuteWeatherManager {
     pub fn new() -> Self {
         Self {
             cache: Mutex::new(None),
+            analyzed_cache: Mutex::new(None),
+            inflight: tokio::sync::Mutex::new(()),
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(8))
                 .user_agent("DEU-Mirror-Weather/2.0")
@@ -36,39 +40,43 @@ impl CommuteWeatherManager {
         }
     }
 
-    async fn fetch(&self) -> Option<Value> {
+    async fn fetch(&self) -> Result<Value, String> {
         if let Some((at, data)) = self.cache.lock().unwrap().as_ref() {
             if at.elapsed() < Duration::from_secs(600) {
-                return Some(data.clone());
+                return Ok(data.clone());
+            }
+        }
+        let _guard = self.inflight.lock().await;
+        if let Some((at, data)) = self.cache.lock().unwrap().as_ref() {
+            if at.elapsed() < Duration::from_secs(600) {
+                return Ok(data.clone());
             }
         }
         let url = format!(
             "https://api.open-meteo.com/v1/forecast?latitude={DEFAULT_LAT}&longitude={DEFAULT_LON}&hourly=precipitation_probability,precipitation,temperature_2m,weathercode&current_weather=true&timezone=Europe%2FIstanbul"
         );
-        let data = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .ok()?
-            .json::<Value>()
-            .await
-            .ok()?;
+        let res = self.http.get(url).send().await.map_err(|e| e.to_string())?;
+        if !res.status().is_success() {
+            return Err(format!("HTTP {}", res.status().as_u16()));
+        }
+        let data = res.json::<Value>().await.map_err(|e| e.to_string())?;
         *self.cache.lock().unwrap() = Some((Instant::now(), data.clone()));
-        Some(data)
+        Ok(data)
     }
 
     pub async fn analyze_status(&self) -> Value {
-        let forecast = self.fetch().await;
-        // Veri yoksa "yağış yok (%0)" yalanı söyleme: son bilinen kopyayı
-        // eski-olabilir etiketiyle göster.
+        let forecast = match self.fetch().await {
+            Ok(v) => Some(v),
+            Err(_) => None,
+        };
+        // Veri yoksa "yağış yok (%0)" yalanı söyleme: son bilinen analiz
+        // kopyasını is_stale etiketiyle döndür (ham Open-Meteo JSON'ı değil!).
         if forecast.is_none() {
-            let stale = self.cache.lock().unwrap().clone();
-            if let Some((_, mut data)) = stale {
+            let stale = self.analyzed_cache.lock().unwrap().clone();
+            if let Some((at, mut data)) = stale {
                 data["is_stale"] = json!(true);
+                data["cache_age_secs"] = json!(at.elapsed().as_secs());
                 data["summary"] = json!("Hava verisi güncellenemedi (son bilinen)");
-                data["has_rain"] = json!(false);
-                data["icon"] = json!("fa-cloud-question");
                 return data;
             }
             return json!({
@@ -163,9 +171,10 @@ impl CommuteWeatherManager {
             )
         };
 
-        json!({
+        let result = json!({
             "success": true,
             "authenticated": true,
+            "is_stale": false,
             "has_rain": has_rain,
             "rain_time_range": rain_time_range,
             "max_probability": max_probability,
@@ -174,6 +183,8 @@ impl CommuteWeatherManager {
             "weather_desc": current_desc,
             "icon": icon,
             "city": "İzmir",
-        })
+        });
+        *self.analyzed_cache.lock().unwrap() = Some((Instant::now(), result.clone()));
+        result
     }
 }

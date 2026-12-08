@@ -1,0 +1,92 @@
+.deu-health-strip {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	width: 100%;
+	max-width: 640px;
+	margin: 14px auto 0 auto;
+	padding: 8px 0 0 0;
+	border-top: 1px solid rgba(255, 255, 255, 0.10);
+	text-align: center;
+}
+
+.deu-health-head {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	margin-bottom: 8px;
+	font-size: 0.64rem;
+	letter-spacing: 1.2px;
+	text-transform: uppercase;
+}
+
+.deu-health-title {
+	color: rgba(255, 255, 255, 0.55);
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.deu-health-summary {
+	font-weight: 600;
+	letter-spacing: 0.8px;
+}
+
+.deu-health-summary.is-ok { color: #86efac; }
+.deu-health-summary.is-warn { color: #fcd34d; }
+.deu-health-summary.is-down { color: #fca5a5; }
+
+.deu-health-grid {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px 10px;
+}
+
+.deu-health-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.64rem;
+	line-height: 1.2;
+	padding: 2px 6px;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	background: rgba(255, 255, 255, 0.02);
+}
+
+.deu-health-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.deu-health-name {
+	color: rgba(255, 255, 255, 0.86);
+	font-weight: 500;
+}
+
+.deu-health-meta {
+	color: rgba(255, 255, 255, 0.48);
+	font-variant-numeric: tabular-nums;
+	font-size: 0.58rem;
+}
+
+.deu-health-chip.st-up .deu-health-dot { background: #4ade80; }
+.deu-health-chip.st-degraded { border-color: rgba(251, 191, 36, 0.35); }
+.deu-health-chip.st-degraded .deu-health-dot { background: #fbbf24; }
+.deu-health-chip.st-degraded .deu-health-meta { color: #fcd34d; }
+.deu-health-chip.st-auth { border-color: rgba(249, 115, 22, 0.45); }
+.deu-health-chip.st-auth .deu-health-dot { background: #fb923c; }
+.deu-health-chip.st-auth .deu-health-meta { color: #fdba74; }
+.deu-health-chip.st-down { border-color: rgba(248, 113, 113, 0.5); }
+.deu-health-chip.st-down .deu-health-dot { background: #f87171; }
+.deu-health-chip.st-down .deu-health-meta { color: #fca5a5; }
+.deu-health-chip.st-standby .deu-health-dot {
+	background: transparent;
+	border: 1px solid rgba(255, 255, 255, 0.4);
+}
+.deu-health-chip.st-disabled { opacity: 0.45; }
+.deu-health-chip.st-disabled .deu-health-dot { background: rgba(255, 255, 255, 0.25); }

@@ -54,7 +54,7 @@ pub fn router(app: Arc<AppState>, io: Arc<SocketIoState>) -> Router {
         .route("/startup", get(startup))
         .route("/js/positions.js", get(positions_js_handler))
         .route("/socket.io/socket.io.esm.min.js", get(socket_esm))
-        .route("/reload", get(reload))
+        .route("/reload", axum::routing::post(reload))
         .route("/cors", get(cors_disabled))
         .with_state(state.clone())
         .merge(socketio::router(io))
@@ -136,8 +136,8 @@ async fn positions_js_handler(State(state): State<Arc<MirrorState>>) -> Response
 async fn socket_esm(State(state): State<Arc<MirrorState>>) -> Response {
     let path = state
         .mm_dir
-        .join("node_modules/socket.io/client-dist/socket.io.esm.min.js");
-    match fs::read(&path) {
+        .join("vendor/socket.io/client-dist/socket.io.esm.min.js");
+    match tokio::fs::read(&path).await {
         Ok(bytes) => (
             StatusCode::OK,
             [(

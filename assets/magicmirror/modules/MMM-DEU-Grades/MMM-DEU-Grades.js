@@ -55,13 +55,18 @@ Module.register("MMM-DEU-Grades", {
 	socketNotificationReceived (notification, payload) {
 		if (notification === "GRADES_DATA") {
 			if (payload && payload.authenticated === false) {
+				if (!this.authenticated && !this.loaded && this.academicData === null) return;
 				this.authenticated = false;
 				this.loaded = false;
 				this.academicData = null;
+				this._lastDataSig = null;
 				this.updateDom(0);
 				return;
 			}
 			if (payload && (payload.success || payload.student_name)) {
+				const sig = JSON.stringify(payload);
+				if (this.loaded && this._lastDataSig === sig) return;
+				this._lastDataSig = sig;
 				this.authenticated = true;
 				this.academicData = payload;
 				this.loaded = true;
@@ -75,18 +80,14 @@ Module.register("MMM-DEU-Grades", {
 			this.authenticated = true;
 			this.getData();
 		} else if (notification === "DEU_PAGE_CHANGED") {
-			if (this.authenticated) {
-				if (!this.loaded || !this.academicData) {
-					this.getData();
-				} else {
-					// 3. Sayfa her açıldığında kullanıcıya dinamik taze 6 ders sun
-					this.updateDom(0);
-				}
+			if (this.authenticated && (!this.loaded || !this.academicData)) {
+				this.getData();
 			}
 		} else if (notification === "DEU_AUTH_LOGOUT") {
 			this.authenticated = false;
 			this.loaded = false;
 			this.academicData = null;
+			this._lastDataSig = null;
 			this.updateDom(0);
 		}
 	},
@@ -108,11 +109,15 @@ Module.register("MMM-DEU-Grades", {
 		}
 
 		const data = this.academicData;
-		const gnoVal = data.gno ? Number(data.gno).toFixed(2) : "3.70";
-		const aktsVal = data.akts || 81;
+		const gnoNum = Number(data.gno);
+		const hasGno = data.gno !== null && data.gno !== undefined && data.gno !== "" && !isNaN(gnoNum) && gnoNum > 0;
+		const gnoVal = hasGno ? gnoNum.toFixed(2) : "--";
+		const aktsNum = Number(data.akts);
+		const aktsVal = (data.akts !== null && data.akts !== undefined && !isNaN(aktsNum) && aktsNum > 0) ? aktsNum : 0;
 		const aktsTarget = data.akts_target || 240;
-		const aktsPercent = data.akts_percentage || Math.round((aktsVal / aktsTarget) * 100);
-		const krediVal = data.kredi || 65;
+		const aktsPercent = data.akts_percentage || (aktsTarget > 0 ? Math.round((aktsVal / aktsTarget) * 100) : 0);
+		const krediNum = Number(data.kredi);
+		const krediVal = (data.kredi !== null && data.kredi !== undefined && !isNaN(krediNum) && krediNum > 0) ? krediNum : "--";
 
 		// 1. ÜST BAŞLIK (HEADER)
 		const headerHtml = `
@@ -122,7 +127,7 @@ Module.register("MMM-DEU-Grades", {
 					<span class="deu-grades-title">DEBİS AKADEMİK NOT DÖKÜMÜ</span>
 				</div>
 				<div class="deu-grades-subtitle dimmed xsmall">
-					<span>${data.faculty || "İktisadi ve İdari Bilimler Fakültesi"} • ${data.program || "YBS"}</span>
+					<span>${data.faculty || "Dokuz Eylül Üniversitesi"}${data.program ? " • " + data.program : ""}</span>
 				</div>
 			</div>
 		`;
@@ -175,15 +180,29 @@ Module.register("MMM-DEU-Grades", {
 				const fallback = [c.final, c.arasinav, c.butunleme].find(value => value != null && value !== "" && value !== "-" && value !== "—");
 				const badgeVal = le ? le.score : (fallback || "—");
 				const kindLabel = le ? le.kind : "";
+				const classAvg = le && le.class_avg ? String(le.class_avg).trim() : "";
+				const announcedRaw = le && le.announced_at
+					? String(le.announced_at).trim().split(/\s+/)[0].replace(/\//g, ".")
+					: "";
+				const isNew = Boolean(le && le.is_new);
+				const rowClass = isNew ? "deu-grades-course-row is-new" : "deu-grades-course-row";
+				const cleanTitle = (c.title || "").replace(/\s*\(dbi\)/gi, "").replace(/\s*\([a-z0-9]+\)$/i, "").trim();
 				currentRows += `
-					<div class="deu-grades-course-row">
+					<div class="${rowClass}">
 						<div class="deu-course-info">
-							<span class="deu-course-code dimmed">${c.code}</span>
-							<span class="deu-course-title bright">${c.title}</span>
+							<div class="deu-course-meta-line">
+								<span class="deu-course-code dimmed">${c.code}</span>
+								${isNew ? `<span class="deu-course-new-badge">YENİ</span>` : ""}
+								${announcedRaw ? `<span class="deu-course-date dimmed">${announcedRaw}</span>` : ""}
+							</div>
+							<span class="deu-course-title bright">${cleanTitle}</span>
 						</div>
 						<div class="deu-course-eval">
-							${kindLabel ? `<span class="deu-course-exam-kind dimmed xsmall">${kindLabel}</span>` : ""}
-							<span class="deu-course-badge bright">${badgeVal}</span>
+							<div class="deu-course-eval-top">
+								${kindLabel ? `<span class="deu-course-exam-kind dimmed xsmall">${kindLabel}</span>` : ""}
+								<span class="deu-course-badge bright">${badgeVal}</span>
+							</div>
+							${classAvg ? `<span class="deu-course-avg dimmed">Sınıf Ort: ${classAvg}</span>` : ""}
 						</div>
 					</div>
 				`;

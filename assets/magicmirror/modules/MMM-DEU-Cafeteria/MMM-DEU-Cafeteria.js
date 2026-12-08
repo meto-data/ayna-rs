@@ -54,13 +54,18 @@ Module.register("MMM-DEU-Cafeteria", {
 	socketNotificationReceived (notification, payload) {
 		if (notification === "CAFETERIA_MENU_DATA") {
 			if (payload && payload.authenticated === false) {
+				if (!this.authenticated && !this.loaded && this.menuData === null) return;
 				this.authenticated = false;
 				this.loaded = false;
 				this.menuData = null;
+				this._lastDataSig = null;
 				this.updateDom(0);
 				return;
 			}
 			if (payload && payload.success) {
+				const sig = JSON.stringify(payload);
+				if (this.loaded && this._lastDataSig === sig) return;
+				this._lastDataSig = sig;
 				this.authenticated = true;
 				this.menuData = payload;
 				this.loaded = true;
@@ -81,6 +86,7 @@ Module.register("MMM-DEU-Cafeteria", {
 			this.authenticated = false;
 			this.loaded = false;
 			this.menuData = null;
+			this._lastDataSig = null;
 			this.updateDom(0);
 		}
 	},

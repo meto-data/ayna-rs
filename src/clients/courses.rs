@@ -61,6 +61,11 @@ impl CourseManager {
         }
     }
 
+    pub fn clear(&self) {
+        self.cached.lock().unwrap().take();
+        let _ = fs::remove_file(&self.cache_file);
+    }
+
     pub async fn get_enrolled_courses(&self, force_refresh: bool) -> Vec<Course> {
         if !force_refresh {
             if let Some(c) = self.cached.lock().unwrap().clone() {
@@ -123,13 +128,15 @@ impl CourseManager {
                     .collect::<Vec<_>>()
                     .join("\n")
             };
+            let title = site
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("İsimsiz Ders")
+                .to_string();
+            let course_code = Self::extract_code_from_title(&title);
             courses.push(Course {
                 id: id.to_string(),
-                title: site
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .unwrap_or("İsimsiz Ders")
-                    .to_string(),
+                title,
                 contact_name: site
                     .get("contactName")
                     .and_then(Value::as_str)
@@ -147,7 +154,7 @@ impl CourseManager {
                     .unwrap_or("")
                     .to_string(),
                 url: format!("https://online.deu.edu.tr/portal/site/{id}"),
-                course_code: String::new(),
+                course_code,
             });
         }
         Some(courses)
@@ -167,6 +174,9 @@ impl CourseManager {
             if c.url.is_empty() && !c.id.is_empty() {
                 c.url = format!("https://online.deu.edu.tr/portal/site/{}", c.id);
             }
+            if c.course_code.is_empty() && !c.title.is_empty() {
+                c.course_code = Self::extract_code_from_title(&c.title);
+            }
         }
         if !courses.is_empty() {
             self.cached.lock().unwrap().replace(courses.clone());
@@ -180,6 +190,15 @@ impl CourseManager {
         }
         if let Ok(data) = serde_json::to_vec_pretty(courses) {
             let _ = fs::write(&self.cache_file, data);
+        }
+    }
+
+    pub fn extract_code_from_title(title: &str) -> String {
+        let re = regex::Regex::new(r"([A-ZÇĞİÖŞÜa-zçğıöşü]{2,5})\s*(\d{3,4})").unwrap();
+        if let Some(c) = re.captures(title) {
+            format!("{} {}", c[1].to_uppercase(), &c[2])
+        } else {
+            String::new()
         }
     }
 

@@ -33,6 +33,19 @@ Module.register("MMM-DEU-Exams", {
 		this.loaded = false;
 		this.lastAvailability = null;
 		this.sendSocketNotification("CONFIG", this.config);
+
+		const interval = Math.max(120000, Number(this.config.updateInterval) || 600000);
+		this._lastDayKey = new Date().toDateString();
+		this.timer = setInterval(() => {
+			const dayKey = new Date().toDateString();
+			if (dayKey !== this._lastDayKey) {
+				this._lastDayKey = dayKey;
+				this._lastDataSig = null;
+			}
+			if (this.authenticated) {
+				this.sendSocketNotification("REFRESH_EXAMS", { force: false });
+			}
+		}, interval);
 	},
 
 	announceAvailability (available) {
@@ -44,18 +57,23 @@ Module.register("MMM-DEU-Exams", {
 	socketNotificationReceived (notification, payload) {
 		if (notification !== "DEU_EXAMS_DATA") return;
 		if (!payload || payload.authenticated === false) {
+			if (!this.authenticated && !this.loaded && this.data_ === null) return;
 			this.authenticated = false;
 			this.loaded = false;
 			this.data_ = null;
+			this._lastDataSig = null;
 			this.announceAvailability(false);
 			this.updateDom(0);
 			return;
 		}
 		if (payload.success) {
+			const sig = JSON.stringify(payload);
 			this.authenticated = true;
+			this.announceAvailability(Boolean(payload.available && payload.exams && payload.exams.length));
+			if (this.loaded && this._lastDataSig === sig) return;
+			this._lastDataSig = sig;
 			this.data_ = payload;
 			this.loaded = true;
-			this.announceAvailability(Boolean(payload.available && payload.exams && payload.exams.length));
 			this.updateDom(0);
 		}
 	},
@@ -70,6 +88,7 @@ Module.register("MMM-DEU-Exams", {
 			this.authenticated = false;
 			this.loaded = false;
 			this.data_ = null;
+			this._lastDataSig = null;
 			this.announceAvailability(false);
 			this.updateDom(0);
 		}

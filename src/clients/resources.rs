@@ -18,7 +18,7 @@ pub struct ResourceWatcher {
     state_file: PathBuf,
     alerts_file: PathBuf,
     state: Mutex<BTreeMap<String, Vec<String>>>,
-    last_scan: Mutex<Option<Instant>>,
+    next_scan_at: Mutex<Option<Instant>>,
     /// İndirme merkezi listesi önbelleği (2 dk): ders dosyaları tekrar
     /// tekrar kazınmaz, panel ve ayna aynı listeden beslenir.
     listing_cache: Mutex<Option<(Instant, Vec<Value>)>>,
@@ -43,10 +43,18 @@ impl ResourceWatcher {
             state_file,
             alerts_file,
             state: Mutex::new(state),
-            last_scan: Mutex::new(None),
+            next_scan_at: Mutex::new(None),
             listing_cache: Mutex::new(None),
             listing_inflight: tokio::sync::Mutex::new(()),
         }
+    }
+
+    pub fn clear(&self) {
+        self.state.lock().unwrap().clear();
+        *self.next_scan_at.lock().unwrap() = None;
+        self.listing_cache.lock().unwrap().take();
+        let _ = std::fs::remove_file(&self.state_file);
+        let _ = std::fs::remove_file(&self.alerts_file);
     }
 
     fn load_alerts(&self) -> AlertMap {
@@ -62,15 +70,15 @@ impl ResourceWatcher {
     /// tarihi bilinemeyen (Lesson Builder) kaynaklarda tarama gününe
     /// düşer. Kart böylece "kaç gün önce eklendiğini" doğru söyler ve
     /// 7 günlük ömür gerçek yükleme tarihinden sayılır.
-    fn push_alert(&self, course: &str, count: usize, date: &str) {
+    fn push_alert(&self, site_id: &str, course: &str, count: usize, date: &str) {
         let mut map = self.load_alerts();
         let key = format!("{course}|{date}");
         let merged = match map.get(&key) {
             Some(v) => {
                 let c = v.get("count").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
-                json_card(course, count + c, date)
+                json_card(site_id, course, count + c, date)
             }
-            None => json_card(course, count, date),
+            None => json_card(site_id, course, count, date),
         };
         map.insert(key, merged);
         // 7 gunden eskiler budanir.
@@ -97,13 +105,14 @@ impl ResourceWatcher {
     /// Aynı dakika içinde tekrar taramaz (10 dk kelepçe).
     pub async fn scan(&self, courses: &[(String, String)]) -> Vec<(String, usize)> {
         {
-            let mut last = self.last_scan.lock().unwrap();
-            if let Some(t) = *last {
-                if t.elapsed() < Duration::from_secs(600) {
+            let mut next = self.next_scan_at.lock().unwrap();
+            let now = Instant::now();
+            if let Some(t) = *next {
+                if now < t {
                     return Vec::new();
                 }
             }
-            *last = Some(Instant::now());
+            *next = Some(now + Duration::from_secs(600));
         }
 
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -144,7 +153,7 @@ impl ResourceWatcher {
                                 .join(", ")
                         );
                         for (date, count) in &by_date {
-                            self.push_alert(title, *count, date);
+                            self.push_alert(site_id, title, *count, date);
                         }
                         out.push((title.clone(), new_count));
                     }
@@ -162,8 +171,7 @@ impl ResourceWatcher {
         if out.is_empty() && !courses.is_empty() {
             let herhangi_dolu = self.state.lock().unwrap().values().any(|v| !v.is_empty());
             if !herhangi_dolu {
-                *self.last_scan.lock().unwrap() =
-                    Some(Instant::now() - Duration::from_secs(600) + Duration::from_secs(90));
+                *self.next_scan_at.lock().unwrap() = Some(Instant::now() + Duration::from_secs(90));
                 tracing::warn!("[Kaynak-İzleyici] tarama bos dondu; 90 sn icinde tekrar denenecek");
             }
         }
@@ -479,11 +487,12 @@ impl ResourceWatcher {
 
 /// KAYNAK havuz karti uretir. `date` kaynagin gercek Sakai tarihidir;
 /// tazelik bayraklari bu tarihten hesaplanir (tarama gününden değil).
-fn json_card(course: &str, count: usize, date: &str) -> Value {
+fn json_card(site_id: &str, course: &str, count: usize, date: &str) -> Value {
     let clean = {
         let re = regex::Regex::new(r"\s*\d+\.Sube.*$").unwrap();
         re.replace_all(course, "").trim().to_string()
     };
+    let course_code = crate::clients::courses::CourseManager::extract_code_from_title(course);
     let hafta_once = (chrono::Local::now() - chrono::Duration::days(7))
         .format("%Y-%m-%d")
         .to_string();
@@ -491,6 +500,8 @@ fn json_card(course: &str, count: usize, date: &str) -> Value {
     serde_json::json!({
         "id": format!("kaynak-{}", city_hash(&clean, date)),
         "type": "KAYNAK",
+        "site_id": site_id,
+        "course_code": course_code,
         "subject": "Yeni ders kaynakları eklendi!",
         "body": format!("{count} yeni materyal"),
         "sender": "Ders Kaynakları",

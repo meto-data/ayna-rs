@@ -8,7 +8,8 @@
  * ==============================================================================
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;500;600&display=swap');
+/* Yerel Roboto Condensed fontları assets/magicmirror/css/roboto.css üzerinden yüklenir;
+   internetsiz LAN ortamında bloklama yaratacak harici Google Fonts @import kaldırıldı. */
 
 :root {
   --gap-body-top: 26px;
@@ -206,13 +207,16 @@ body.theme-deu-green .deu-sk-courses-section,
 body.theme-deu-green .deu-caf-header,
 body.theme-deu-green .deu-iibf-header,
 body.theme-deu-green .deu-sc-header,
-body.theme-deu-green .deu-sc-row,
 body.theme-deu-green .deu-msg-header,
 body.theme-deu-green .deu-msg-card,
 body.theme-deu-green .deu-grades-header,
 body.theme-deu-green .deu-section-title,
 body.theme-deu-green .deu-grades-stat-card {
   border-bottom: 1px solid rgba(40, 72, 76, 0.45) !important;
+}
+
+body.theme-deu-green .deu-sc-row {
+  border-bottom: none !important;
 }
 
 body.theme-deu-green .deu-grades-course-row {
@@ -223,7 +227,6 @@ body.theme-deu-green .deu-grades-course-row {
 .deu-sakai-dashboard .deu-sk-section:last-child,
 .deu-sakai-dashboard .deu-sk-asn-section:last-child,
 .deu-sakai-dashboard .deu-sk-courses-section:last-child,
-.deu-sc-list .deu-sc-row:last-child,
 .deu-msg-list .deu-msg-card:last-child,
 .deu-grades-courses-list .deu-grades-course-row:last-child {
   border-bottom: none !important;
@@ -410,205 +413,596 @@ body.theme-deu-green .deu-nav-subtitle {
   letter-spacing: -1.5px !important;
 }
 
+/* ==============================================================================
+ * AYNA ERGONOMİSİ VE KUTUPSAL YERLEŞİM (POLAR STACK ARCHITECTURE)
+ * ==============================================================================
+ * Ayna yüzeyinde kullanıcının kendi yansımasını (yüz & üst gövde) net görebilmesi
+ * için orta bölge (#mirror-center-void) fiziksel bir esnek bariyer olarak korunur.
+ * Üst Kuşak (#mirror-top-stack) ve Alt Kuşak (#mirror-bottom-stack) asla birbirine
+ * çarpmaz ve metinler üst üste binmez.
+ * ============================================================================== */
+
+.mirror-layout-container {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  z-index: 10 !important;
+}
+
+.mirror-top-stack,
+.mirror-bottom-stack {
+  position: relative !important;
+  top: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: auto !important;
+  transform: none !important;
+  flex: 0 1 auto !important;
+  max-height: 46vh !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  pointer-events: auto !important;
+}
+
+.mirror-center-void {
+  position: relative !important;
+  top: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: auto !important;
+  transform: none !important;
+  flex: 1 1 auto !important;
+  min-height: 8vh !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  pointer-events: none !important;
+  z-index: 15 !important;
+}
+
+.mirror-center-void > .module {
+  pointer-events: auto !important;
+  width: 100% !important;
+  max-width: 760px !important;
+  margin: 0 auto !important;
+}
+
+/* MagicMirror'ın varsayılan 30px modül boşluğunu kuşaklar içinde sıfırla */
+.mirror-top-stack > .module,
+.mirror-bottom-stack > .module,
+.mirror-center-void > .module {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* İİBF Duyuruları ve Son E-Postalar'ı Sensör ve GANO verilerinden 30px yukarı kaldır */
+.mirror-bottom-stack > .module.MMM-DEU-IIBF,
+.mirror-bottom-stack > .module.MMM-DEU-Mail {
+  margin-bottom: 30px !important;
+}
+
 /* ------------------------------------------------------------------------------
- * 16:9 YATAY MOD YERLEŞİMİ (DEFAULT HORIZONTAL CONSOLE)
+ * KOMPAKT BİLEŞEN OPTİMİZASYONLARI (DİKEY & YATAY TAŞMAYI ÖNLEYEN TASARIM)
  * ------------------------------------------------------------------------------ */
-body.orientation-16-9 .region.top.bar,
-body:not(.orientation-9-16) .region.top.bar {
-  position: absolute !important;
-  top: var(--gap-body-top) !important;
-  left: var(--gap-body-left) !important;
-  right: var(--gap-body-right) !important;
-  width: calc(100% - var(--gap-body-left) - var(--gap-body-right)) !important;
+
+/* Yemekhane: 4 dikey satır yerine yatay çipler halinde dizilim (~100px dikey kazanç) */
+.deu-cafeteria-box {
+  margin-top: 0 !important;
+  margin-bottom: 6px !important;
+}
+.deu-caf-header {
+  margin-bottom: 5px !important;
+  padding-bottom: 3px !important;
+}
+.deu-caf-list {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  gap: 5px 14px !important;
+  align-items: center !important;
+}
+.deu-caf-item {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 0.74rem !important;
+  line-height: 1.2 !important;
+}
+.deu-caf-footer {
+  margin-top: 5px !important;
+  padding-top: 2px !important;
+}
+
+/* Sakai Duyuruları & Mesajlar (Sayfa 1 Sol Üst): Kompakt 4 ileti görünümü */
+.deu-msg-header {
+  margin-bottom: 8px !important;
+  padding-bottom: 3px !important;
+}
+.deu-msg-list {
+  gap: 11px !important;
+}
+.deu-msg-card {
+  padding: 2px 0 !important;
+  gap: 0 !important;
+}
+.deu-msg-top {
   display: flex !important;
   justify-content: space-between !important;
-  align-items: flex-start !important;
+  align-items: center !important;
+  width: 100% !important;
+  gap: 6px !important;
+}
+.deu-msg-top-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.deu-msg-sender {
+  font-size: 0.76rem !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+}
+.deu-msg-material-info {
+  font-size: 0.74rem !important;
+  font-weight: 400 !important;
+  white-space: nowrap !important;
+  color: #bee9e3 !important;
+}
+.deu-msg-date {
+  font-size: 0.68rem !important;
+  color: #8da2a4 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+.deu-msg-course {
+  font-size: 0.74rem !important;
+  line-height: 1.25 !important;
+  margin-top: 7px !important;
+}
+.deu-msg-subject,
+.deu-msg-body {
+  -webkit-line-clamp: 1 !important;
+}
+
+/* Sakai Duyuruları ile Yemekhane arasına ferah dikey marjin */
+.mirror-top-stack > .module.MMM-DEU-Messages {
+  margin-bottom: 14px !important;
+}
+
+/* 1 haftayı geçenler soluk renkte (dimmed) */
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-sender,
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-material-info,
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-subject,
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-body,
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-course,
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-course span,
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-date {
+  color: rgba(141, 162, 164, 0.40) !important;
+}
+body.theme-deu-green .deu-msg-card.card-old .deu-msg-chip {
+  color: rgba(141, 162, 164, 0.35) !important;
+  border-color: rgba(54, 94, 97, 0.35) !important;
+  background: transparent !important;
+}
+
+/* Son 1 haftanınkiler beyaz / parlak */
+body.theme-deu-green .deu-msg-card.card-fresh .deu-msg-sender {
+  color: #effbfa !important;
+}
+body.theme-deu-green .deu-msg-card.card-fresh .deu-msg-material-info {
+  color: #bee9e3 !important;
+}
+body.theme-deu-green .deu-msg-card.card-fresh .deu-msg-course span {
+  color: #cce8e5 !important;
+}
+
+/* Sakai: Fazla dikey boşlukları daralt, bölüm başına en fazla 3 kayıt göster */
+.deu-sk-section,
+.deu-sk-asn-section,
+.deu-sk-courses-section {
+  margin-bottom: 8px !important;
+  padding-bottom: 6px !important;
+}
+.deu-sk-header {
+  margin-bottom: 5px !important;
+  padding-bottom: 3px !important;
+}
+.deu-sk-list {
+  gap: 4px !important;
+}
+.deu-sk-empty {
+  font-style: normal !important;
+  color: var(--color-text-dimmed, #8da2a4) !important;
+  padding: 8px 12px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px dashed rgba(255, 255, 255, 0.12) !important;
+  border-radius: 4px !important;
+  font-size: 0.78rem !important;
+  text-align: center !important;
+  margin-top: 4px !important;
+  display: block !important;
+}
+.deu-sk-list > .deu-sk-item:nth-child(n+4) {
+  display: none !important;
+}
+
+/* İİBF Duyuruları ve E-Postalar: En fazla 2 madde ile sınırla (~140px dikey kazanç) */
+.deu-iibf-header,
+.deu-mail-header {
+  margin-bottom: 5px !important;
+  padding-bottom: 3px !important;
+}
+.deu-iibf-list,
+.deu-mail-list {
+  gap: 5px !important;
+}
+.deu-iibf-list > .deu-iibf-item:nth-child(n+3) {
+  display: none !important;
+}
+.deu-iibf-title,
+.deu-mail-title {
+  -webkit-line-clamp: 1 !important;
+}
+
+/* Sayfa 2 (Haftalık Ders Programı) & Sayfa 3 (Notlar): Geniş alanda çok sütunlu kompakt akış */
+.mirror-top-stack .module.MMM-DEU-Schedule,
+.mirror-bottom-stack .module.MMM-DEU-Schedule,
+.mirror-top-stack .module.MMM-DEU-Grades,
+.mirror-bottom-stack .module.MMM-DEU-Grades,
+.mirror-top-stack .module.MMM-DEU-Exams,
+.mirror-bottom-stack .module.MMM-DEU-Exams,
+.mirror-top-stack .module.MMM-DEU-Auth,
+.mirror-bottom-stack .module.MMM-DEU-Auth {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.deu-schedule-detailed {
+  max-width: 100% !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+.deu-sc-header {
+  margin-bottom: 10px !important;
+  padding-bottom: 4px !important;
+}
+.deu-sc-list {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 14px 20px !important;
+  align-items: stretch !important;
+  width: 100% !important;
+}
+.deu-sc-row {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
+  border-bottom: none !important;
+}
+.deu-sc-day-col {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  padding-bottom: 4px !important;
+  margin-bottom: 2px !important;
+}
+body.theme-deu-green .deu-sc-day-col {
+  border-bottom: 1px solid rgba(40, 72, 76, 0.65) !important;
+}
+.deu-sc-courses-col {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  flex: 1 !important;
+}
+.deu-sc-card {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: 3px !important;
+  padding: 4px 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+  min-height: auto !important;
+}
+.deu-sc-row.is-today .deu-sc-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.deu-sc-empty {
+  font-size: 0.76rem !important;
+  font-style: italic !important;
+  color: var(--color-text-dimmed, #8da2a4) !important;
+  padding: 6px 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   text-align: left !important;
+  background: transparent !important;
 }
-
-body.orientation-16-9 .region.top.left,
-body:not(.orientation-9-16) .region.top.left {
-  position: absolute !important;
-  top: var(--gap-body-top) !important;
-  left: var(--gap-body-left) !important;
-  width: 440px !important;
-  max-width: 42% !important;
-  z-index: 5 !important;
+.deu-sc-headline {
   display: flex !important;
-  flex-direction: column !important;
-  gap: 16px !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: baseline !important;
+  gap: 8px !important;
+  width: 100% !important;
 }
-
-body.orientation-16-9 .region.top.right,
-body:not(.orientation-9-16) .region.top.right {
-  position: absolute !important;
-  top: var(--gap-body-top) !important;
-  right: var(--gap-body-right) !important;
-  width: 540px !important;
-  max-width: 52% !important;
-  z-index: 5 !important;
+.deu-sc-title {
+  text-align: left !important;
+  font-size: 0.86rem !important;
+  font-weight: 500 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.deu-sc-time {
   text-align: right !important;
+  font-size: 0.78rem !important;
+  flex-shrink: 0 !important;
+  min-width: auto !important;
+}
+.deu-sc-subline {
+  margin-left: 0 !important;
   display: flex !important;
-  flex-direction: column !important;
-  gap: 14px !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  font-size: 0.72rem !important;
+}
+.deu-sc-sub-text {
+  text-align: left !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+body.page-schedule .mirror-top-stack,
+body.page-grades .mirror-top-stack {
+  max-height: 68vh !important;
+}
+
+.deu-grades-container {
+  max-width: 100% !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+.deu-grades-header {
+  margin-bottom: 6px !important;
+  padding-bottom: 4px !important;
+}
+.deu-grades-stats-row {
+  margin-bottom: 6px !important;
+}
+.deu-grades-progress-box {
+  margin-bottom: 8px !important;
+}
+.deu-grades-courses-list {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 10px 18px !important;
+  width: 100% !important;
+}
+.deu-grades-course-row {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  padding: 6px 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+/* ------------------------------------------------------------------------------
+ * 16:9 YATAY MOD YERLEŞİMİ (GENİŞ EKRAN KONSOLU • >= 12.0 İNÇ)
+ * ------------------------------------------------------------------------------ */
+body.orientation-16-9 .mirror-layout-container,
+body:not(.orientation-9-16) .mirror-layout-container {
+  padding: 22px 44px 56px 44px !important;
+}
+
+body.orientation-16-9 .mirror-top-stack,
+body:not(.orientation-9-16) .mirror-top-stack {
+  display: grid !important;
+  grid-template-columns: minmax(320px, 460px) minmax(380px, 560px) !important;
+  justify-content: space-between !important;
+  align-items: start !important;
+  gap: 10px 48px !important;
+}
+
+body.orientation-16-9 .mirror-bottom-stack,
+body:not(.orientation-9-16) .mirror-bottom-stack {
+  display: grid !important;
+  grid-template-columns: minmax(320px, 460px) minmax(380px, 560px) !important;
+  justify-content: space-between !important;
+  align-items: end !important;
+  gap: 0px 48px !important;
+}
+
+body.orientation-16-9 .mirror-top-stack > .module:nth-child(odd),
+body.orientation-16-9 .mirror-bottom-stack > .module:nth-child(odd),
+body:not(.orientation-9-16) .mirror-top-stack > .module:nth-child(odd),
+body:not(.orientation-9-16) .mirror-bottom-stack > .module:nth-child(odd) {
+  justify-self: start !important;
+  text-align: left !important;
+  width: 100% !important;
+}
+
+body.orientation-16-9 .mirror-top-stack > .module:nth-child(even),
+body.orientation-16-9 .mirror-bottom-stack > .module:nth-child(even),
+body:not(.orientation-9-16) .mirror-top-stack > .module:nth-child(even),
+body:not(.orientation-9-16) .mirror-bottom-stack > .module:nth-child(even) {
+  justify-self: end !important;
+  width: 100% !important;
+}
+
+body.orientation-16-9 .module.MMM-DEU-Commute,
+body.orientation-16-9 .module.MMM-DEU-Gano,
+body:not(.orientation-9-16) .module.MMM-DEU-Commute,
+body:not(.orientation-9-16) .module.MMM-DEU-Gano {
+  text-align: right !important;
 }
 
 body.orientation-16-9 .deu-cafeteria-box,
 body.orientation-16-9 .deu-iibf-container,
 body.orientation-16-9 .deu-iibf-box,
-body.orientation-16-9 .deu-msg-container {
+body.orientation-16-9 .deu-msg-container,
+body.orientation-16-9 .deu-mail-container,
+body.orientation-16-9 .deu-sakai-dashboard {
   width: 100% !important;
-  max-width: 440px !important;
-  margin-top: 0 !important;
-}
-
-body.orientation-16-9 .deu-commute-wrapper {
-  width: 100% !important;
-  max-width: 540px !important;
-  margin-bottom: 0 !important;
-}
-
-body.orientation-16-9 .deu-sakai-dashboard,
-body.orientation-16-9 .deu-schedule-detailed,
-body.orientation-16-9 .deu-schedule-container,
-body.orientation-16-9 .deu-grades-container {
-  width: 100% !important;
-  max-width: 540px !important;
-  margin-left: 0 !important;
-}
-
-body.orientation-16-9 .region.bottom.left,
-body:not(.orientation-9-16) .region.bottom.left {
-  position: absolute !important;
-  bottom: calc(var(--gap-body-bottom) + 52px) !important;
-  left: var(--gap-body-left) !important;
-  z-index: 8 !important;
-  text-align: left !important;
-}
-
-body.orientation-16-9 .region.bottom.right,
-body:not(.orientation-9-16) .region.bottom.right {
-  position: absolute !important;
-  bottom: calc(var(--gap-body-bottom) + 52px) !important;
-  right: var(--gap-body-right) !important;
-  z-index: 8 !important;
-  text-align: right !important;
+  max-width: 100% !important;
+  margin: 0 !important;
 }
 
 body.orientation-16-9 .region.bottom.bar,
 body:not(.orientation-9-16) .region.bottom.bar {
-  position: absolute !important;
-  bottom: var(--gap-body-bottom) !important;
+  position: fixed !important;
+  bottom: 16px !important;
   left: 0 !important;
   right: 0 !important;
   width: 100% !important;
   text-align: center !important;
-  z-index: 10 !important;
+  z-index: 25 !important;
 }
 
 /* ------------------------------------------------------------------------------
- * 9:16 DİKEY MOD YERLEŞİMİ (24" BOY AYNASI • akilli_ayna İKİLİ SÜTUN)
+ * 9:16 DİKEY MOD YERLEŞİMİ (BOY AYNASI & < 12.0 İNÇ EKRANLAR • TAM GENİŞLİK)
  * ------------------------------------------------------------------------------ */
 body.orientation-9-16 {
-  padding: 24px 28px !important;
+  padding: 0 !important;
 }
 
-/* Üst Başlık Ayrım Çizgisi */
-body.orientation-9-16::after {
-  content: "";
-  position: absolute;
-  top: 130px;
-  left: 28px;
-  right: 28px;
-  height: 1px;
-  background: var(--deu-rule, #28484c);
-  z-index: 4;
-  pointer-events: none;
+body.orientation-9-16 .mirror-layout-container {
+  padding: 20px 28px 54px 28px !important;
 }
 
-/* Sol Sütun (Saat + Yemekhane + Duyurular) */
-body.orientation-9-16 .region.top.left {
-  position: absolute !important;
-  top: 24px !important;
-  left: 28px !important;
-  width: calc(50% - 38px) !important;
-  max-width: none !important;
-  z-index: 5 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 16px !important;
-  text-align: left !important;
-}
-
-body.orientation-9-16 .region.top.left .clock {
-  margin-bottom: 34px !important;
-  min-height: 82px !important;
-}
-
-/* Sağ Sütun (Hava Durumu + Ödevler / Dersler / Notlar) */
-body.orientation-9-16 .region.top.right {
-  position: absolute !important;
-  top: 24px !important;
-  right: 28px !important;
-  width: calc(50% - 38px) !important;
-  max-width: none !important;
-  z-index: 5 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 16px !important;
-  text-align: left !important;
-}
-
-body.orientation-9-16 .region.top.right .MMM-DEU-Commute {
-  margin-bottom: 34px !important;
-  min-height: 82px !important;
-}
-
-body.orientation-9-16 .deu-sakai-dashboard {
+body.orientation-9-16 .mirror-top-stack,
+body.orientation-9-16 .mirror-bottom-stack {
+  width: 100% !important;
   max-width: 100% !important;
-  margin-left: 0 !important;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px 20px !important;
+  align-items: start !important;
 }
 
+/* Dikey modda modüller varsayılan olarak ekran enine %100 yayılır (660px sınırı YOK) */
+body.orientation-9-16 .mirror-top-stack > .module,
+body.orientation-9-16 .mirror-bottom-stack > .module {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  text-align: left !important;
+}
+
+body.orientation-9-16 .mirror-bottom-stack > .module.MMM-DEU-Mail {
+  margin-bottom: 22px !important;
+}
+
+/* Saat + Hava Durumu (Üstte) ve Sensör + GANO (Altta) yan yana 2 sütun paylaşarak dikey yer kazandırır */
+body.orientation-9-16 .mirror-top-stack > .module.clock,
+body.orientation-9-16 .mirror-bottom-stack > .module.clock,
+body.orientation-9-16 .mirror-top-stack > .module.MMM-DEU-Sensor,
+body.orientation-9-16 .mirror-bottom-stack > .module.MMM-DEU-Sensor {
+  grid-column: span 1 !important;
+  justify-self: start !important;
+  text-align: left !important;
+}
+
+body.orientation-9-16 .mirror-top-stack > .module.MMM-DEU-Commute,
+body.orientation-9-16 .mirror-bottom-stack > .module.MMM-DEU-Commute,
+body.orientation-9-16 .mirror-top-stack > .module.MMM-DEU-Gano,
+body.orientation-9-16 .mirror-bottom-stack > .module.MMM-DEU-Gano,
+body.orientation-9-16 .mirror-top-stack > .module.MMM-DEU-SysRam,
+body.orientation-9-16 .mirror-bottom-stack > .module.MMM-DEU-SysRam,
+body.orientation-9-16 .mirror-top-stack > .module.MMM-DEU-Net,
+body.orientation-9-16 .mirror-bottom-stack > .module.MMM-DEU-Net {
+  grid-column: span 1 !important;
+  justify-self: end !important;
+  text-align: right !important;
+}
+
+/* Dikey modda iç kapsayıcıların tüm dar max-width sınırlarını kaldır */
 body.orientation-9-16 .deu-cafeteria-box,
+body.orientation-9-16 .deu-sakai-dashboard,
+body.orientation-9-16 .deu-iibf-container,
 body.orientation-9-16 .deu-iibf-box,
+body.orientation-9-16 .deu-mail-container,
+body.orientation-9-16 .deu-schedule-detailed,
 body.orientation-9-16 .deu-schedule-container,
 body.orientation-9-16 .deu-grades-container,
-body.orientation-9-16 .deu-messages-container {
+body.orientation-9-16 .deu-msg-container,
+body.orientation-9-16 .deu-messages-container,
+body.orientation-9-16 .deu-exams {
+  width: 100% !important;
   max-width: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
 }
 
-/* 9:16 Alt Bilgi Barları */
-body.orientation-9-16 .region.bottom.left {
-  position: absolute !important;
-  bottom: 74px !important;
-  left: 28px !important;
-  z-index: 8 !important;
+/* Dikey modda Sakai ekran enine yayıldığı için Ödevler ve Günün Dersleri yan yana 2 sütun olur */
+body.orientation-9-16 .deu-sakai-dashboard {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 10px 22px !important;
+  align-items: start !important;
 }
 
-body.orientation-9-16 .region.bottom.right {
-  position: absolute !important;
-  bottom: 74px !important;
-  right: 28px !important;
-  z-index: 8 !important;
+body.orientation-9-16 .deu-msg-list {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px 20px !important;
+}
+
+body.orientation-9-16 .deu-sc-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px 20px !important;
 }
 
 body.orientation-9-16 .region.bottom.bar {
-  position: absolute !important;
-  bottom: 22px !important;
+  position: fixed !important;
+  bottom: 14px !important;
   left: 0 !important;
   right: 0 !important;
   width: 100% !important;
   text-align: center !important;
-  z-index: 10 !important;
+  z-index: 25 !important;
 }
 
 body.orientation-9-16 #deu-landscape-canvas {
-  bottom: 55px !important;
-  height: 220px !important;
+  bottom: 50px !important;
+  height: 180px !important;
 }
 
 body.orientation-9-16 #deu-sticky-overlay {
-  bottom: 120px !important;
+  bottom: 110px !important;
 }
 
 /* ------------------------------------------------------------------------------
@@ -649,8 +1043,7 @@ body.orientation-9-16 #deu-sticky-overlay {
   pointer-events: none !important;
 }
 
-/* Tipografi Ölçekleme */
-.region .module-content,
+/* Tipografi Ölçekleme (yalnızca .module üzerinde — ebeveyn+çocuk karesel zoom² hatası giderildi) */
 .region .module {
   zoom: var(--mm-font-scale, 1);
 }
@@ -700,7 +1093,7 @@ body.privacy-mode .MMM-DEU-Messages {
  * SAYFA 4: KONTROL TERMİNALİ VE CANLI QR KOD KARTI
  * ------------------------------------------------------------------------------ */
 .deu-terminal-card {
-  max-width: 560px;
+  max-width: 640px;
   margin: 0 auto;
   border-radius: 16px;
   padding: 24px 28px;
@@ -784,18 +1177,19 @@ body.theme-deu-green .deu-sk-att-offline i {
 
 .deu-terminal-qr {
   flex-shrink: 0;
-  padding: 8px;
+  padding: 10px;
   background: #ffffff;
-  border-radius: 12px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
-.deu-terminal-qr img {
-  width: 130px;
-  height: 130px;
+.deu-terminal-qr img,
+.deu-terminal-qr img.deu-qr-graphic-lg {
+  width: 210px;
+  height: 210px;
   display: block;
 }
 
@@ -837,6 +1231,32 @@ body.theme-deu-green .deu-terminal-desc {
   margin-top: 6px;
   word-break: break-all;
   opacity: 0.75;
+}
+
+/* Sol Alt (Ayna RAM) & Sağ Alt (Ağ & Hız) — ODA SICAKLIĞI / GANO HUD Tema Uyumu */
+body.theme-deu-green .deu-sysram-header,
+body.theme-deu-green .deu-net-header {
+  color: #8edbd1 !important;
+}
+body.theme-deu-green .deu-sysram-val,
+body.theme-deu-green .deu-net-speed {
+  color: #effbfa !important;
+}
+body.theme-deu-green .deu-net-ssid {
+  color: #cce8e5 !important;
+}
+body.theme-deu-green .deu-sysram-sys,
+body.theme-deu-green .deu-sysram-sub,
+body.theme-deu-green .deu-net-sub,
+body.theme-deu-green .deu-net-sep {
+  color: #8da2a4 !important;
+}
+body.theme-deu-green .deu-sysram-bar {
+  background: rgba(27, 59, 64, 0.7) !important;
+}
+body.theme-deu-green .deu-sysram-bar-fill {
+  background: linear-gradient(90deg, #365e61, #8edbd1) !important;
+  box-shadow: 0 0 8px rgba(142, 219, 209, 0.35);
 }
 
 /* ==================================================================
@@ -881,14 +1301,13 @@ body.theme-deu-green .deu-terminal-desc {
 
 
 /* ==================================================================
-   SAYFA GECIS MIKRO-FADE — Navigation gecisi aninda uygular (speed=0),
-   yumusaklik bu tek ateslemeden gelir: JS animasyon donguleri yok,
-   yalnizca kisa bir CSS animasyonu (yazilim boyamada ucuz).
+   SAYFA GECISI — Veri kartlari anlik ve sabit kalir; yalnizca sayfa
+   icindeki elemanlar ek opaklik kirpmasi olmadan belirir.
    ================================================================== */
 @keyframes deu-page-in {
-  from { opacity: 0.3; }
+  from { opacity: 1; }
   to   { opacity: 1; }
 }
 .module.deu-page-in {
-  animation: deu-page-in 220ms ease-out 1 both;
+  animation: none;
 }

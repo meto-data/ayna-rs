@@ -50,6 +50,14 @@ impl ExamScheduleManager {
         }
     }
 
+    pub fn clear(&self) {
+        *self.meta.lock().unwrap() = Value::Object(Map::new());
+        self.exams.lock().unwrap().clear();
+        self.is_offline.store(false, Ordering::Relaxed);
+        *self.last_fetch_time.lock().unwrap() = String::new();
+        let _ = fs::remove_file(&self.cache_file);
+    }
+
     pub fn is_offline(&self) -> bool {
         self.is_offline.load(Ordering::Relaxed)
     }
@@ -176,6 +184,7 @@ impl ExamScheduleManager {
         courses: &[Course],
         department: &str,
         force_refresh: bool,
+        allow_owner_fallback: bool,
     ) -> Vec<Value> {
         // OFFLINE kendini iyilestirme: son basarili fetch 30 dk'yi astiysa ve
         // hala offline bayragi asiliysa net'i yeniden dene (force olmadan).
@@ -214,7 +223,7 @@ impl ExamScheduleManager {
         } else {
             CourseManager::extract_course_codes(courses)
         };
-        if target_codes.is_empty() && courses.is_empty() {
+        if target_codes.is_empty() && courses.is_empty() && allow_owner_fallback {
             target_codes = vec![
                 "IBF 1001".into(),
                 "ISL 1003".into(),
@@ -298,12 +307,11 @@ fn parse_datetime(s: &str) -> Option<chrono::DateTime<Local>> {
 }
 
 pub fn normalize_person_name(name: &str) -> String {
+    static RE_TITLE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)(prof|doç|dr|öğr|üyesi|arş|gör|görevlisi|uzm|okutman|\.|\s+)").unwrap()
+    });
     let lower = name.to_lowercase();
-    let Ok(re) = Regex::new(r"(?i)(prof|doç|dr|öğr|üyesi|arş|gör|görevlisi|uzm|okutman|\.|\s+)")
-    else {
-        return lower;
-    };
-    let clean = re.replace_all(&lower, "");
+    let clean = RE_TITLE.replace_all(&lower, "");
     clean
         .chars()
         .map(|c| match c {

@@ -1,30 +1,39 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use chrono::Local;
+use chrono::{Datelike, Local, NaiveDate, NaiveTime, Weekday};
 use regex::Regex;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
-use super::http::{default_headers, stripped_strings, text_with_spaces, tr_lower, PersistentJar};
+use super::http::{
+    add_deu_tls_roots, decode_iso8859_9, default_headers, stripped_strings, text_with_spaces,
+    tr_lower, PersistentJar,
+};
 use crate::config::AppConfig;
 
-const DASHBOARD_URL: &str = "https://debis.deu.edu.tr/debis_sso.php?token=1";
-const SSO_LOGIN_URL: &str = "https://debis.deu.edu.tr/debis_sso.php";
-const KEEP_ALIVE_URL: &str = "https://debis.deu.edu.tr/DEUWeb/mesaj/YeniMesaj.php";
-const SCHEDULE_URL: &str = "https://debis.deu.edu.tr/OgrenciIsleri/Ogrenci/DersProgrami/index.php";
-const GRADES_SUMMARY_URL: &str =
-    "https://debis.deu.edu.tr/OgrenciIsleri/Ogrenci/OgrenciNotu/index_sso.php";
-const GRADES_OLD_URL: &str =
-    "https://debis.deu.edu.tr/OgrenciIsleri/Ogrenci/OgrenciNotu/index_sso_old.php";
-const TRANSCRIPT_URL: &str = "https://debis.deu.edu.tr/OgrenciIsleri/Rapor/ogrenci_bazli_listeler/en_yeni_transcript/transcript.php";
-const TRANSCRIPT_REFERER: &str =
-    "https://debis.deu.edu.tr/OgrenciIsleri/Ogrenci/transcript/index_sso.php";
+const DASHBOARD_URL: &str = "https://debis.deu.edu.tr/debis.php?token=1";
+const SSO_LOGIN_URL: &str = "https://debis.deu.edu.tr/sso_login.php";
+const LOGOUT_URL: &str = "https://debis.deu.edu.tr/sso_cikis.php";
+const KEEP_ALIVE_URL: &str = "https://debis.deu.edu.tr/debis.php";
+const OBS_BASE_URL: &str = "https://obs.deu.edu.tr";
+const OBS_SSO_URL: &str = "https://obs.deu.edu.tr/sso_login.php";
+const OBS_LOGIN_URL: &str = "https://obs.deu.edu.tr/login.php";
+const OBS_LOGOUT_URL: &str = "https://obs.deu.edu.tr/logout.php";
+const OBS_INDEX_URL: &str = "https://obs.deu.edu.tr/index.php";
+const OBS_PING_URL: &str = "https://obs.deu.edu.tr/ping.php";
+const OBS_SCHEDULE_URL: &str = "https://obs.deu.edu.tr/modules/ogrenci/dersprogramim/index.php";
+const OBS_SCHEDULE_AJAX_URL: &str =
+    "https://obs.deu.edu.tr/modules/ogrenci/dersprogramim/index.ajax.php";
+const OBS_GRADES_URL: &str = "https://obs.deu.edu.tr/modules/ogrenci/notgoruntuleme/index.php";
+const OBS_GRADES_AJAX_URL: &str =
+    "https://obs.deu.edu.tr/modules/ogrenci/notgoruntuleme/index.ajax.php";
+const OBS_COURSES_URL: &str = "https://obs.deu.edu.tr/modules/ogrenci/aldigimdersler/index.php";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StudentInfo {
@@ -60,6 +69,14 @@ pub struct ScheduleItem {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExamMeta {
+    #[serde(default)]
+    pub sinif_ort: Option<String>,
+    #[serde(default)]
+    pub ilan_tarihi: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GradeDetail {
     pub ders_kodu: String,
     pub ders_adi: String,
@@ -79,6 +96,8 @@ pub struct GradeDetail {
     pub harf_notu: Option<String>,
     #[serde(default)]
     pub icon: String,
+    #[serde(default)]
+    pub exam_meta: HashMap<String, ExamMeta>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -106,6 +125,12 @@ struct SavedDebisSession {
     student_info: StudentInfo,
     #[serde(default)]
     cookies: BTreeMap<String, String>,
+    #[serde(default)]
+    domain_cookies: HashMap<String, BTreeMap<String, String>>,
+    #[serde(default)]
+    exempt_codes: Vec<String>,
+    #[serde(default)]
+    exempt_names: Vec<String>,
 }
 
 pub struct DebisClient {
@@ -114,9 +139,16 @@ pub struct DebisClient {
     pub http: reqwest::Client,
     student_info: RwLock<StudentInfo>,
     dashboard_html: RwLock<Option<String>>,
+    instructors_by_code: RwLock<HashMap<String, String>>,
+    exempt_codes: RwLock<HashSet<String>>,
+    exempt_names: RwLock<HashSet<String>>,
+    exempt_checked: AtomicBool,
     last_error: RwLock<String>,
-    server_down: AtomicBool,
-    last_down_check: Mutex<Instant>,
+    debis_down: AtomicBool,
+    last_debis_down_check: Mutex<Option<Instant>>,
+    obs_down: AtomicBool,
+    last_obs_down_check: Mutex<Option<Instant>>,
+    allow_owner_fallback: AtomicBool,
     fallback_file: PathBuf,
     timeout: Duration,
 }
@@ -124,27 +156,39 @@ pub struct DebisClient {
 impl DebisClient {
     pub fn new(cfg: &AppConfig) -> Self {
         let jar = Arc::new(PersistentJar::new());
-        let http = reqwest::Client::builder()
+        let http = add_deu_tls_roots(reqwest::Client::builder())
             .cookie_provider(jar.clone())
             .default_headers(default_headers())
             .redirect(reqwest::redirect::Policy::limited(12))
             .timeout(Duration::from_secs(15))
             .build()
             .expect("DEBİS HTTP client");
+        let allow_owner_fallback = !cfg.data_path(".owner_fallback_disabled").exists();
         let client = Self {
             session_file: cfg.data_path(".debis_session.json"),
             jar,
             http,
             student_info: RwLock::new(StudentInfo::default()),
             dashboard_html: RwLock::new(None),
+            instructors_by_code: RwLock::new(HashMap::new()),
+            exempt_codes: RwLock::new(HashSet::new()),
+            exempt_names: RwLock::new(HashSet::new()),
+            exempt_checked: AtomicBool::new(false),
             last_error: RwLock::new(String::new()),
-            server_down: AtomicBool::new(false),
-            last_down_check: Mutex::new(Instant::now() - Duration::from_secs(3600)),
+            debis_down: AtomicBool::new(false),
+            last_debis_down_check: Mutex::new(None),
+            obs_down: AtomicBool::new(false),
+            last_obs_down_check: Mutex::new(None),
+            allow_owner_fallback: AtomicBool::new(allow_owner_fallback),
             fallback_file: cfg.assets_dir.join("dersprogram.html"),
             timeout: Duration::from_secs(15),
         };
         client.load_session();
         client
+    }
+
+    pub fn set_allow_owner_fallback(&self, allow: bool) {
+        self.allow_owner_fallback.store(allow, Ordering::Relaxed);
     }
 
     pub fn student_info(&self) -> StudentInfo {
@@ -155,8 +199,16 @@ impl DebisClient {
         f(&mut self.student_info.write().unwrap());
     }
 
+    pub fn is_debis_down(&self) -> bool {
+        self.debis_down.load(Ordering::Relaxed)
+    }
+
+    pub fn is_obs_down(&self) -> bool {
+        self.obs_down.load(Ordering::Relaxed)
+    }
+
     pub fn is_server_down(&self) -> bool {
-        self.server_down.load(Ordering::Relaxed)
+        self.is_debis_down() && self.is_obs_down()
     }
 
     pub fn dashboard_html(&self) -> Option<String> {
@@ -170,10 +222,14 @@ impl DebisClient {
         let Ok(data) = serde_json::from_str::<SavedDebisSession>(&text) else {
             return false;
         };
-        if data.cookies.is_empty() {
+        if data.cookies.is_empty() && data.domain_cookies.is_empty() {
             return false;
         }
-        self.jar.seed_flat(&data.cookies);
+        if !data.domain_cookies.is_empty() {
+            self.jar.seed_domains(&data.domain_cookies);
+        } else {
+            self.jar.seed_flat(&data.cookies);
+        }
         let mut info = data.student_info;
         if info.ogrenci_no.is_empty() {
             if let Ok(re) = Regex::new(r"\b(20\d{8})\b") {
@@ -182,89 +238,132 @@ impl DebisClient {
                 }
             }
         }
-        if info.bolum.is_empty() {
+        if info.bolum.is_empty() && self.allow_owner_fallback.load(Ordering::Relaxed) {
             info.bolum = "Yönetim Bilişim Sistemleri".into();
             info.fakulte = "İktisadi ve İdari Bilimler Fakültesi".into();
         }
         *self.student_info.write().unwrap() = info;
+        if !data.exempt_codes.is_empty() || !data.exempt_names.is_empty() {
+            *self.exempt_codes.write().unwrap() = data.exempt_codes.into_iter().collect();
+            *self.exempt_names.write().unwrap() = data.exempt_names.into_iter().collect();
+            self.exempt_checked.store(true, Ordering::Relaxed);
+        }
         true
     }
 
     pub fn save_session(&self) -> bool {
+        let ex_codes: Vec<String> = self.exempt_codes.read().unwrap().iter().cloned().collect();
+        let ex_names: Vec<String> = self.exempt_names.read().unwrap().iter().cloned().collect();
         let payload = serde_json::json!({
             "saved_at": Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             "student_info": self.student_info(),
             "cookies": self.jar.flat(),
+            "domain_cookies": self.jar.export_domains(),
+            "exempt_codes": ex_codes,
+            "exempt_names": ex_names,
         });
-        if let Some(parent) = self.session_file.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        match fs::write(
+        match crate::clients::http::write_secret_atomic(
             &self.session_file,
-            serde_json::to_vec_pretty(&payload).unwrap_or_default(),
+            &serde_json::to_vec_pretty(&payload).unwrap_or_default(),
         ) {
-            Ok(_) => {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ =
-                        fs::set_permissions(&self.session_file, fs::Permissions::from_mode(0o600));
-                }
-                true
-            }
-            Err(_) => false,
-        }
-    }
-
-    fn mark_down(&self) {
-        self.server_down.store(true, Ordering::Relaxed);
-        *self.last_down_check.lock().unwrap() = Instant::now();
-    }
-
-    pub async fn is_logged_in(&self) -> bool {
-        if self.server_down.load(Ordering::Relaxed) {
-            let last = *self.last_down_check.lock().unwrap();
-            if last.elapsed() < Duration::from_secs(120) {
-                return false;
-            }
-        }
-
-        match self
-            .http
-            .get(DASHBOARD_URL)
-            .timeout(Duration::from_secs(6))
-            .send()
-            .await
-        {
-            Ok(res) => {
-                let status = res.status();
-                let final_url = res.url().to_string();
-                let text = res.text().await.unwrap_or_default();
-                if text.contains("kc-form-login")
-                    || final_url.contains("sso_login.php")
-                    || !status.is_success()
-                {
-                    self.student_info.write().unwrap().logged_in = false;
-                    return false;
-                }
-                *self.dashboard_html.write().unwrap() = Some(text.clone());
-                self.parse_student_profile(&text);
-                self.student_info.write().unwrap().logged_in = true;
-                self.server_down.store(false, Ordering::Relaxed);
-                true
-            }
-            Err(_) => {
-                self.mark_down();
+            Ok(_) => true,
+            Err(e) => {
+                tracing::warn!("[DEBİS] oturum kaydedilemedi: {e}");
                 false
             }
         }
+    }
+
+    fn mark_debis_down(&self) {
+        self.debis_down.store(true, Ordering::Relaxed);
+        *self.last_debis_down_check.lock().unwrap() = Some(Instant::now());
+    }
+
+    fn clear_debis_down(&self) {
+        self.debis_down.store(false, Ordering::Relaxed);
+    }
+
+    fn can_try_debis(&self) -> bool {
+        if !self.debis_down.load(Ordering::Relaxed) {
+            return true;
+        }
+        self.last_debis_down_check
+            .lock()
+            .unwrap()
+            .map(|t| t.elapsed() >= Duration::from_secs(120))
+            .unwrap_or(true)
+    }
+
+    fn mark_obs_down(&self) {
+        self.obs_down.store(true, Ordering::Relaxed);
+        *self.last_obs_down_check.lock().unwrap() = Some(Instant::now());
+    }
+
+    fn clear_obs_down(&self) {
+        self.obs_down.store(false, Ordering::Relaxed);
+    }
+
+    fn can_try_obs(&self) -> bool {
+        if !self.obs_down.load(Ordering::Relaxed) {
+            return true;
+        }
+        self.last_obs_down_check
+            .lock()
+            .unwrap()
+            .map(|t| t.elapsed() >= Duration::from_secs(120))
+            .unwrap_or(true)
+    }
+
+    pub async fn is_logged_in(&self) -> bool {
+        let debis_alive = if self.can_try_debis() {
+            match self
+                .http
+                .get(DASHBOARD_URL)
+                .timeout(Duration::from_secs(6))
+                .send()
+                .await
+            {
+                Ok(res) => {
+                    let status = res.status();
+                    let final_url = res.url().to_string();
+                    let bytes = res.bytes().await.unwrap_or_default();
+                    let text = decode_iso8859_9(&bytes);
+                    if !text.contains("kc-form-login")
+                        && !final_url.contains("sso_login.php")
+                        && !final_url.contains("sso.deu.edu.tr")
+                        && status.is_success()
+                    {
+                        *self.dashboard_html.write().unwrap() = Some(text.clone());
+                        self.parse_student_profile(&text);
+                        self.clear_debis_down();
+                        true
+                    } else {
+                        false
+                    }
+                }
+                Err(_) => {
+                    self.mark_debis_down();
+                    false
+                }
+            }
+        } else {
+            false
+        };
+
+        if debis_alive || self.ensure_obs_logged_in().await {
+            self.student_info.write().unwrap().logged_in = true;
+            return true;
+        }
+
+        self.student_info.write().unwrap().logged_in = false;
+        false
     }
 
     pub async fn ensure_dashboard(&self) -> Option<String> {
         if let Some(html) = self.dashboard_html() {
             return Some(html);
         }
-        if self.server_down.load(Ordering::Relaxed) {
+        if !self.can_try_debis() {
             return None;
         }
         match self
@@ -277,19 +376,145 @@ impl DebisClient {
             Ok(res) => {
                 let status = res.status();
                 let final_url = res.url().to_string();
-                let text = res.text().await.unwrap_or_default();
+                let bytes = res.bytes().await.unwrap_or_default();
+                let text = decode_iso8859_9(&bytes);
                 if status.is_success()
                     && !text.contains("kc-form-login")
                     && !final_url.contains("sso_login.php")
+                    && !final_url.contains("sso.deu.edu.tr")
                 {
+                    self.clear_debis_down();
                     *self.dashboard_html.write().unwrap() = Some(text.clone());
                     self.parse_student_profile(&text);
                     return Some(text);
                 }
             }
-            Err(_) => {}
+            Err(_) => {
+                self.mark_debis_down();
+            }
         }
         None
+    }
+
+    async fn fetch_fresh_dashboard(&self) -> Option<String> {
+        if !self.can_try_debis() {
+            return None;
+        }
+        let res = match self
+            .http
+            .get(DASHBOARD_URL)
+            .timeout(self.timeout)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => {
+                self.mark_debis_down();
+                return None;
+            }
+        };
+        let status = res.status();
+        let final_url = res.url().to_string();
+        let bytes = res.bytes().await.unwrap_or_default();
+        let text = decode_iso8859_9(&bytes);
+        if status.is_success()
+            && !text.contains("kc-form-login")
+            && !final_url.contains("sso_login.php")
+            && !final_url.contains("sso.deu.edu.tr")
+        {
+            self.clear_debis_down();
+            *self.dashboard_html.write().unwrap() = Some(text.clone());
+            self.parse_student_profile(&text);
+            return Some(text);
+        }
+        None
+    }
+
+    /// OBS oturumunun açık olmasını garanti eder; açıksa `true` döner.
+    /// Kapalıysa (ve DEBİS ayaktaysa) Keycloak çerezleriyle `obs.deu.edu.tr/sso_login.php` dener.
+    pub async fn ensure_obs_logged_in(&self) -> bool {
+        if !self.can_try_obs() {
+            return false;
+        }
+        match self
+            .http
+            .get(OBS_INDEX_URL)
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+        {
+            Ok(res) => {
+                let status = res.status();
+                let final_url = res.url().to_string();
+                let bytes = res.bytes().await.unwrap_or_default();
+                let text = decode_iso8859_9(&bytes);
+                if status.is_success()
+                    && !final_url.contains("login.php")
+                    && (text.contains("Genel Bilgiler") || text.contains("Ders Program"))
+                {
+                    self.clear_obs_down();
+                    self.parse_obs_profile(&text);
+                    return true;
+                }
+            }
+            Err(_) => {
+                self.mark_obs_down();
+                return false;
+            }
+        }
+        if !self.is_debis_down() {
+            if let Ok(res) = self
+                .http
+                .get(OBS_SSO_URL)
+                .timeout(Duration::from_secs(10))
+                .send()
+                .await
+            {
+                let status = res.status();
+                let final_url = res.url().to_string();
+                let bytes = res.bytes().await.unwrap_or_default();
+                let text = decode_iso8859_9(&bytes);
+                if status.is_success()
+                    && !final_url.contains("login.php")
+                    && !final_url.contains("sso_error")
+                    && !text.contains("kc-form-login")
+                    && (text.contains("Genel Bilgiler") || text.contains("Ders Program"))
+                {
+                    self.clear_obs_down();
+                    self.parse_obs_profile(&text);
+                    self.save_session();
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn parse_obs_profile(&self, html: &str) {
+        let doc = Html::parse_document(html);
+        let row_sel = Selector::parse("tr").unwrap();
+        let cell_sel = Selector::parse("td, th").unwrap();
+        let mut info = self.student_info.write().unwrap();
+        for row in doc.select(&row_sel) {
+            let cells: Vec<String> = row.select(&cell_sel).map(text_with_spaces).collect();
+            if cells.len() < 2 {
+                continue;
+            }
+            let key = tr_lower(&cells[0]);
+            let val = cells[1].trim();
+            if val.is_empty() {
+                continue;
+            }
+            if key.contains("öğrenci no") || key.contains("ogrenci no") || key.contains("öğrenci numaras") {
+                info.ogrenci_no = val.to_string();
+            } else if key.contains("ad soyad") {
+                info.ad_soyad = val.to_string();
+            } else if key.contains("fakülte") || key.contains("fakulte") || key.contains("birim ad") {
+                info.fakulte = val.to_string();
+            } else if key.contains("bölüm") || key.contains("bolum") || key.contains("program ad") {
+                info.bolum = val.to_string();
+            }
+        }
     }
 
     fn parse_student_profile(&self, html: &str) {
@@ -297,7 +522,10 @@ impl DebisClient {
         let name_re = Regex::new(r"(?i)([A-ZÇĞİÖŞÜ\s]+?)\s+Hoş Geldiniz").ok();
         if let Some(re) = name_re {
             if let Some(c) = re.captures(html) {
-                info.ad_soyad = c[1].trim().to_string();
+                let candidate = c[1].trim();
+                if candidate.chars().count() >= 3 && !candidate.contains('<') {
+                    info.ad_soyad = candidate.to_string();
+                }
             }
         } else if let Some(start) = html.find("Sayın") {
             if let Some(b0) = html[start..].find("<b>") {
@@ -318,43 +546,90 @@ impl DebisClient {
             }
         }
 
-        if html.contains("Yönetim Bilişim Sistemleri") || info.bolum.is_empty() {
+        if html.contains("Yönetim Bilişim Sistemleri")
+            || (info.bolum.is_empty() && self.allow_owner_fallback.load(Ordering::Relaxed))
+        {
             info.bolum = "Yönetim Bilişim Sistemleri".into();
-            info.fakulte = "İktisadi ve İdari Bilimler Fakültesi".into();
+            if info.fakulte.is_empty() {
+                info.fakulte = "İktisadi ve İdari Bilimler Fakültesi".into();
+            }
         }
+    }
+
+    fn split_obs_credentials(login_user: &str) -> Option<(&str, String)> {
+        let local = login_user.split('@').next().unwrap_or("").trim();
+        if local.is_empty() || local.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let domain = login_user
+            .split_once('@')
+            .map(|(_, d)| format!("@{d}"))
+            .unwrap_or_else(|| "@ogr.deu.edu.tr".to_string());
+        Some((local, domain))
+    }
+
+    async fn try_obs_direct_fallback(&self, login_user: &str, password: &str) -> bool {
+        let Some((local, domain)) = Self::split_obs_credentials(login_user) else {
+            return false;
+        };
+        if !self.login_obs_direct(local, password, &domain).await {
+            return false;
+        }
+        {
+            let mut info = self.student_info.write().unwrap();
+            info.username = login_user.to_string();
+            info.logged_in = true;
+        }
+        self.save_session();
+        warn!("[DEBİS→OBS] DEBİS SSO kapalı/başarısız ancak doğrudan OBS oturumu açıldı ({login_user}); program/notlar/GANO aktif");
+        true
     }
 
     pub async fn login(&self, username: &str, password: &str) -> bool {
         self.jar.clear();
+        let trimmed = username.trim();
+        let login_user = if trimmed.contains('@') {
+            trimmed.to_string()
+        } else {
+            format!("{trimmed}@ogr.deu.edu.tr")
+        };
+
         let res = match self.http.get(SSO_LOGIN_URL).send().await {
             Ok(r) => r,
             Err(e) => {
-                self.mark_down();
+                self.mark_debis_down();
                 *self.last_error.write().unwrap() =
                     format!("DEBİS sunucusu şu an çevrim dışı (erişilemiyor): {e}");
-                return false;
+                return self.try_obs_direct_fallback(&login_user, password).await;
             }
         };
         let first_url = res.url().to_string();
         let text = res.text().await.unwrap_or_default();
 
         let Some((action, mut pairs)) = parse_keycloak_form(&text, &first_url) else {
-            // Already logged in via cookie.
             if self.jar.flat().contains_key("PHPSESSID") {
-                let mut info = self.student_info.write().unwrap();
-                info.username = username.to_string();
-                info.logged_in = true;
-                drop(info);
+                self.clear_debis_down();
+                {
+                    let mut info = self.student_info.write().unwrap();
+                    info.username = login_user.clone();
+                    info.logged_in = true;
+                }
+                if !self.ensure_obs_logged_in().await {
+                    if let Some((local, domain)) = Self::split_obs_credentials(&login_user) {
+                        let _ = self.login_obs_direct(local, password, &domain).await;
+                    }
+                }
                 self.save_session();
                 return true;
             }
+            self.mark_debis_down();
             *self.last_error.write().unwrap() =
                 "Keycloak giriş formu (<form id='kc-form-login'>) bulunamadı!".into();
-            return false;
+            return self.try_obs_direct_fallback(&login_user, password).await;
         };
 
-        pairs.retain(|(k, _)| k != "username" && k != "password");
-        pairs.push(("username".into(), username.trim().into()));
+        pairs.retain(|(k, _)| k != "username" && k != "password" && k != "rememberMe");
+        pairs.push(("username".into(), login_user.clone()));
         pairs.push(("password".into(), password.into()));
         pairs.push(("rememberMe".into(), "on".into()));
 
@@ -374,85 +649,310 @@ impl DebisClient {
 
         match post {
             Ok(res) => {
-                let post_text = res.text().await.unwrap_or_default();
-                let cookies = self.jar.flat();
-                if cookies.contains_key("PHPSESSID") || tr_lower(&post_text).contains("çıkış") {
+                let final_url = res.url().to_string();
+                let post_bytes = res.bytes().await.unwrap_or_default();
+                let post_text = decode_iso8859_9(&post_bytes);
+                let on_portal = final_url.contains("debis.deu.edu.tr/debis.php")
+                    || (!final_url.contains("sso.deu.edu.tr")
+                        && (self.jar.flat().contains_key("PHPSESSID")
+                            || tr_lower(&post_text).contains("çıkış")));
+                if on_portal && !post_text.contains("kc-form-login") {
+                    self.clear_debis_down();
+                    *self.dashboard_html.write().unwrap() = Some(post_text.clone());
                     {
                         let mut info = self.student_info.write().unwrap();
-                        info.username = username.to_string();
+                        info.username = login_user.clone();
                         info.logged_in = true;
                     }
                     self.parse_student_profile(&post_text);
-                    let missing_no = self.student_info.read().unwrap().ogrenci_no.is_empty();
-                    if missing_no {
-                        if let Ok(r) = self
-                            .http
-                            .get("https://debis.deu.edu.tr/OgrenciIsleri/Ogrenci/OgrenciHarc/index_sso.php")
-                            .timeout(Duration::from_secs(6))
-                            .send()
-                            .await
-                        {
-                            let t = r.text().await.unwrap_or_default();
-                            if let Ok(re) = Regex::new(r"\b(20\d{8})\b") {
-                                if let Some(m) = re.find(&t) {
-                                    self.student_info.write().unwrap().ogrenci_no =
-                                        m.as_str().to_string();
-                                }
-                            }
+
+                    // OBS'ye SSO ile bağlan; öğrenci numarası ile girişte OBS
+                    // `sso_error=account` döndürürse doğrudan ad.soyad formunu dene.
+                    let mut obs_ok = self.ensure_obs_logged_in().await;
+                    if !obs_ok {
+                        if let Some((local, domain)) = Self::split_obs_credentials(&login_user) {
+                            obs_ok = self.login_obs_direct(local, password, &domain).await;
                         }
                     }
+                    if obs_ok {
+                        info!("[DEBİS+OBS] SSO ve OBS oturumu açıldı ({login_user})");
+                    } else {
+                        warn!("[DEBİS] Portal açıldı ancak OBS SSO eşleşmedi ({login_user}); yerel önbellek devrede");
+                    }
+
                     self.save_session();
-                    self.server_down.store(false, Ordering::Relaxed);
                     return true;
                 }
 
-                let doc = Html::parse_document(&post_text);
-                let alert_sel =
-                    Selector::parse(".alert-error, .feedback-error, .alert-danger, .alert")
-                        .unwrap();
-                let msg = doc
-                    .select(&alert_sel)
-                    .next()
-                    .map(|e| text_with_spaces(e))
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Giriş başarısız (Geçersiz kullanıcı adı/şifre).".into());
+                let msg = {
+                    let doc = Html::parse_document(&post_text);
+                    let alert_sel =
+                        Selector::parse(".alert-error, .feedback-error, .alert-danger, .alert")
+                            .unwrap();
+                    doc.select(&alert_sel)
+                        .next()
+                        .map(|e| text_with_spaces(e))
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| "Giriş başarısız (Geçersiz kullanıcı adı/şifre).".into())
+                };
                 *self.last_error.write().unwrap() = msg;
-                false
+                self.try_obs_direct_fallback(&login_user, password).await
             }
             Err(e) => {
+                self.mark_debis_down();
                 *self.last_error.write().unwrap() = format!("DEBİS giriş hatası: {e}");
-                false
+                self.try_obs_direct_fallback(&login_user, password).await
             }
+        }
+    }
+
+    async fn login_obs_direct(&self, mail_local: &str, password: &str, domain: &str) -> bool {
+        let _ = self.http.get(OBS_LOGIN_URL).send().await;
+        let Ok(res) = self
+            .http
+            .post(OBS_LOGIN_URL)
+            .header(reqwest::header::REFERER, OBS_LOGIN_URL)
+            .header(reqwest::header::ORIGIN, OBS_BASE_URL)
+            .form(&[
+                ("mail", mail_local),
+                ("pass", password),
+                ("mail_domain", domain),
+            ])
+            .send()
+            .await
+        else {
+            self.mark_obs_down();
+            return false;
+        };
+        let status = res.status();
+        let final_url = res.url().to_string();
+        let bytes = res.bytes().await.unwrap_or_default();
+        let text = decode_iso8859_9(&bytes);
+        if status.is_success()
+            && !final_url.contains("login.php")
+            && (text.contains("Genel Bilgiler") || text.contains("Ders Program"))
+        {
+            self.clear_obs_down();
+            self.parse_obs_profile(&text);
+            true
+        } else {
+            false
         }
     }
 
     pub async fn logout(&self) {
-        let _ = self
-            .http
-            .get("https://debis.deu.edu.tr/php_library/Cikis.php")
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await;
+        let _ = tokio::join!(
+            self.http
+                .get(LOGOUT_URL)
+                .timeout(Duration::from_secs(5))
+                .send(),
+            self.http
+                .get(OBS_LOGOUT_URL)
+                .timeout(Duration::from_secs(5))
+                .send(),
+        );
         self.jar.clear();
+        self.clear_debis_down();
+        self.clear_obs_down();
         *self.student_info.write().unwrap() = StudentInfo::default();
         *self.dashboard_html.write().unwrap() = None;
+        self.instructors_by_code.write().unwrap().clear();
+        self.exempt_codes.write().unwrap().clear();
+        self.exempt_names.write().unwrap().clear();
+        self.exempt_checked.store(false, Ordering::Relaxed);
         let _ = fs::remove_file(&self.session_file);
     }
 
-    pub async fn get_schedule(&self) -> Vec<ScheduleItem> {
-        let mut html = None;
-        if !self.server_down.load(Ordering::Relaxed) {
-            if let Ok(res) = self
+    pub async fn ensure_exempt_loaded(&self) {
+        if self.exempt_checked.load(Ordering::Relaxed)
+            || !self.exempt_codes.read().unwrap().is_empty()
+        {
+            return;
+        }
+        if !self.can_try_obs() || !self.ensure_obs_logged_in().await {
+            return;
+        }
+        let rows = self.fetch_aldigimdersler_rows().await;
+        if !rows.is_empty() {
+            let mut ex_c = self.exempt_codes.write().unwrap();
+            let mut ex_n = self.exempt_names.write().unwrap();
+            for r in &rows {
+                if tr_lower(&r.durum).contains("muaf") {
+                    if let Some(code) = extract_course_code(&r.ders_kodu) {
+                        ex_c.insert(code);
+                    }
+                    let norm = normalize_course_name(&r.ders_adi);
+                    if !norm.is_empty() {
+                        ex_n.insert(norm);
+                    }
+                }
+            }
+            self.exempt_checked.store(true, Ordering::Relaxed);
+            drop(ex_c);
+            drop(ex_n);
+            self.save_session();
+        }
+    }
+
+    pub fn is_course_exempt(&self, code: &str, title: &str) -> bool {
+        let ex_c = self.exempt_codes.read().unwrap();
+        let ex_n = self.exempt_names.read().unwrap();
+
+        if let Some(c) = extract_course_code(code).or_else(|| extract_course_code(title)) {
+            if ex_c.contains(&c) {
+                return true;
+            }
+            let compact = c.replace(' ', "");
+            if ex_c.iter().any(|x| x.replace(' ', "") == compact) {
+                return true;
+            }
+        }
+        let norm_title = normalize_course_name(title);
+        if !norm_title.is_empty() && ex_n.contains(&norm_title) {
+            return true;
+        }
+        // Yalnızca OBS'den henüz hiç muafiyet listesi okunamadıysa ve sahip
+        // fallback'i açıksa eski Yabancı Dil kuralına düş.
+        if ex_c.is_empty()
+            && ex_n.is_empty()
+            && self.allow_owner_fallback.load(Ordering::Relaxed)
+        {
+            let low = tr_lower(title);
+            return low.contains("yabanci dil") && !low.contains("mesleki");
+        }
+        false
+    }
+
+    async fn fetch_obs_schedule_html(&self) -> Option<String> {
+        if !self.ensure_obs_logged_in().await {
+            return None;
+        }
+        let res = self
+            .http
+            .get(OBS_SCHEDULE_URL)
+            .timeout(self.timeout)
+            .send()
+            .await
+            .ok()?;
+        let page_html = decode_iso8859_9(&res.bytes().await.ok()?);
+        let donem_options = parse_select_options(&page_html, "select#donem option");
+        if donem_options.is_empty() {
+            return None;
+        }
+
+        let now = Local::now();
+        let today = now.date_naive();
+        let target_date = match now.weekday() {
+            Weekday::Sat => today + chrono::Duration::days(2),
+            Weekday::Sun => today + chrono::Duration::days(1),
+            Weekday::Fri
+                if now.time()
+                    >= NaiveTime::from_hms_opt(17, 0, 0).unwrap_or(NaiveTime::MIN) =>
+            {
+                today + chrono::Duration::days(3)
+            }
+            _ => today,
+        };
+        #[derive(Deserialize)]
+        struct ObsOpt {
+            #[serde(rename = "optionValue", default)]
+            option_value: String,
+        }
+
+        // İlk geçiş: hedef tarih (hafta sonuysa gelecek Pazartesi) içeren haftayı bul.
+        let mut fallback_pair: Option<(String, String)> = None;
+        for (donem_val, _) in &donem_options {
+            let Ok(wres) = self
                 .http
-                .get(SCHEDULE_URL)
+                .post(OBS_SCHEDULE_AJAX_URL)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header(reqwest::header::REFERER, OBS_SCHEDULE_URL)
+                .header(reqwest::header::ORIGIN, OBS_BASE_URL)
+                .form(&[("islem", "haftalar"), ("donem", donem_val.as_str())])
                 .timeout(self.timeout)
                 .send()
                 .await
+            else {
+                continue;
+            };
+            let wtext = decode_iso8859_9(&wres.bytes().await.unwrap_or_default());
+            let Ok(weeks) = serde_json::from_str::<Vec<ObsOpt>>(&wtext) else {
+                continue;
+            };
+            let valid_weeks: Vec<String> = weeks
+                .into_iter()
+                .map(|w| w.option_value)
+                .filter(|v| !v.is_empty())
+                .collect();
+            if valid_weeks.is_empty() {
+                continue;
+            }
+            if fallback_pair.is_none() {
+                fallback_pair = Some((donem_val.clone(), valid_weeks[0].clone()));
+            }
+            if let Some(matched_idx) = valid_weeks
+                .iter()
+                .position(|w| week_contains_date(w, target_date))
             {
-                html = Some(res.text().await.unwrap_or_default());
+                let mut candidates = vec![valid_weeks[matched_idx].clone()];
+                if let Some(next_w) = valid_weeks.get(matched_idx + 1) {
+                    candidates.push(next_w.clone());
+                }
+                for cand in candidates {
+                    if let Some(hdp) = self.fetch_obs_hdp_html(donem_val, &cand).await {
+                        if !self.parse_schedule_html(&hdp).is_empty() {
+                            return Some(hdp);
+                        }
+                    }
+                }
             }
         }
-        self.schedule_from_response(html.as_deref())
+
+        if let Some((donem_val, week_val)) = fallback_pair {
+            return self.fetch_obs_hdp_html(&donem_val, &week_val).await;
+        }
+        None
+    }
+
+    async fn fetch_obs_hdp_html(&self, donem: &str, hafta: &str) -> Option<String> {
+        let res = self
+            .http
+            .post(OBS_SCHEDULE_AJAX_URL)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header(reqwest::header::REFERER, OBS_SCHEDULE_URL)
+            .header(reqwest::header::ORIGIN, OBS_BASE_URL)
+            .form(&[("islem", "hdp"), ("donem", donem), ("hafta", hafta)])
+            .timeout(self.timeout)
+            .send()
+            .await
+            .ok()?;
+        let bytes = res.bytes().await.ok()?;
+        Some(decode_iso8859_9(&bytes))
+    }
+
+    pub async fn get_schedule(&self) -> Vec<ScheduleItem> {
+        let html = if self.can_try_obs() {
+            self.fetch_obs_schedule_html().await
+        } else {
+            None
+        };
+        let mut items = self.schedule_from_response(html.as_deref());
+        self.ensure_exempt_loaded().await;
+        let inst_map = self.instructors_by_code.read().unwrap();
+        for item in &mut items {
+            let code_opt = extract_course_code(&item.ders_adi);
+            if let Some(code) = &code_opt {
+                if item.ogretim_elemani.is_empty() {
+                    if let Some(inst) = inst_map.get(code) {
+                        item.ogretim_elemani = inst.clone();
+                    }
+                }
+            }
+            if self.is_course_exempt(code_opt.as_deref().unwrap_or(""), &item.ders_adi) {
+                item.devam_durumu = Some("MUAF".to_string());
+            }
+        }
+        items
     }
 
     fn schedule_from_response(&self, html: Option<&str>) -> Vec<ScheduleItem> {
@@ -463,7 +963,10 @@ impl DebisClient {
             }
         }
         // Expired DEBİS sessions often return a successful HTTP login page.
-        // A 200 response without a timetable must also use the local copy.
+        // Yalnızca çıkış yapılmamış sahip oturumunda yerel dersprogram.html yedeği kullanılır.
+        if !self.allow_owner_fallback.load(Ordering::Relaxed) {
+            return Vec::new();
+        }
         let schedule = fs::read_to_string(&self.fallback_file)
             .map(|html| self.parse_schedule_html(&html))
             .unwrap_or_default();
@@ -478,6 +981,9 @@ impl DebisClient {
         let table_sel = Selector::parse("table").unwrap();
         let row_sel = Selector::parse("tr").unwrap();
         let cell_sel = Selector::parse("td, th").unwrap();
+        let obs_card_sel = Selector::parse("div.elevation-1").unwrap();
+        let obs_badge_sel = Selector::parse("div.badge").unwrap();
+        let obs_loc_sel = Selector::parse("div.text-xs").unwrap();
 
         for table in doc.select(&table_sel) {
             let rows: Vec<_> = table.select(&row_sel).collect();
@@ -541,6 +1047,60 @@ impl DebisClient {
                         .find(|(i, _)| *i == idx)
                         .map(|(_, name)| name.to_string())
                         .unwrap_or_else(|| format!("Gün {idx}"));
+
+                    // Yeni OBS ders kutucuğu formatı (.elevation-1 + .badge + .text-xs)
+                    let obs_cards: Vec<_> = cell.select(&obs_card_sel).collect();
+                    if !obs_cards.is_empty() {
+                        for card in obs_cards {
+                            let badge_lines = card
+                                .select(&obs_badge_sel)
+                                .next()
+                                .map(stripped_strings)
+                                .unwrap_or_default();
+                            let course_name = badge_lines
+                                .first()
+                                .cloned()
+                                .unwrap_or_else(|| text_with_spaces(card));
+                            let sube_line = badge_lines.get(1).cloned().unwrap_or_default();
+                            let tip = {
+                                let low = tr_lower(&sube_line);
+                                if low.contains("teo") {
+                                    Some("Teorik".to_string())
+                                } else if low.contains("uyg") {
+                                    Some("Uygulamalı".to_string())
+                                } else {
+                                    None
+                                }
+                            };
+                            let location = card
+                                .select(&obs_loc_sel)
+                                .next()
+                                .map(text_with_spaces)
+                                .unwrap_or_default();
+                            let inst = extract_course_code(&course_name)
+                                .and_then(|c| self.instructors_by_code.read().unwrap().get(&c).cloned())
+                                .unwrap_or_default();
+
+                            out.push(ScheduleItem {
+                                gun: day_name.clone(),
+                                saat_baslangic: start.clone(),
+                                saat_bitis: end.clone(),
+                                icon: match_course_icon(&course_name).to_string(),
+                                ders_adi: course_name,
+                                ogretim_elemani: inst,
+                                derslik: location,
+                                sube: if sube_line.is_empty() {
+                                    None
+                                } else {
+                                    Some(sube_line)
+                                },
+                                tip,
+                                devam_durumu: Some("ZORUNLU".to_string()),
+                            });
+                        }
+                        continue;
+                    }
+
                     let lines = stripped_strings(*cell);
 
                     let mut course_name = String::new();
@@ -652,59 +1212,179 @@ impl DebisClient {
     }
 
     pub async fn get_grades(&self) -> Vec<GradeDetail> {
-        let Ok(res) = self.http.get(GRADES_OLD_URL).send().await else { return Vec::new(); };
-        let text = String::from_utf8_lossy(&res.bytes().await.unwrap_or_default()).into_owned();
-        let periods = {
-        let doc = Html::parse_document(&text);
-        let selector = Selector::parse("select[name=ogretim_donemi_id] option").unwrap();
-        let periods: Vec<(String, String)> = doc.select(&selector).filter_map(|o| {
-            let value = o.value().attr("value")?;
-            if value.is_empty() { return None; }
-            Some((value.to_string(), text_with_spaces(o)))
-        }).collect();
-        periods
+        if !self.can_try_obs() || !self.ensure_obs_logged_in().await {
+            return Vec::new();
+        }
+        let Ok(res) = self
+            .http
+            .get(OBS_GRADES_URL)
+            .timeout(self.timeout)
+            .send()
+            .await
+        else {
+            return Vec::new();
         };
+        let page_html = decode_iso8859_9(&res.bytes().await.unwrap_or_default());
+        let periods = parse_select_options(&page_html, "select#donem option");
+        if periods.is_empty() {
+            return Vec::new();
+        }
+
+        // Aldığım Dersler tablosu geçmiş dönem notlarını ve muaf harf notlarını tek istekte sağlar.
+        let aldigim_rows = self.fetch_aldigimdersler_rows().await;
+        let active_label = periods[0].1.clone();
+        let active_period = periods[0].0.clone();
+
+        #[derive(Deserialize)]
+        struct ObsOpt {
+            #[serde(rename = "optionValue", default)]
+            option_value: String,
+            #[serde(rename = "optionDisplay", default)]
+            option_display: String,
+        }
+
         let mut grades = Vec::new();
-        for (index, (period, label)) in periods.iter().enumerate() {
-            let Ok(res) = self.http.post(GRADES_OLD_URL).form(&[("ogretim_donemi_id", period.as_str())]).send().await else { continue; };
-            let html = String::from_utf8_lossy(&res.bytes().await.unwrap_or_default()).into_owned();
-            for (value, title) in parse_grade_options(&html) {
-                let Some((prefix, name)) = title.split_once(' ') else { continue; };
-                let Some((number, name)) = name.split_once(' ') else { continue; };
-                let code = format!("{prefix} {number}");
-                let fields: Vec<_> = value.split('_').collect();
-                let letter = fields.get(1).filter(|x| !x.is_empty()).map(|x| x.to_string());
-                let exempt = value.starts_with("M_");
-                let mut grade = GradeDetail {
-                    ders_kodu: code, ders_adi: name.to_string(),
-                    donem: if index == 0 { format!("{label} (Aktif)") } else { label.clone() },
-                    durum: if exempt { "Muaf".into() } else if letter.is_some() { "Tamamlandı".into() } else { "Alıyor".into() },
-                    harf_notu: letter, ..Default::default()
-                };
-                if index == 0 && !exempt {
-                    if let Ok(res) = self.http.post(GRADES_OLD_URL).form(&[("ogretim_donemi_id", period.as_str()), ("ders", value.as_str()), ("relative", "../../../"), ("ogrenci_no", self.student_info().ogrenci_no.as_str()), ("liste", "")]).send().await {
-                        for (kind, date, _, score) in parse_grade_rows(&String::from_utf8_lossy(&res.bytes().await.unwrap_or_default()).into_owned()) {
-                            if date.contains("İLAN EDİLMEMİŞ") || score.is_empty() { continue; }
-                            let kind = tr_lower(&kind);
-                            if kind.contains("arasinav") || kind.contains("ara sinav") { grade.arasinav = Some(score); }
-                            else if kind.contains("yariyiliçi") || kind.contains("yariyil içi") { grade.yariyilici = Some(score); }
-                            else if kind.contains("yariyilsonu sinav") { grade.final_ = Some(score); }
-                            else if kind.contains("bütünleme notu") { grade.butunleme = Some(score); }
-                        }
+        if let Ok(dg_res) = self
+            .http
+            .post(OBS_GRADES_AJAX_URL)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header(reqwest::header::REFERER, OBS_GRADES_URL)
+            .header(reqwest::header::ORIGIN, OBS_BASE_URL)
+            .form(&[("islem", "dersgetir"), ("donem", active_period.as_str())])
+            .timeout(self.timeout)
+            .send()
+            .await
+        {
+            let dg_text = decode_iso8859_9(&dg_res.bytes().await.unwrap_or_default());
+            if let Ok(courses) = serde_json::from_str::<Vec<ObsOpt>>(&dg_text) {
+                let mut set = tokio::task::JoinSet::new();
+                for (seq, c) in courses
+                    .into_iter()
+                    .filter(|c| !c.option_value.is_empty())
+                    .enumerate()
+                {
+                    let http = self.http.clone();
+                    let period = active_period.clone();
+                    let timeout = self.timeout;
+                    set.spawn(async move {
+                        let html = match http
+                            .post(OBS_GRADES_AJAX_URL)
+                            .header("X-Requested-With", "XMLHttpRequest")
+                            .header(reqwest::header::REFERER, OBS_GRADES_URL)
+                            .header(reqwest::header::ORIGIN, OBS_BASE_URL)
+                            .form(&[
+                                ("islem", "notgetir"),
+                                ("donem", period.as_str()),
+                                ("ders", c.option_value.as_str()),
+                            ])
+                            .timeout(timeout)
+                            .send()
+                            .await
+                        {
+                            Ok(r) => decode_iso8859_9(&r.bytes().await.unwrap_or_default()),
+                            Err(_) => String::new(),
+                        };
+                        (seq, c.option_display, html)
+                    });
+                }
+
+                let mut collected = Vec::new();
+                while let Some(joined) = set.join_next().await {
+                    if let Ok(item) = joined {
+                        collected.push(item);
                     }
                 }
-                grades.push(grade);
+                collected.sort_by_key(|(seq, _, _)| *seq);
+
+                let active_term = format!("{active_label} (Aktif)");
+                for (_, display_title, html) in collected {
+                    let (mut detail, inst) = parse_obs_notgetir_html(&display_title, &html, &active_term);
+                    if let Some(code) = extract_course_code(&detail.ders_kodu) {
+                        if let Some(inst_name) = inst {
+                            self.instructors_by_code
+                                .write()
+                                .unwrap()
+                                .insert(code.clone(), inst_name);
+                        }
+                        if tr_lower(&detail.durum).contains("muaf") {
+                            self.exempt_codes.write().unwrap().insert(code);
+                            let norm = normalize_course_name(&detail.ders_adi);
+                            if !norm.is_empty() {
+                                self.exempt_names.write().unwrap().insert(norm);
+                            }
+                        }
+                    }
+                    // Muaf derslerin harf notu aldigimdersler tablosunda yer alir.
+                    if detail.harf_notu.is_none() {
+                        if let Some(m) = aldigim_rows.iter().find(|r| {
+                            r.donem == active_label
+                                && extract_course_code(&r.ders_kodu) == extract_course_code(&detail.ders_kodu)
+                                && !r.notu.is_empty()
+                        }) {
+                            detail.harf_notu = Some(m.notu.clone());
+                            detail.icon = match_grade_icon(&m.notu).to_string();
+                        }
+                    }
+                    grades.push(detail);
+                }
             }
+        }
+
+        // Geçmiş dönem derslerini Aldığım Dersler tablosundan ekle (tekrar etmeyenleri).
+        for row in aldigim_rows {
+            if row.donem == active_label && tr_lower(&row.durum).contains("alıyor") {
+                continue;
+            }
+            let norm_code = extract_course_code(&row.ders_kodu);
+            let already_added = grades.iter().any(|g| {
+                g.donem.starts_with(&row.donem) && extract_course_code(&g.ders_kodu) == norm_code
+            });
+            if already_added {
+                continue;
+            }
+            let harf = if row.notu.is_empty() {
+                None
+            } else {
+                Some(row.notu.clone())
+            };
+            let clean_name = row
+                .ders_adi
+                .replace("(dbi)", "")
+                .replace("(DBI)", "")
+                .trim()
+                .to_string();
+            let icon = match_grade_icon(harf.as_deref().unwrap_or(&row.durum)).to_string();
+            grades.push(GradeDetail {
+                ders_kodu: row.ders_kodu,
+                ders_adi: clean_name,
+                durum: if row.durum.is_empty() {
+                    "Tamamlandı".into()
+                } else {
+                    row.durum
+                },
+                donem: row.donem,
+                harf_notu: harf,
+                icon,
+                ..Default::default()
+            });
         }
         grades
     }
 
     pub async fn get_cafeteria_menu(&self) -> CafeteriaMenu {
-        let Some(html) = self.ensure_dashboard().await else {
-            return CafeteriaMenu {
-                tarih: Local::now().format("%d.%m.%Y").to_string(),
-                ogeler: Vec::new(),
-            };
+        let today_str = Local::now().format("%d.%m.%Y").to_string();
+        let cached = self.ensure_dashboard().await;
+        let html = match cached {
+            Some(h) if h.contains(&today_str) => h,
+            _ => match self.fetch_fresh_dashboard().await {
+                Some(fresh) => fresh,
+                None => {
+                    return CafeteriaMenu {
+                        tarih: today_str,
+                        ogeler: Vec::new(),
+                    };
+                }
+            },
         };
         let doc = Html::parse_document(&html);
         let heading_sel = Selector::parse("h3, h4, h5, strong").unwrap();
@@ -739,12 +1419,7 @@ impl DebisClient {
             node = n.parent();
         }
         let card = card
-            .or_else(|| {
-                heading
-                    .parent()
-                    .and_then(scraper::ElementRef::wrap)
-                    .map(|e| e)
-            })
+            .or_else(|| heading.parent().and_then(scraper::ElementRef::wrap))
             .unwrap_or(heading);
 
         let raw_date = card
@@ -771,6 +1446,11 @@ impl DebisClient {
                     .replace_all(&dish, " ")
                     .trim()
                     .to_string();
+                let dish = if tr_lower(&dish).contains("dalgıç püre") || tr_lower(&dish).contains("dalgic pure") {
+                    "Dalyan Köfte / Püre".to_string()
+                } else {
+                    dish
+                };
                 if dish.chars().count() > 1 {
                     ogeler.push(DishItem {
                         icon: match_food_icon(&dish).to_string(),
@@ -784,123 +1464,128 @@ impl DebisClient {
         CafeteriaMenu { tarih, ogeler }
     }
 
+    async fn fetch_aldigimdersler_rows(&self) -> Vec<ObsCourseRow> {
+        let Ok(res) = self
+            .http
+            .get(OBS_COURSES_URL)
+            .timeout(self.timeout)
+            .send()
+            .await
+        else {
+            return Vec::new();
+        };
+        let final_url = res.url().to_string();
+        if final_url.contains("login.php") {
+            return Vec::new();
+        }
+        let html = decode_iso8859_9(&res.bytes().await.unwrap_or_default());
+        parse_aldigimdersler_rows(&html)
+    }
+
     pub async fn get_transcript_summary(&self) -> Option<TranscriptSummary> {
-        if self.server_down.load(Ordering::Relaxed) {
-            info!("DEBİS erişilemez: bilinen son transkript değerleri kullanılıyor.");
+        if !self.can_try_obs() {
+            if !self.allow_owner_fallback.load(Ordering::Relaxed) {
+                return None;
+            }
+            info!("OBS erişilemez: bilinen son transkript değerleri kullanılıyor.");
             return Some(TranscriptSummary {
                 gno: 3.70,
                 toplam_akts: 81,
                 toplam_kredi: 65,
             });
         }
-
-        let res = self
-            .http
-            .post(TRANSCRIPT_URL)
-            .header(reqwest::header::REFERER, TRANSCRIPT_REFERER)
-            .form(&[("SUBMIT", "TRANSCRIPT GOSTER")])
-            .timeout(self.timeout)
-            .send()
-            .await
-            .ok()?;
-        let bytes = res.bytes().await.ok()?;
-        if !bytes.starts_with(b"%PDF") {
-            warn!(
-                "Transkript yanıtı geçerli bir PDF değil ({} bayt).",
-                bytes.len()
-            );
+        if !self.ensure_obs_logged_in().await {
             return None;
         }
-        // pypdf akışının Rust karşılığı: belgeyi tamamen RAM'de çözüyoruz.
-        // PDF cozumleme CPU-yogun senkron istir: engelleme havuzuna
-        // (spawn_blocking) devredilir ki async calisma orduyu tikamasin;
-        // panik durumunda sadece bu gorev duser, surec devam eder.
-        let extracted = tokio::task::spawn_blocking(move || {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                pdf_extract::extract_text_from_mem(&bytes)
-            }))
-        })
-        .await;
-        let text = match extracted {
-            Ok(Ok(Ok(text))) => text,
-            Ok(Ok(Err(e))) => {
-                warn!("Transkript PDF metni çözülemedi: {e}");
-                return None;
-            }
-            Ok(Err(_)) => {
-                warn!("Transkript PDF çözümleyicisi panikledi; varsayılan değerler korunuyor.");
-                return None;
-            }
-            Err(_) => {
-                warn!("Transkript PDF görevi iptal edildi; varsayılan değerler korunuyor.");
-                return None;
-            }
-        };
-
-        // "Kümülatif Ortalaması <AKTS> <Kredi> <Kredi*Not> <GNO>" — son eşleşme kazanır.
-        let re_full = Regex::new(
-            r"(?i)K[üu]m[üu]latif\s*Ortalamas[ıi]\s+(\d+)\s+(\d+)\s+[\d\.]+\s+([\d\.]+)",
-        )
-        .ok()?;
-        let mut found: Option<(u32, u32, f64)> = None;
-        for c in re_full.captures_iter(&text) {
-            found = Some((
-                c[1].parse::<u32>().unwrap_or(0),
-                c[2].parse::<u32>().unwrap_or(0),
-                c[3].parse::<f64>().unwrap_or(0.0),
-            ));
-        }
-
-        if found.is_none() {
-            // Yedek desen: satırları bölünmüş PDF metninde sadece GNO'yu yakala.
-            if let Ok(re_loose) =
-                Regex::new(r"(?i)K[üu]m[üu]latif\s*Ortalamas[ıi][\s\S]{0,60}?(\d+[.,]\d{1,2})")
-            {
-                for c in re_loose.captures_iter(&text) {
-                    let v = c[1].replace(',', ".");
-                    if let Ok(gno) = v.parse::<f64>() {
-                        found = Some((0, 0, gno));
-                    }
-                }
-            }
-        }
-
-        match found {
-            Some((akts, kredi, gno)) => {
-                info!("Transkript analizi: GNO={gno:.2} | AKTS={akts} | Kredi={kredi}");
-                Some(TranscriptSummary {
-                    gno,
-                    toplam_akts: akts,
-                    toplam_kredi: kredi,
-                })
-            }
-            None => {
-                warn!("Transkript PDF'inde kümülatif ortalama satırı bulunamadı.");
-                None
-            }
-        }
+        let rows = self.fetch_aldigimdersler_rows().await;
+        let summary = compute_transcript_summary(&rows)?;
+        info!(
+            "OBS transkript analizi: GNO={:.2} | AKTS={} | Kredi={}",
+            summary.gno, summary.toplam_akts, summary.toplam_kredi
+        );
+        Some(summary)
     }
 
     /// Açılışta bağlantı havuzunu ısıtır: DNS + TCP + TLS el sıkışması
     /// kurulur, kimlik bilgisi hiçbir yere gönderilmez. İlk gerçek istek
     /// (login) böylece el sıkışma maliyeti ödemeden başlar.
     pub async fn prewarm(&self) {
-        match self
-            .http
-            .get("https://debis.deu.edu.tr/debis.php")
-            .timeout(Duration::from_secs(6))
-            .send()
-            .await
-        {
+        let (r_debis, r_obs) = tokio::join!(
+            self.http
+                .get("https://debis.deu.edu.tr/debis.php")
+                .timeout(Duration::from_secs(6))
+                .send(),
+            self.http
+                .get(OBS_LOGIN_URL)
+                .timeout(Duration::from_secs(6))
+                .send(),
+        );
+        match r_debis {
             Ok(r) => info!("[DEBİS] bağlantı ön-ısınması: HTTP {}", r.status()),
             Err(e) => warn!("[DEBİS] bağlantı ön-ısınması başarısız: {e}"),
+        }
+        if let Ok(r) = r_obs {
+            info!("[OBS] bağlantı ön-ısınması: HTTP {}", r.status());
         }
     }
 
     pub async fn ping_heartbeat(&self) -> bool {
-        if self.server_down.load(Ordering::Relaxed) {
-            return false;
-        }
+        let debis_alive = if self.can_try_debis() {
+            match self
+                .http
+                .get(KEEP_ALIVE_URL)
+                .timeout(Duration::from_secs(6))
+                .send()
+                .await
+            {
+                Ok(r) => {
+                    let u = r.url().as_str().to_string();
+                    let ok = r.status().is_success()
+                        && !u.contains("sso_login")
+                        && !u.contains("sso.deu.edu.tr");
+                    if r.status().is_success() {
+                        self.clear_debis_down();
+                    }
+                    ok
+                }
+                Err(_) => {
+                    self.mark_debis_down();
+                    false
+                }
+            }
+        } else {
+            false
+        };
+
+        let obs_alive = if self.can_try_obs() {
+            match self
+                .http
+                .get(OBS_PING_URL)
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+            {
+                Ok(r) => {
+                    let u = r.url().as_str().to_string();
+                    if r.status().is_success() {
+                        self.clear_obs_down();
+                    }
+                    r.status().is_success() && !u.contains("login.php")
+                }
+                Err(_) => {
+                    self.mark_obs_down();
+                    false
+                }
+            }
+        } else {
+            false
+        };
+
+        debis_alive || obs_alive
+    }
+
+    pub async fn probe_debis_health(&self) -> crate::clients::health::ProbeOutcome {
+        use crate::clients::health::{classify_reqwest_error, ErrorKind, ProbeOutcome};
         match self
             .http
             .get(KEEP_ALIVE_URL)
@@ -908,77 +1593,368 @@ impl DebisClient {
             .send()
             .await
         {
-            Ok(r) => r.status().is_success(),
-            Err(_) => false,
-        }
-    }
-}
-
-fn parse_grades_html(text: &str) -> Vec<GradeDetail> {
-    let doc = Html::parse_document(text);
-    let table_sel = Selector::parse("table").unwrap();
-    let row_sel = Selector::parse("tr").unwrap();
-    let cell_sel = Selector::parse("td, th").unwrap();
-    let code_re = Regex::new(r"([A-ZÇĞİÖŞÜ]{2,5}\s*\d{3,4})").unwrap();
-    let letter_re = Regex::new(r"^(AA|BA|BB|CB|CC|DC|DD|FD|FF|B|M|Y|D)\b").unwrap();
-    let mut grades = Vec::new();
-
-    for (t_idx, table) in doc.select(&table_sel).enumerate() {
-        let term = if t_idx == 0 {
-            "2026-2027 Güz (Aktif)"
-        } else {
-            "Geçmiş Dönemler / Muafiyet"
-        };
-        for row in table.select(&row_sel).skip(1) {
-            let cells: Vec<_> = row.select(&cell_sel).collect();
-            if cells.len() < 3 {
-                continue;
-            }
-            let raw_course = text_with_spaces(cells[0]);
-            let status_text = text_with_spaces(cells[2]);
-            let (code, name) = if let Some(c) = code_re.captures(&raw_course) {
-                let code = c[1].trim().to_string();
-                let name = raw_course.replacen(&code, "", 1).trim().to_string();
-                (code, name)
-            } else {
-                match raw_course.rsplit_once(' ') {
-                    Some((n, c)) => (c.to_string(), n.to_string()),
-                    None => (String::new(), raw_course.clone()),
-                }
-            };
-            let harf = letter_re.captures(&status_text).map(|c| c[1].to_string());
-            grades.push(GradeDetail {
-                ders_kodu: code,
-                ders_adi: name,
-                durum: if status_text.is_empty() {
-                    "Alıyor".into()
+            Ok(r) => {
+                let code = r.status().as_u16();
+                let u = r.url().as_str().to_string();
+                if r.status().is_server_error() {
+                    self.mark_debis_down();
+                    ProbeOutcome::Err(ErrorKind::Http5xx, Some(code), format!("DEBİS sunucu hatası (HTTP {code})"))
+                } else if u.contains("sso_login") || u.contains("sso.deu.edu.tr") {
+                    self.clear_debis_down();
+                    ProbeOutcome::AuthExpired(code, "DEBİS Keycloak oturumu düştü".into())
+                } else if r.status().is_success() {
+                    self.clear_debis_down();
+                    ProbeOutcome::Up(code)
                 } else {
-                    status_text.clone()
-                },
-                donem: term.to_string(),
-                icon: match_grade_icon(harf.as_deref().unwrap_or(&status_text)).to_string(),
-                harf_notu: harf,
-                ..Default::default()
-            });
+                    ProbeOutcome::Err(ErrorKind::Http4xx, Some(code), format!("DEBİS HTTP {code}"))
+                }
+            }
+            Err(e) => {
+                self.mark_debis_down();
+                let (kind, code, msg) = classify_reqwest_error(&e);
+                ProbeOutcome::Err(kind, code, msg)
+            }
         }
     }
-    grades
+
+    pub async fn probe_obs_health(&self) -> crate::clients::health::ProbeOutcome {
+        use crate::clients::health::{classify_reqwest_error, ErrorKind, ProbeOutcome};
+        match self
+            .http
+            .get(OBS_PING_URL)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        {
+            Ok(r) => {
+                let code = r.status().as_u16();
+                let u = r.url().as_str().to_string();
+                if r.status().is_server_error() {
+                    self.mark_obs_down();
+                    ProbeOutcome::Err(ErrorKind::Http5xx, Some(code), format!("OBS sunucu hatası (HTTP {code})"))
+                } else if u.contains("login.php") || u.contains("sso_login") || u.contains("sso.deu.edu.tr") {
+                    self.clear_obs_down();
+                    ProbeOutcome::AuthExpired(code, "OBS oturumu düştü".into())
+                } else if r.status().is_success() {
+                    self.clear_obs_down();
+                    ProbeOutcome::Up(code)
+                } else {
+                    ProbeOutcome::Err(ErrorKind::Http4xx, Some(code), format!("OBS HTTP {code}"))
+                }
+            }
+            Err(e) => {
+                self.mark_obs_down();
+                let (kind, code, msg) = classify_reqwest_error(&e);
+                ProbeOutcome::Err(kind, code, msg)
+            }
+        }
+    }
 }
 
-fn parse_grade_options(text: &str) -> Vec<(String, String)> {
-    let doc = Html::parse_document(text);
-    let sel_sel = Selector::parse("select[name=ders] option").unwrap();
-    doc.select(&sel_sel)
+#[derive(Debug, Clone)]
+struct ObsCourseRow {
+    donem: String,
+    ders_kodu: String,
+    ders_adi: String,
+    teo: u32,
+    uyg: u32,
+    akts: u32,
+    notu: String,
+    durum: String,
+}
+
+fn parse_select_options(html: &str, selector: &str) -> Vec<(String, String)> {
+    let doc = Html::parse_document(html);
+    let Ok(sel) = Selector::parse(selector) else {
+        return Vec::new();
+    };
+    doc.select(&sel)
         .filter_map(|opt| {
-            let value = opt.value().attr("value")?.to_string();
+            let value = opt.value().attr("value")?.trim().to_string();
             let label = text_with_spaces(opt);
-            if value.is_empty() || value == "0" || label.contains("Seçiniz") {
+            if value.is_empty() || value == "0" {
                 None
             } else {
                 Some((value, label))
             }
         })
         .collect()
+}
+
+fn week_contains_date(range_str: &str, target: NaiveDate) -> bool {
+    let Some((start_s, end_s)) = range_str.split_once('_') else {
+        return false;
+    };
+    let (Ok(start), Ok(end)) = (
+        NaiveDate::parse_from_str(start_s.trim(), "%d/%m/%Y"),
+        NaiveDate::parse_from_str(end_s.trim(), "%d/%m/%Y"),
+    ) else {
+        return false;
+    };
+    target >= start && target <= end
+}
+
+pub fn normalize_course_name(s: &str) -> String {
+    static RE_SUBE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"\s*\d+\.Sube.*$").unwrap());
+    static RE_DEPT: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"\([^)]*\)").unwrap());
+    static RE_CODE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"^[A-ZÇĞİÖŞÜa-zçğıöşü]{2,5}\s*\d{3,4}\s*[-:]?\s*").unwrap()
+    });
+    let s = RE_SUBE.replace_all(s, "");
+    let s = RE_DEPT.replace_all(&s, "");
+    let s = RE_CODE.replace(&s, "");
+    tr_lower(&s).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn extract_course_code(title: &str) -> Option<String> {
+    static RE_CODE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"([A-ZÇĞİÖŞÜ]{2,5})\s*(\d{3,4})").unwrap());
+    let c = RE_CODE.captures(title)?;
+    Some(format!("{} {}", &c[1], &c[2]))
+}
+
+fn split_obs_course_title(title: &str) -> (String, String) {
+    let clean = title.trim();
+    if let Some((prefix, rest)) = clean.split_once(' ') {
+        if let Some((num, name)) = rest.split_once(' ') {
+            if num.chars().all(|c| c.is_ascii_digit()) {
+                let name = name
+                    .replace("(dbi)", "")
+                    .replace("(DBI)", "")
+                    .trim()
+                    .to_string();
+                return (format!("{prefix} {num}"), name);
+            }
+        }
+    }
+    if let Some(code) = extract_course_code(clean) {
+        let name = clean.replacen(&code, "", 1).trim().to_string();
+        return (code, name);
+    }
+    (String::new(), clean.to_string())
+}
+
+fn parse_obs_notgetir_html(
+    display_title: &str,
+    html: &str,
+    term_label: &str,
+) -> (GradeDetail, Option<String>) {
+    let (mut code, mut name) = split_obs_course_title(display_title);
+    let doc = Html::parse_document(html);
+    let row_sel = Selector::parse("tr").unwrap();
+    let cell_sel = Selector::parse("td, th").unwrap();
+    let letter_re = Regex::new(r"^(AA|BA|BB|CB|CC|DC|DD|FD|FF|B|M|Y|D)\b").unwrap();
+
+    let mut instructor: Option<String> = None;
+    let mut raw_status = String::new();
+
+    for row in doc.select(&row_sel) {
+        let cells: Vec<String> = row.select(&cell_sel).map(text_with_spaces).collect();
+        if cells.len() == 2 {
+            let k = tr_lower(&cells[0]);
+            let v = cells[1].trim();
+            if v.is_empty() {
+                continue;
+            }
+            if k.contains("ders ad") && (code.is_empty() || name.is_empty()) {
+                let (c, n) = split_obs_course_title(v);
+                if code.is_empty() {
+                    code = c;
+                }
+                if name.is_empty() {
+                    name = n;
+                }
+            } else if k.contains("öğretim eleman") || k.contains("ogretim eleman") {
+                instructor = Some(v.to_string());
+            }
+        } else if cells.len() == 1 {
+            let td = row.select(&cell_sel).next();
+            let is_colspan5 = td.and_then(|e| e.value().attr("colspan")) == Some("5");
+            if is_colspan5 {
+                let val = cells[0].trim();
+                if !val.is_empty() && !val.starts_with('*') {
+                    raw_status = val.to_string();
+                }
+            }
+        }
+    }
+
+    let status_low = tr_lower(&raw_status);
+    let harf = letter_re
+        .captures(&raw_status.trim().to_uppercase())
+        .map(|c| c[1].to_string());
+    let durum = if status_low.contains("muaf") {
+        "Muaf".to_string()
+    } else if status_low.contains("alıyor") || status_low.contains("aliyor") || raw_status.is_empty() {
+        "Alıyor".to_string()
+    } else if harf.is_some() || status_low.contains("geç") || status_low.contains("kald") {
+        "Tamamlandı".to_string()
+    } else {
+        raw_status.clone()
+    };
+
+    let mut grade = GradeDetail {
+        ders_kodu: code,
+        ders_adi: name,
+        durum: durum.clone(),
+        donem: term_label.to_string(),
+        icon: match_grade_icon(harf.as_deref().unwrap_or(&durum)).to_string(),
+        harf_notu: harf,
+        ..Default::default()
+    };
+
+    if let Some(not_table) = doc
+        .select(&Selector::parse("table#ogrnottable").unwrap())
+        .next()
+    {
+        for (kind, date, class_avg, score) in parse_grade_rows(&not_table.html()) {
+            if date.contains("İLAN EDİLMEMİŞ") || score.is_empty() {
+                continue;
+            }
+            let kind_l = tr_lower(&kind);
+            let meta_key = if kind_l.contains("arasinav")
+                || kind_l.contains("ara sinav")
+                || kind_l.contains("ara sınav")
+                || kind_l.contains("vize")
+            {
+                grade.arasinav = Some(score);
+                Some("arasinav")
+            } else if kind_l.contains("yariyiliçi")
+                || kind_l.contains("yariyil içi")
+                || kind_l.contains("yarıyıl içi")
+            {
+                grade.yariyilici = Some(score);
+                Some("yariyilici")
+            } else if kind_l.contains("yariyilsonu")
+                || kind_l.contains("yarıyıl sonu")
+                || kind_l.contains("final")
+            {
+                grade.final_ = Some(score);
+                Some("final")
+            } else if kind_l.contains("bütünleme") || kind_l.contains("butunleme") {
+                grade.butunleme = Some(score);
+                Some("butunleme")
+            } else {
+                None
+            };
+            if let Some(key) = meta_key {
+                let sinif_ort = clean_exam_stat(&class_avg);
+                let ilan_tarihi = clean_exam_date(&date);
+                if sinif_ort.is_some() || ilan_tarihi.is_some() {
+                    grade.exam_meta.insert(
+                        key.to_string(),
+                        ExamMeta {
+                            sinif_ort,
+                            ilan_tarihi,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    (grade, instructor)
+}
+
+fn clean_exam_stat(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.is_empty()
+        || matches!(t, "-" | "--" | "—")
+        || !t.chars().any(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(t.to_string())
+}
+
+fn clean_exam_date(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.is_empty()
+        || matches!(t, "-" | "--" | "—")
+        || tr_lower(t).contains("ilan edilmemiş")
+        || !t.chars().any(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(t.to_string())
+}
+
+fn parse_aldigimdersler_rows(html: &str) -> Vec<ObsCourseRow> {
+    let doc = Html::parse_document(html);
+    let table_sel = Selector::parse("table#dersler tbody tr").unwrap();
+    let td_sel = Selector::parse("td").unwrap();
+    let mut out = Vec::new();
+    for tr in doc.select(&table_sel) {
+        let tds: Vec<String> = tr.select(&td_sel).map(text_with_spaces).collect();
+        if tds.len() < 9 {
+            continue;
+        }
+        out.push(ObsCourseRow {
+            donem: tds[0].clone(),
+            ders_kodu: tds[1].clone(),
+            ders_adi: tds[2].clone(),
+            teo: tds[4].parse::<u32>().unwrap_or(0),
+            uyg: tds[5].parse::<u32>().unwrap_or(0),
+            akts: tds[6].parse::<u32>().unwrap_or(0),
+            notu: tds[7].trim().to_uppercase(),
+            durum: tds[8].clone(),
+        });
+    }
+    out
+}
+
+fn grade_point(letter: &str) -> Option<f64> {
+    match letter.trim().to_uppercase().as_str() {
+        "AA" => Some(4.0),
+        "BA" => Some(3.5),
+        "BB" => Some(3.0),
+        "CB" => Some(2.5),
+        "CC" => Some(2.0),
+        "DC" => Some(1.5),
+        "DD" => Some(1.0),
+        "FD" => Some(0.5),
+        "FF" => Some(0.0),
+        _ => None,
+    }
+}
+
+fn compute_transcript_summary(rows: &[ObsCourseRow]) -> Option<TranscriptSummary> {
+    if rows.is_empty() {
+        return None;
+    }
+    let mut total_akts = 0u32;
+    let mut total_kredi = 0u32;
+    let mut gpa_kredi = 0u32;
+    let mut gpa_points = 0.0f64;
+
+    for row in rows {
+        let kredi = row.teo + row.uyg;
+        if let Some(pts) = grade_point(&row.notu) {
+            total_akts += row.akts;
+            total_kredi += kredi;
+            gpa_kredi += kredi;
+            gpa_points += (kredi as f64) * pts;
+        } else if matches!(row.notu.as_str(), "B" | "G" | "M") {
+            total_akts += row.akts;
+            total_kredi += kredi;
+        }
+    }
+
+    if total_akts == 0 && gpa_kredi == 0 {
+        return None;
+    }
+    let gno = if gpa_kredi > 0 {
+        ((gpa_points / (gpa_kredi as f64)) * 100.0).round() / 100.0
+    } else {
+        0.0
+    };
+    Some(TranscriptSummary {
+        gno,
+        toplam_akts: total_akts,
+        toplam_kredi: total_kredi,
+    })
 }
 
 fn parse_grade_rows(text: &str) -> Vec<(String, String, String, String)> {
@@ -1231,5 +2207,86 @@ mod schedule_tests {
         let items = client.schedule_from_response(Some(html));
         assert_eq!(items.len(), 1);
         assert!(items[0].ders_adi.contains("TEST 101"));
+    }
+
+    #[test]
+    fn obs_schedule_and_grades_parse_cleanly() {
+        let dir = std::env::temp_dir().join(format!("ayna-obs-{}", uuid::Uuid::new_v4()));
+        let cfg = AppConfig { data_dir: dir, ..AppConfig::from_env() };
+        let client = DebisClient::new(&cfg);
+        let hdp = r##"
+        <table><thead><tr>
+            <th>Saat / Gün</th><th>Pazartesi</th><th>Salı</th><th>Çarşamba</th><th>Perşembe</th><th>Cuma</th><th>Cumartesi</th>
+        </tr></thead><tbody><tr>
+            <td><b>08:30 - 09:15</b></td><td></td><td></td>
+            <td><a href="#"><div class="p-2 rounded elevation-1 text-white bg-info">
+                <div class="font-weight-bold small">İİBF<br/>YBS</div>
+                <div class="badge badge-light text-dark my-1">BDE 1001 Beden Eğitimi I<br/>1.Şube Teo.</div>
+                <div class="text-xs">Spor Salonu-Z-05-Spor Sahası</div>
+            </div></a></td>
+            <td></td><td></td><td></td>
+        </tr></tbody></table>"##;
+        let items = client.parse_schedule_html(hdp);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].gun, "Çarşamba");
+        assert_eq!(items[0].saat_baslangic, "08:30");
+        assert_eq!(items[0].saat_bitis, "09:15");
+        assert_eq!(items[0].ders_adi, "BDE 1001 Beden Eğitimi I");
+        assert_eq!(items[0].derslik, "Spor Salonu-Z-05-Spor Sahası");
+        assert_eq!(items[0].tip.as_deref(), Some("Teorik"));
+
+        let not_html = r#"
+        <table class='table table-bordered'>
+            <tr><td><b>Ders Adı</b></td><td>YBS 3023 BİLİŞİM SİSTEMLERİ ANALİZİ</td></tr>
+            <tr><td><b>Öğretim Elemanı</b></td><td>PROF.DR. ALİ VELİ</td></tr>
+        </table>
+        <table id='ogrnottable'><tbody>
+            <tr><td>Ara Sınav</td><td>10/11/2026</td><td>65</td><td>65</td><td>85</td></tr>
+        </tbody></table>
+        <table class='table'><tr><td colspan='5'><b>ALIYOR</b></td></tr></table>"#;
+        let (grade, inst) = parse_obs_notgetir_html("YBS 3023 BİLİŞİM SİSTEMLERİ ANALİZİ", not_html, "2026-2027 Güz (Aktif)");
+        assert_eq!(grade.ders_kodu, "YBS 3023");
+        assert_eq!(grade.durum, "Alıyor");
+        assert_eq!(grade.arasinav.as_deref(), Some("85"));
+        let meta = grade.exam_meta.get("arasinav").expect("exam_meta arasinav");
+        assert_eq!(meta.sinif_ort.as_deref(), Some("65"));
+        assert_eq!(meta.ilan_tarihi.as_deref(), Some("10/11/2026"));
+        assert_eq!(inst.as_deref(), Some("PROF.DR. ALİ VELİ"));
+
+        let iso_bytes = [0xD0, 0xDD, 0xDE, 0xF0, 0xFD, 0xFE];
+        assert_eq!(decode_iso8859_9(&iso_bytes), "ĞİŞğış");
+        assert!(week_contains_date("09/11/2026_15/11/2026", NaiveDate::from_ymd_opt(2026, 11, 15).unwrap()));
+    }
+
+    #[test]
+    fn debis_and_obs_down_flags_are_independent_and_obs_splits_email() {
+        let dir = std::env::temp_dir().join(format!("ayna-down-{}", uuid::Uuid::new_v4()));
+        let cfg = AppConfig { data_dir: dir, ..AppConfig::from_env() };
+        let client = DebisClient::new(&cfg);
+
+        assert!(!client.is_debis_down());
+        assert!(!client.is_obs_down());
+        assert!(!client.is_server_down());
+
+        client.mark_debis_down();
+        assert!(client.is_debis_down());
+        assert!(!client.is_obs_down());
+        assert!(!client.can_try_debis());
+        assert!(client.can_try_obs());
+        assert!(!client.is_server_down());
+
+        client.mark_obs_down();
+        assert!(client.is_obs_down());
+        assert!(client.is_server_down());
+
+        client.clear_obs_down();
+        assert!(!client.is_server_down());
+        assert!(client.can_try_obs());
+
+        assert_eq!(
+            DebisClient::split_obs_credentials("ad.soyad@ogr.deu.edu.tr"),
+            Some(("ad.soyad", "@ogr.deu.edu.tr".to_string()))
+        );
+        assert_eq!(DebisClient::split_obs_credentials("2024000001@ogr.deu.edu.tr"), None);
     }
 }

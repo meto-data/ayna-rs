@@ -32,7 +32,7 @@
 .deu-sensor-main {
 	display: flex;
 	align-items: baseline;
-	gap: 2px;
+	gap: 6px;
 	line-height: 1;
 }
 
@@ -41,6 +41,19 @@
 	font-weight: 300;
 	letter-spacing: -0.5px;
 	font-variant-numeric: tabular-nums;
+}
+
+.deu-sensor-sep {
+	font-size: 1rem;
+	opacity: 0.45;
+}
+
+.deu-sensor-hum {
+	font-size: 1.15rem;
+	font-weight: 300;
+	letter-spacing: -0.3px;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.9;
 }
 
 .deu-sensor-unit {

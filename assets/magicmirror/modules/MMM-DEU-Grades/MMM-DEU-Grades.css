@@ -151,17 +151,45 @@
 	line-height: 1.2;
 }
 
+.deu-grades-course-row.is-new {
+	border-bottom-color: rgba(255, 255, 255, 0.24);
+}
+
 .deu-course-info {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	max-width: 72%;
+	max-width: 68%;
+}
+
+.deu-course-meta-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
 }
 
 .deu-course-code {
 	font-size: 0.65rem;
 	font-variant-numeric: tabular-nums;
 	opacity: 0.6;
+}
+
+.deu-course-new-badge {
+	font-size: 0.54rem;
+	font-weight: 700;
+	letter-spacing: 0.6px;
+	padding: 1px 4px;
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.92);
+	color: #000000;
+	line-height: 1.1;
+}
+
+.deu-course-date {
+	font-size: 0.60rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.52;
 }
 
 .deu-course-title {
@@ -172,8 +200,22 @@
 
 .deu-course-eval {
 	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 2px;
+}
+
+.deu-course-eval-top {
+	display: flex;
 	align-items: center;
 	gap: 6px;
+}
+
+.deu-course-avg {
+	font-size: 0.62rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.62;
+	white-space: nowrap;
 }
 
 .deu-course-badge {

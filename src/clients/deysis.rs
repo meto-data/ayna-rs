@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use chrono::Local;
 use serde_json::{json, Value};
 
-use super::http::PersistentJar;
+use super::http::{add_deu_tls_roots, PersistentJar};
 use crate::config::AppConfig;
 
 const BASE_URL: &str = "https://deysis.deu.edu.tr";
@@ -24,23 +24,25 @@ pub struct DeysisBridge {
     attendance_file: PathBuf,
     last_attempt: Mutex<Option<Instant>>,
     last_sync: RwLock<String>,
+    allow_owner_fallback: AtomicBool,
 }
 
 impl DeysisBridge {
     pub fn new(cfg: &AppConfig) -> Self {
         let jar = Arc::new(PersistentJar::new());
-        let base = reqwest::Client::builder()
+        let base = add_deu_tls_roots(reqwest::Client::builder())
             .cookie_provider(jar.clone())
             .redirect(reqwest::redirect::Policy::limited(10))
             .timeout(Duration::from_secs(10))
             .build()
             .expect("DEYSİS client");
-        let no_redirect = reqwest::Client::builder()
+        let no_redirect = add_deu_tls_roots(reqwest::Client::builder())
             .cookie_provider(jar.clone())
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(10))
             .build()
             .expect("DEYSİS redirect client");
+        let allow_owner_fallback = !cfg.data_path(".owner_fallback_disabled").exists();
         Self {
             base_url: BASE_URL.to_string(),
             jar,
@@ -52,7 +54,12 @@ impl DeysisBridge {
             attendance_file: cfg.data_path(".attendance.json"),
             last_attempt: Mutex::new(None),
             last_sync: RwLock::new(String::new()),
+            allow_owner_fallback: AtomicBool::new(allow_owner_fallback),
         }
+    }
+
+    pub fn set_allow_owner_fallback(&self, allow: bool) {
+        self.allow_owner_fallback.store(allow, Ordering::Relaxed);
     }
 
     pub fn is_logged_in(&self) -> bool {
@@ -63,6 +70,17 @@ impl DeysisBridge {
     /// Bekleniyor" pathway'i yeniden seçilebilir hale gelir.
     pub fn mark_logged_out(&self) {
         self.is_logged_in.store(false, Ordering::Relaxed);
+    }
+
+    /// Çıkış / hesap değişiminde tüm DEYSİS oturum ve yerel yoklama izlerini siler.
+    pub fn clear_all(&self) {
+        self.is_logged_in.store(false, Ordering::Relaxed);
+        self.jar.clear();
+        *self.user_info.write().unwrap() = None;
+        *self.last_attempt.lock().unwrap() = None;
+        *self.last_sync.write().unwrap() = String::new();
+        let _ = fs::remove_file(&self.session_file);
+        let _ = fs::remove_file(&self.attendance_file);
     }
 
     fn headers(&self) -> reqwest::header::HeaderMap {
@@ -129,16 +147,54 @@ impl DeysisBridge {
         false
     }
 
+    pub async fn probe_health(&self) -> crate::clients::health::ProbeOutcome {
+        use crate::clients::health::{classify_reqwest_error, ErrorKind, ProbeOutcome};
+        match self
+            .http
+            .get(format!("{}/api/User", self.base_url))
+            .headers(self.headers())
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        {
+            Ok(r) => {
+                let code = r.status().as_u16();
+                if r.status().is_server_error() {
+                    ProbeOutcome::Err(ErrorKind::Http5xx, Some(code), format!("DEYSİS sunucu hatası (HTTP {code})"))
+                } else if code == 401 || code == 403 {
+                    ProbeOutcome::AuthExpired(code, "DEYSİS oturumu düştü".into())
+                } else if r.status().is_success() {
+                    let body = r.json::<Value>().await.ok();
+                    if body
+                        .as_ref()
+                        .and_then(|v| v.get("sonuc"))
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                    {
+                        ProbeOutcome::Up(code)
+                    } else {
+                        ProbeOutcome::AuthExpired(code, "DEYSİS oturumu geçersiz".into())
+                    }
+                } else {
+                    ProbeOutcome::Err(ErrorKind::Http4xx, Some(code), format!("DEYSİS HTTP {code}"))
+                }
+            }
+            Err(e) => {
+                let (kind, code, msg) = classify_reqwest_error(&e);
+                ProbeOutcome::Err(kind, code, msg)
+            }
+        }
+    }
+
     fn save_session(&self) {
         let payload = json!({
             "cookies": self.jar.flat(),
             "user_info": self.user_info.read().unwrap().clone(),
         });
-        if let Some(parent) = self.session_file.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
         if let Ok(bytes) = serde_json::to_vec_pretty(&payload) {
-            let _ = fs::write(&self.session_file, bytes);
+            if let Err(e) = crate::clients::http::write_secret_atomic(&self.session_file, &bytes) {
+                tracing::warn!("[DEYSİS] oturum kaydedilemedi: {e}");
+            }
         }
     }
 
@@ -220,7 +276,10 @@ impl DeysisBridge {
             return false;
         };
         if !location.contains("code=") {
-            tracing::warn!("[DEYSİS] SSO kod vermedi (redirect: {})", &location[..location.len().min(80)]);
+            tracing::warn!(
+                "[DEYSİS] SSO kod vermedi (redirect: {})",
+                crate::clients::http::truncate_utf8(location, 80)
+            );
             return false;
         }
         let Ok(loc_url) = url::Url::parse(location) else {
@@ -236,7 +295,10 @@ impl DeysisBridge {
             }
         }
         let (Some(code), Some(state)) = (code, state) else {
-            tracing::warn!("[DEYSİS] SSO redirectinde code/state eksik (location: {})", &location[..location.len().min(100)]);
+            tracing::warn!(
+                "[DEYSİS] SSO redirectinde code/state eksik (location: {})",
+                crate::clients::http::truncate_utf8(location, 100)
+            );
             return false;
         };
 
@@ -276,7 +338,7 @@ impl DeysisBridge {
                 Err(_) => {
                     tracing::warn!(
                         "[DEYSİS] KeycloakAuth yanıtı JSON değil (HTTP {token_status}, url: {token_url}) gövde: {}",
-                        &t[..t.len().min(160)]
+                        crate::clients::http::truncate_utf8(&t, 160)
                     );
                     return false;
                 }
@@ -513,10 +575,11 @@ impl DeysisBridge {
     pub fn get_local_attendance(&self, course_query: &str) -> Option<Value> {
         let mut data = BTreeMap::new();
         let mut found = None;
-        for path in [
-            self.attendance_file.clone(),
-            PathBuf::from("/mnt/Mythos/_projeler/deu-IoT/.attendance.json"),
-        ] {
+        let mut paths = vec![self.attendance_file.clone()];
+        if self.allow_owner_fallback.load(Ordering::Relaxed) {
+            paths.push(PathBuf::from("/mnt/Mythos/_projeler/deu-IoT/.attendance.json"));
+        }
+        for path in paths {
             if let Ok(text) = fs::read_to_string(&path) {
                 if let Ok(v) = serde_json::from_str::<BTreeMap<String, Value>>(&text) {
                     if !v.is_empty() {
