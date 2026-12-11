@@ -1,134 +1,139 @@
 # DEÜ IoT Akıllı Ayna — Rust Backend
 
-Orijinal `deu-IoT` projesindeki **FastAPI köprüsü + Node MagicMirror sunucusu** ikilisinin
-tek bir Rust binary'ye indirgenmiş hâli. Orijinal projeye **dokunmaz**; `assets/` altındaki
-kendi MagicMirror kopyasından (`assets/magicmirror`) ve kendi veri klasöründen (`data/`) çalışır.
-MagicMirror varlıkları `assets/` altında tutulur; özel DEÜ modülleri Rust
-köprüsüyle birlikte geliştirilir.
+Dokuz Eylül Üniversitesi (DEÜ) akıllı ayna projesi için geliştirilmiş; köprü (bridge) API'sini, MagicMirror sunucusunu ve servis entegrasyonlarını tek bir Rust binary'sinde birleştiren hafif ve yüksek performanslı arka uç.
 
-## Betikler
+Harici Python/FastAPI ve Node.js süreçlerine ihtiyaç duymadan `assets/` altındaki MagicMirror istemcisini sunar, veri kalıcılığını `data/` dizininde yönetir ve düşük bellek tüketimiyle gömülü sistemlerde kararlı çalışır.
 
-| Betik | Görev |
-|---|---|
-| `./baslat.sh` | **Üretim**: eski süreçleri temizler, gerekirse release derler, `setsid nohup` ile arka plana alır, sağlık kontrolü yapar ve **WebKit tabanlı ayna-kiosk'u tam ekran açar** (ESC ile kapanır). |
-| `./run.sh` | **Geliştirme**: `cargo run` ile ön planda çalıştırır. |
-| `./durdur.sh` | Rust binary + cloudflared + olası Node kalıntılarını durdurur. |
+---
 
-Loglar: `/tmp/deu_iot.log` (baslat) — izlemek için `tail -f /tmp/deu_iot.log`.
+## Özellikler
 
-### Ortam değişkenleri
+- **Tek Binary Mimarisi:** REST/WebSocket köprüsü, statik dosya sunucusu ve Socket.IO motoru tek süreçte çalışır.
+- **DEÜ Servis Entegrasyonları:**
+  - **DEBİS:** Ders programı, notlar, yemekhane menüsü, duyurular ve transkript PDF'inden RAM içi GNO/AKTS/kredi ayrıştırma.
+  - **Sakai:** Ödevler ve ders duyuruları.
+  - **DEYSİS:** Devamsızlık takibi (Keycloak kimlik doğrulaması ve yerel önbellek desteği).
+  - **Diğer:** İİBF haberleri, hava durumu, yol durumu ve yerel takvim (`calendar.ics`).
+- **Mobil Kontrol ve Kurulum Paneli:** `/setup` arayüzü, QR kod üretimi ve WebSocket üzerinden anlık güncelleme.
+- **Otomatik Tünel Yönetimi:** `cloudflared` üzerinden dış ağ erişimi; bağlantı koptuğunda otomatik yenileme ve QR kod güncellemesi.
+- **Hafif Kiosk İstemcisi:** Chromium gerektirmeyen, WebKitGTK tabanlı tam ekran ayna görüntüleyici (`ayna-kiosk`).
+
+---
+
+## Mimari
+
+### Bileşenler ve Erişim Noktaları
+
+| Bileşen | Varsayılan Port | Görev |
+|---|---|---|
+| **Köprü (Bridge)** | `5050` | Mobil kurulum paneli (`/setup`), REST API (`/api/*`), WebSocket (`/ws`), QR ve oturum yönetimi |
+| **Ayna Sunucusu (Mirror)** | `8080` | MagicMirror web istemcisi, `/config` uç noktası ve Socket.IO polling motoru |
+| **Cloudflare Tüneli** | Köprü servisini (`127.0.0.1:5050`) dış ağa açar ve erişim URL'sini QR koduna işler |
+
+**Erişim Adresleri:**
+- **Ayna Ekranı:** `http://localhost:8080`
+- **Yerel Mobil Panel:** `http://<yerel-ip>:5050/setup?token=<token>`
+- **Uzak Erişim (Tünel):** `https://<alt-alan>.trycloudflare.com/setup?token=<token>`
+
+### Dizin Yapısı
+
+```text
+src/
+├── main.rs           # Uygulama girişi, HTTP/WS sunucuları ve periyodik senkronizasyon döngüsü
+├── bridge/           # Köprü katmanı: REST/WS sunucusu, kimlik doğrulama ve Cloudflare tüneli
+├── mirror/           # Ayna katmanı: statik sunucu, config.js yükleyici ve Engine.IO/Socket.IO motoru
+├── clients/          # Harici servis istemcileri (DEBİS, Sakai, DEYSİS, İİBF, sınavlar, hava durumu vb.)
+├── settings.rs       # Atomik ayar yönetimi (mirror_settings.json)
+└── state.rs          # Paylaşılan uygulama durumu ve yayın kanalları
+```
+
+---
+
+## Gereksinimler
+
+- **Derleme:** Rust (Cargo), `gcc`, `pkg-config`
+- **Kiosk (İsteğe bağlı):** `gtk+-3.0`, `webkit2gtk-4.1`
+- **Uzak Erişim (İsteğe bağlı):** `cloudflared`
+
+> **Not:** Düşük RAM'li cihazlarda (ör. Raspberry Pi) derleme sırasında bellek taşmasını önlemek için paralel iş parçacığı sayısının sınırlandırılması önerilir (`cargo build --release -j2`).
+
+---
+
+## Kullanım
+
+Proje kök dizinindeki yardımcı betikler ile çalıştırma ve yönetim işlemleri gerçekleştirilebilir:
+
+| Betik | Mod | Açıklama |
+|---|---|---|
+| `./baslat.sh` | Üretim | Eski süreçleri temizler, gerekirse release derlemesi yapar, servisi arka planda başlatır, sağlık kontrolü yapar ve `ayna-kiosk` penceresini tam ekran açar. |
+| `./run.sh` | Geliştirme | Uygulamayı `cargo run` ile ön planda başlatır. |
+| `./durdur.sh` | — | Çalışan arka uç, `cloudflared` ve kiosk süreçlerini sonlandırır. |
+
+Üretim modu logları `/tmp/deu_iot.log` dosyasına yazılır:
+
+```bash
+tail -f /tmp/deu_iot.log
+```
+
+---
+
+## Yapılandırma (Ortam Değişkenleri)
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
-| `DEU_TUNNEL` | `1` | `0` yapılırsa cloudflared hiç başlamaz, yalnızca LAN URL |
-| `DEU_BRIDGE_PORT` / `DEU_MIRROR_PORT` | `5050` / `8080` | bağlantı noktaları |
-| `DEU_BRIDGE_BIND` / `DEU_MIRROR_BIND` | `0.0.0.0` | dinleme adresleri |
-| `DEU_DATA_DIR` | `<kök>/data` | oturum/ayar dosyaları |
-| `DEU_ASSETS_DIR` | `<kök>/assets` | `magicmirror` + `bridge` varlıkları |
-| `DEU_CLOUDFLARED` | `cloudflared` | cloudflared binary yolu |
-| `DEU_KIOSK` | `1` | `0` yapılırsa kiosk açılmaz; varsayılan WebKit tabanlı `ayna-kiosk` tam ekran açılır |
-| `CARGO_TARGET_DIR` | `~/.Deve/cargo-targets/deu-iot-rs` | derleme çıktı dizini (diskte tek kopya) |
-| `RUST_LOG` | `info,deu_iot=debug,html5ever=error` | log filtresi |
+| `DEU_TUNNEL` | `1` | `0` yapıldığında Cloudflare tüneli başlatılmaz, yalnızca LAN üzerinden erişilir. |
+| `DEU_BRIDGE_PORT` | `5050` | Köprü sunucusunun dinleyeceği port. |
+| `DEU_MIRROR_PORT` | `8080` | Ayna sunucusunun dinleyeceği port. |
+| `DEU_BRIDGE_BIND` | `0.0.0.0` | Köprü sunucusu dinleme adresi. |
+| `DEU_MIRROR_BIND` | `0.0.0.0` | Ayna sunucusu dinleme adresi. |
+| `DEU_DATA_DIR` | `<proje-kökü>/data` | Oturum ve ayar dosyalarının tutulacağı dizin. |
+| `DEU_ASSETS_DIR` | `<proje-kökü>/assets` | MagicMirror ve köprü ön yüz varlıklarının dizini. |
+| `DEU_CLOUDFLARED` | `cloudflared` | `cloudflared` ikili dosyasının yolu. |
+| `DEU_KIOSK` | `1` | `0` yapıldığında kiosk arayüzü otomatik başlatılmaz. |
+| `RUST_LOG` | `info,deu_iot=debug,html5ever=error` | Log seviyesi ve modül filtresi. |
 
-## Ne yapıyor?
+---
 
-| Bileşen | Port | Görev |
-|---|---|---|
-| **Köprü (bridge)** | 5050 | Mobil kurulum/panel sayfası (`/setup`), REST API (`/api/*`), WebSocket (`/ws`), QR, DEBİS/Sakai oturumları |
-| **Ayna sunucusu (mirror)** | 8080 | MagicMirror web istemcisi (statik dosyalar + `/config` + Socket.IO polling motoru) |
-| **Cloudflare tüneli** | — | `cloudflared tunnel --url http://127.0.0.1:5050`; URL'yi bulup QR'ya işler, koptuğunda kendini yeniler |
+## Kiosk Modu (`ayna-kiosk`)
 
-Konuşturulan DEÜ servisleri: **DEBİS** (ders programı, notlar, transkript PDF → GNO,
-yemekhane, duyurular), **Sakai** (ödevler, ders iletileri), **DEYSİS** (devam durumu),
-**IIBF** (haberler), hava durumu/yol durumu ve yerel takvim (`calendar.ics`).
+`tools/ayna-kiosk.c`, tam bir tarayıcı (Chromium/Electron) çalıştırmadan sistemdeki WebKitGTK motorunu kullanarak MagicMirror arayüzünü tam ekran görüntüler.
 
-İstemci adresleri:
-
-- Ayna ekranı → `http://localhost:8080`
-- Yerel mobil kurulum → `http://<ip>:5050/setup?token=...` (QR'ya işlenir)
-- Dış ağ → `https://....trycloudflare.com/setup?token=...` (tünel açıkken; her yeniden
-  başlatmeda quick-tunnel URL'si değişir, QR kendini tazeler)
-
-## Mimari (kısa)
-
-```
-src/
-├── main.rs           # giriş: iki axum sunucusu + 2 dk'lık heartbeat döngüsü
-├── bridge/           # köprü: server (REST/WS), auth (DEBİS+Sakai+DEYSİS), tunnel (cloudflared)
-├── mirror/           # ayna: server (statik + /config), config (config.js yükleyici),
-│                     #        socketio (Engine.IO/Socket.IO polling motoru)
-├── clients/          # DEÜ servis istemcileri: debis, sakai, deysis, iibf, exams, weather, ...
-├── settings.rs       # mirror_settings.json yükle/yama/kaydet (atomik yazma)
-└── state.rs          # paylaşılan AppState (ayarlar, tünel, yayın kanalı)
-```
-
-Önemli noktalar:
-
-- `scraper`/`ElementRef` **Sendç olmadığından**, HTML çözümlemeleri `await` atlamadan önce
-  sahipli veriye dönüştürülür; olmayan `Html` değerleri `drop` edilir.
-- Transkript PDF'i `pdf-extract` ile **tamamen RAM'de** çözülür; `Kümülatif Ortalaması`
-  satırından GNO/AKTS/kredi okunur (orijinal pypdf akışının birebir karşılığı).
-- Socket.IO yalnızca polling modunda (`upgrades: []`) çalışır; MagicMirror istemcisi ile uyumlu.
-- `activePage` yüklemede 1..5 aralığına kelepçelenir; favicon `/favicon.ico` 204 döner
-  (orijinaldeki konsol 404 gürültüsü giderildi).
-
-## Geri alma / sürüm güvenliği
-
-Proje bir **git deposudur**:
+### Derleme ve Manuel Çalıştırma
 
 ```bash
-git log --oneline          # ne yapıldığını gör
-git diff                   # çalışma ağacı farkı
-git checkout -- <dosya>    # yanlış değişikliği geri al
-```
-
-`data/` ve `assets/magicmirror/node_modules/` `.gitignore`'dadır; oturum bilgileri ve
-devasa `node_modules` depoya girmez.
-
-## ayna-kiosk — Chromium'suz tam ekran ayna
-
-Bu klasörün var olma sebebi: aynayı **Google Chrome/Chromium çalıştırmadan** göstermek.
-`tools/ayna-kiosk.c` (~60 satır C), sistemde zaten kurulu **WebKitGTK** (Safari motoru)
-ile MagicMirror istemcisini tam ekran açar:
-
-```bash
-# elle derleme (baslat.sh zaten gerekirse derler)
+# Manuel derleme (baslat.sh ihtiyaç halinde otomatik derler)
 gcc tools/ayna-kiosk.c -o tools/ayna-kiosk -Wall \
     $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1)
 
-# elle açma
-tools/ayna-kiosk                       # varsayılan: http://127.0.0.1:8080/
-tools/ayna-kiosk http://192.168.1.102:8080/
-ESC                                    # kapat
-AYNA_KIOSK_DEBUG=1 tools/ayna-kiosk    # geliştirici özellikleri açılır
+# Çalıştırma
+tools/ayna-kiosk                         # Varsayılan: http://127.0.0.1:8080/
+tools/ayna-kiosk http://<ip-adresi>:8080/
+
+# Geliştirici araçları etkinleştirilerek çalıştırma
+AYNA_KIOSK_DEBUG=1 tools/ayna-kiosk
 ```
 
-Özellikler: sağ tık menüsü kapalı, konsol mesajları stdout'a döker (`/tmp/ayna_kiosk.log`),
-Hyprland/Wayland'da eşleme sonrası fullscreen'i kendi garantiler.
+- **Çıkış:** `ESC` tuşu ile kapatılır.
+- **Özellikler:** Bağlam (sağ tık) menüsü devre dışıdır, tarayıcı konsol çıktıları standart çıktıya yönlendirilir ve Wayland/Hyprland ortamlarında pencere eşlemesi sonrası tam ekran modunu korur.
 
-**WPE + cog denemesi hakkında dürüst not:** orijinal hedef WPE WebKit + cog idi; Arch'ın
-WebKit 2.54'ü cog'un kullandığı eski `WebKitWebViewBackend` API'sini kaldırdığı için cog
-derlenemedi (eski WebKit'i sıfırdan derlemek saatler sürer). WebKitGTK aynı WebKit motorunu
-GTK kabuğuyla sunar; kiosk süreç ağırlığı ~450-500 MB'dır (Chromium kiosk tipik 500-800 MB).
-Asıl RAM kazancı bu projenin arka ucundadır (Python+Node ~200 MB → tek Rust binary ~30 MB).
+---
 
-## Bilinen sınırlar (dürüst liste)
+## Testler ve Durum Geçişleri
 
-- Socket.IO WebSocket yükseltmesi kapalıdır; ilk bağlantı polling süresi kadar gecikebilir.
-- `config.js` yapılandırılmış JSON5 tarayıcısıyla okunur; orijinaldeki fonksiyon içeren
-  dinamik yapılandırmalar desteklenmez.
-- Node `node_helper` süreçleri yoktur; yerine gömülü Rust istemcileri çalışır.
-- DEYSİS canlı girişi Keycloak akışına bağlıdır; başarısız olursa yerel
-  `data/.attendance.json` kalışı kullanılır (orijinal de benzer davranır).
-- Bu makine gibi dar RAM'li sistemlerde `cargo build -j2` önerilir; tam paralıl derleme
-  bellek baskını büyütür.
+Oturum, tünel, navigasyon ve önbellek durum makinelerinin ayrıntılı dokümantasyonu için [docs/state-machines.md](docs/state-machines.md) dosyasına bakabilirsiniz.
 
-## Durum geçişleri ve doğrulama
+Test paketini çalıştırmak için:
 
-Oturum, tünel, navigasyon, önbellek ve arayüz geçişlerinin kaynak haritası ve
-uyumluluk kuralları: [docs/state-machines.md](docs/state-machines.md).
-
-```sh
+```bash
 cargo test --locked -j 2
 node --test tests/auth-transitions.cjs
 ```
+
+---
+
+## Bilinen Kısıtlamalar
+
+- **Socket.IO Taşıma Katmanı:** WebSocket yükseltmesi (`upgrades`) kapalıdır; sunucu-istemci iletişimi MagicMirror ile uyumlu HTTP long-polling üzerinden yürütülür.
+- **`config.js` Ayrıştırma:** MagicMirror yapılandırması yapılandırılmış bir JSON5 ayrıştırıcısı ile okunur; JavaScript fonksiyonları içeren dinamik yapılandırmalar desteklenmez.
+- **Node Helper Desteği:** Harici Node.js `node_helper` süreçleri çalıştırılmaz; tüm veri sağlayıcıları doğrudan Rust istemcileri üzerinden gömülü olarak çalışır.
+- **DEYSİS Çevrimdışı Davranışı:** DEYSİS canlı oturumu Keycloak kimlik doğrulama akışına bağlıdır; bağlantı veya giriş başarısız olursa yerel `data/.attendance.json` önbelleği kullanılır.
