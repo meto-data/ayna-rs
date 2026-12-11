@@ -6,6 +6,22 @@ Harici Python/FastAPI ve Node.js süreçlerine ihtiyaç duymadan `assets/` altı
 
 ---
 
+## Ekran görüntüleri
+
+Yeşil temada günlük bakış, haftalık ders programı ve akademik notlar. Görseller örnek verilerle hazırlanmıştır.
+
+### Günlük bakış
+
+![Ayna ekranında günlük bakış](docs/screenshots/gunluk-bakis.png)
+
+### Haftalık ders programı
+
+![Ayna ekranında haftalık ders programı](docs/screenshots/ders-programi.png)
+
+### Akademik notlar
+
+![Ayna ekranında akademik notlar](docs/screenshots/akademik-notlar.png)
+
 ## Özellikler
 
 - **Tek Binary Mimarisi:** REST/WebSocket köprüsü, statik dosya sunucusu ve Socket.IO motoru tek süreçte çalışır.
