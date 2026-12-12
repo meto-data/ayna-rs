@@ -1075,7 +1075,14 @@ body.orientation-9-16 #deu-sticky-overlay {
 body.mirror-sleeping {
   opacity: 0 !important;
   pointer-events: none !important;
-  transition: opacity 0.45s ease;
+  visibility: hidden !important;
+  transition: opacity 0.45s ease, visibility 0s 0.45s;
+}
+
+body.mirror-sleeping *,
+body.mirror-sleeping *::before,
+body.mirror-sleeping *::after {
+  animation-play-state: paused !important;
 }
 
 /* Misafir Gizlilik Modu */

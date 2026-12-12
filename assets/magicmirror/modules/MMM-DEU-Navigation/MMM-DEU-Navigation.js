@@ -387,6 +387,7 @@ Module.register("MMM-DEU-Navigation", {
 		// 2. Ekran Uyku / Karartma
 		if (typeof settings.sleeping === "boolean") {
 			document.body.classList.toggle("mirror-sleeping", settings.sleeping);
+			this.syncLandscape?.();
 		}
 
 		// 3. Misafir / Gizlilik Modu
@@ -400,7 +401,7 @@ Module.register("MMM-DEU-Navigation", {
 			if (this._lastBrightness !== bVal) {
 				this._lastBrightness = bVal;
 				document.documentElement.style.setProperty("--mm-brightness", bVal);
-				document.body.style.filter = bVal >= 0.999 ? "" : `brightness(${bVal})`;
+				document.body.style.opacity = bVal >= 0.999 ? "" : String(bVal);
 			}
 		}
 
@@ -1216,20 +1217,17 @@ Module.register("MMM-DEU-Navigation", {
 			}
 		};
 
-		// Geçiş akıcılığı: dalga silüeti çok yavaş hareket eder — 10 FPS
-		// görsel olarak birebir aynıdır; 60 FPS isteyen kanvas WebKitGTK'nın
-		// yazılım_renderer'ında sayfa geçişlerini kastırıyordu.
-		let lastDraw = 0;
-		const FRAME_BUDGET = 500; // ms (~2 FPS)
-
-		const animate = (now) => {
-			requestAnimationFrame(animate);
-			// Sayfa geçiş penceresinde kanvas susar (Navigation ayarlar).
+		let timer = null;
+		let frame = null;
+		const paused = () => document.hidden || document.body.classList.contains("mirror-sleeping");
+		const draw = (now) => {
+			frame = null;
+			if (paused()) return;
+			timer = setTimeout(() => {
+				timer = null;
+				this.syncLandscape();
+			}, 500);
 			if (this.canvasHoldUntil && Date.now() < this.canvasHoldUntil) return;
-			if (now - lastDraw < FRAME_BUDGET) return;
-			lastDraw = now;
-			// Ekran uyku modundaysa çizmeye gerek yok.
-			if (document.body.classList.contains("mirror-sleeping")) return;
 			if (!width || !height) resize();
 			const t = now / 1000;
 			ctx.clearRect(0, 0, width, height);
@@ -1249,7 +1247,17 @@ Module.register("MMM-DEU-Navigation", {
 
 		resize();
 		window.addEventListener("resize", resize, { passive: true });
-		requestAnimationFrame(animate);
+		this.syncLandscape = () => {
+			if (paused()) {
+				clearTimeout(timer);
+				if (frame !== null) cancelAnimationFrame(frame);
+				timer = frame = null;
+			} else if (timer === null && frame === null) {
+				frame = requestAnimationFrame(draw);
+			}
+		};
+		document.addEventListener("visibilitychange", this.syncLandscape);
+		this.syncLandscape();
 	},
 
 	/**
