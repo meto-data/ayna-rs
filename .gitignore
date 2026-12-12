@@ -9,3 +9,5 @@ assets/magicmirror/node_modules/
 .env
 .DS_Store
 sensors/rust/target/
+/tools/ayna-standby
+/sensors/__pycache__/

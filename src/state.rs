@@ -57,9 +57,10 @@ pub struct SensorLogStore {
 pub struct AppState {
     pub cfg: AppConfig,
     pub settings: Arc<RwLock<Value>>,
+    pub sleeping: tokio::sync::watch::Sender<bool>,
+    pub refresh_lock: tokio::sync::Mutex<()>,
     /// Ayarlar oku-değiştir-yaz döngüsünü serileştirir: WS sayfa değişimi ile
     /// REST yaması eşzamanlı gelirse son yazan kazanmaz, ikisi de korunur.
-    pub refresh_lock: tokio::sync::Mutex<()>,
     pub settings_write: std::sync::Mutex<()>,
     pub auth: Arc<AuthService>,
     pub tunnel: RwLock<TunnelInfo>,
@@ -103,6 +104,7 @@ impl AppState {
         Arc::new(Self {
             cfg,
             settings,
+            sleeping: tokio::sync::watch::channel(false).0,
             refresh_lock: tokio::sync::Mutex::new(()),
             settings_write: std::sync::Mutex::new(()),
             auth,
@@ -290,7 +292,14 @@ impl AppState {
     }
 
     pub fn set_settings(&self, value: Value) {
+        if value["sleeping"].as_bool() != Some(*self.sleeping.borrow()) { self.snapshot.invalidate(); }
+        let next = value["sleeping"].as_bool().unwrap_or(false);
         *self.settings.write().unwrap() = value;
+        self.sleeping.send_if_modified(|old| {
+            let changed = *old != next;
+            *old = next;
+            changed
+        });
     }
 
     pub fn local_url(&self) -> String {

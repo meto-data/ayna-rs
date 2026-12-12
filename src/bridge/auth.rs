@@ -1608,7 +1608,6 @@ impl AuthService {
         };
         let now_epoch = now_epoch();
         let mut upcoming = Vec::new();
-        let mut past = Vec::new();
         let mut has_urgent = false;
 
         for a in raw_asns {
@@ -1622,7 +1621,8 @@ impl AuthService {
                 .cloned()
                 .unwrap_or_else(|| "Sakai LMS".into());
             let is_future = a.due_epoch >= now_epoch || a.due_epoch == 0;
-            let (status_tr, badge_class) = if is_future {
+            if !is_future { continue; }
+            let (status_tr, badge_class) = {
                 if a.is_submitted {
                     ("Teslim Edildi", "submitted")
                 } else if a.status == "OPEN" {
@@ -1636,10 +1636,6 @@ impl AuthService {
                 } else {
                     ("Kapalı", "closed")
                 }
-            } else if a.is_submitted {
-                ("[Geçmiş] Teslim Edildi", "past-submitted")
-            } else {
-                ("[Geçmiş] Süresi Doldu", "past-expired")
             };
 
             let item = json!({
@@ -1653,11 +1649,7 @@ impl AuthService {
                 "due_epoch": a.due_epoch,
                 "is_past": !is_future,
             });
-            if is_future {
-                upcoming.push(item);
-            } else {
-                past.push(item);
-            }
+            upcoming.push(item);
         }
 
         upcoming.sort_by(|a, b| {
@@ -1683,7 +1675,7 @@ impl AuthService {
                 ea.cmp(&eb)
             })
         });
-        past.sort_by_key(|x| std::cmp::Reverse(x["due_epoch"].as_i64().unwrap_or(0)));
+
 
         let max_limit = 20;
         // Süresi dolmuş ödevler "Yaklaşan Ödevler" listesine ASLA eklenmez.
@@ -1923,7 +1915,11 @@ impl AuthService {
                                 }
                             };
                             items.push(json!({
-                                "id": short_uuid().chars().take(8).collect::<String>(),
+                                "id": a["id"].as_str().map(str::to_owned).unwrap_or_else(|| {
+                                    use sha2::{Digest, Sha256};
+                                    let key = format!("{}|{}|{}|{}", c.id, creator, raw_date, title);
+                                    hex::encode(&Sha256::digest(key.as_bytes())[..12])
+                                }),
                                 "type": "DUYURU",
                                 "site_id": c.id.clone(),
                                 "course_code": c.course_code.clone(),

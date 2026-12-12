@@ -42,30 +42,7 @@ if [[ ! -x "$BIN" || "${1:-}" == "--build" ]]; then
     (cd "$PROJECT_DIR" && CARGO_TARGET_DIR="$TARGET_DIR" nice -n 19 cargo build --locked --release --jobs 2)
 fi
 
-bash "$PROJECT_DIR/durdur.sh"
-trap 'bash "$PROJECT_DIR/durdur.sh"' ERR
-echo "[deu-iot] Köprü (5050) ve MagicMirror host (8080) başlatılıyor..."
-setsid nohup "$BIN" > /tmp/deu_iot.log 2>&1 &
-BRIDGE_PID=$!
-echo "✓ Başlatıldı (PID: $BRIDGE_PID), log: /tmp/deu_iot.log"
-
-# Sağlık kontrolü (/healthz: hafif ve yetkisiz sağlık ucu)
-BRIDGE_READY=0
-for i in $(seq 1 20); do
-    kill -0 "$BRIDGE_PID"
-    if curl -fsS -m 2 "http://127.0.0.1:${DEU_BRIDGE_PORT:-5050}/healthz" >/dev/null 2>&1; then
-        echo "✓ Köprü hazır."
-        BRIDGE_READY=1
-        break
-    fi
-    sleep 1
-done
-if [[ "$BRIDGE_READY" != "1" ]]; then
-    echo "✗ Köprü 20 saniye içinde yanıt vermedi! Log: /tmp/deu_iot.log" >&2
-    bash "$PROJECT_DIR/durdur.sh"
-    exit 1
-fi
-
+unset AYNA_MANAGED_KIOSK
 # Kiosk: WebKit tabanlı ayna-kiosk (Chromium yok, ESC ile kapanır)
 if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
     KIOSK_BIN="$PROJECT_DIR/tools/ayna-kiosk"
@@ -102,6 +79,45 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
                 echo "[deu-iot] X11 oturumu algılandı: DISPLAY=$DISPLAY${XAUTHORITY:+ XAUTHORITY=$XAUTHORITY}"
             fi
         fi
+        if [[ "${DEU_DEEP_SLEEP_SECS:-0}" != 0 ]]; then
+            if ! [[ "$DEU_DEEP_SLEEP_SECS" =~ ^[1-9][0-9]{0,4}$ ]] || ((DEU_DEEP_SLEEP_SECS > 86400)); then
+                echo "DEU_DEEP_SLEEP_SECS 0–86400 arasında olmalı." >&2
+                exit 2
+            fi
+            if [[ ! -x "$PROJECT_DIR/tools/ayna-standby" || "$PROJECT_DIR/tools/ayna-standby.rs" -nt "$PROJECT_DIR/tools/ayna-standby" ]]; then
+                rustc --edition=2021 -O "$PROJECT_DIR/tools/ayna-standby.rs" -o "$PROJECT_DIR/tools/ayna-standby"
+            fi
+            export AYNA_MANAGED_KIOSK="$PROJECT_DIR/tools"
+        fi
+    fi
+fi
+
+bash "$PROJECT_DIR/durdur.sh"
+trap 'bash "$PROJECT_DIR/durdur.sh"' ERR
+echo "[deu-iot] Köprü (5050) ve MagicMirror host (8080) başlatılıyor..."
+setsid nohup "$BIN" > /tmp/deu_iot.log 2>&1 &
+BRIDGE_PID=$!
+echo "✓ Başlatıldı (PID: $BRIDGE_PID), log: /tmp/deu_iot.log"
+
+# Sağlık kontrolü (/healthz: hafif ve yetkisiz sağlık ucu)
+BRIDGE_READY=0
+for i in $(seq 1 20); do
+    kill -0 "$BRIDGE_PID"
+    if curl -fsS -m 2 "http://127.0.0.1:${DEU_BRIDGE_PORT:-5050}/healthz" >/dev/null 2>&1; then
+        echo "✓ Köprü hazır."
+        BRIDGE_READY=1
+        break
+    fi
+    sleep 1
+done
+if [[ "$BRIDGE_READY" != "1" ]]; then
+    echo "✗ Köprü 20 saniye içinde yanıt vermedi! Log: /tmp/deu_iot.log" >&2
+    bash "$PROJECT_DIR/durdur.sh"
+    exit 1
+fi
+
+if [[ "${DEU_KIOSK:-1}" == "1" && -z "${AYNA_MANAGED_KIOSK:-}" ]]; then
+    if [[ -x "$KIOSK_BIN" ]]; then
         MIRROR_URL="http://127.0.0.1:${DEU_MIRROR_PORT:-8080}/"
         echo "[deu-iot] Ayna kiosku açılıyor: $MIRROR_URL"
         setsid nohup "$KIOSK_BIN" "$MIRROR_URL" >/tmp/ayna_kiosk.log 2>&1 &

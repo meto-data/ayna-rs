@@ -16,7 +16,7 @@ for proc in /proc/[0-9]*; do
     [[ -r "$proc/cmdline" ]] || continue
     mapfile -d '' -t args < "$proc/cmdline" 2>/dev/null || continue
     case "${args[0]:-}" in
-        "$TARGET_DIR/release/deu-iot"|"$SCRIPT_DIR/target/release/deu-iot"|"$SCRIPT_DIR/tools/ayna-kiosk"|"$SCRIPT_DIR/sensors/rust/target/release/r_"*)
+        "$TARGET_DIR/release/deu-iot"|"$SCRIPT_DIR/target/release/deu-iot"|"$SCRIPT_DIR/tools/ayna-kiosk"|"$SCRIPT_DIR/tools/ayna-standby"|"$SCRIPT_DIR/sensors/rust/target/release/r_"*)
             pids+=("${proc##*/}") ;;
         python3|*/python3)
             [[ "${args[1]:-}" == -u && "${args[2]:-}" == "$SCRIPT_DIR/sensors/"*.py ]] && pids+=("${proc##*/}") ;;

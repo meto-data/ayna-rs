@@ -354,6 +354,9 @@ pub async fn api_preview_snapshot(
         )
             .into_response();
     }
+    if *state.sleeping.borrow() {
+        return StatusCode::NO_CONTENT.into_response();
+    }
     let width = q
         .get("w")
         .and_then(|v| v.parse::<u32>().ok())

@@ -3,6 +3,7 @@ mod clients;
 mod config;
 mod mirror;
 mod settings;
+mod power;
 mod state;
 
 use std::time::Duration;
@@ -138,7 +139,7 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(async move {
             tracing::info!("[Sakai-Oturum] otomatik oturum izleyici aktif (60 sn teyit)");
             if state.auth.is_authenticated() && state.auth.sakai.read_creds().is_some() {
-                if !state.auth.sakai.session_alive().await
+                if state.auth.sakai.session_expired().await
                     && state.auth.sakai.relogin_from_creds().await
                 {
                     state.auth.invalidate_data_caches();
@@ -149,7 +150,7 @@ async fn main() -> anyhow::Result<()> {
                 if !state.auth.is_authenticated() || state.auth.sakai.read_creds().is_none() {
                     continue;
                 }
-                if !state.auth.sakai.session_alive().await {
+                if state.auth.sakai.session_expired().await {
                     tracing::warn!("[Sakai-Oturum] oturum bayatladı; yeniden giriş deneniyor");
                     if state.auth.sakai.relogin_from_creds().await {
                         state.auth.invalidate_data_caches();
@@ -195,6 +196,7 @@ async fn main() -> anyhow::Result<()> {
     info!("Bridge listening on http://{bridge_addr}");
     info!("MagicMirror host listening on http://{mirror_addr}");
 
+    power::start(state.sleeping.subscribe(), state.cfg.mirror_port);
     let bridge_task = tokio::spawn(async move {
         if let Err(e) = axum::serve(
             bridge_listener,

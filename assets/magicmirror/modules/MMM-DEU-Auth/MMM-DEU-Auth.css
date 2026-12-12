@@ -68,7 +68,7 @@
   border-radius: 50%;
   background: var(--color-text-bright);
   margin-right: 6px;
-  animation: deuDotPulse 1.6s infinite ease-in-out;
+  animation: deuDotPulse 1.6s 1 ease-in-out;
 }
 
 @keyframes deuDotPulse {

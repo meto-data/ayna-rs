@@ -277,33 +277,21 @@ impl SakaiClient {
         let _ = fs::remove_file(&self.session_file);
     }
 
-    /// Oturum gerçekten canlı mı? site.json koleksiyonu dolu dönüyorsa evet.
-    pub async fn session_alive(&self) -> bool {
-        let Ok(res) = self
-            .http
-            .get(format!("{BASE_URL}/direct/site.json"))
-            .timeout(self.timeout)
-            .send()
-            .await
-        else {
-            return false;
-        };
-        if !res.status().is_success() {
-            return false;
+    pub async fn session_expired(&self) -> bool {
+        let Ok(res) = self.http.get(format!("{BASE_URL}/direct/site.json"))
+            .timeout(self.timeout).send().await else { return false; };
+        if res.status() == reqwest::StatusCode::UNAUTHORIZED || res.url().path().ends_with("/xlogin") {
+            return true;
         }
-        let Ok(body) = res.text().await else {
-            return false;
-        };
-        match serde_json::from_str::<Value>(&body) {
-            Ok(v) => {
-                let n = v
-                    .get("site_collection")
-                    .and_then(Value::as_array)
-                    .map_or(0, |a| a.len());
-                n > 0
-            }
-            Err(_) => false,
-        }
+        if !res.status().is_success() { return false; }
+        let Ok(body) = res.json::<Value>().await else { return false; };
+        if !body["site_collection"].as_array().is_some_and(Vec::is_empty) { return false; }
+        let Ok(portal) = self.http.get(format!("{BASE_URL}/portal"))
+            .timeout(self.timeout).send().await else { return false; };
+        if !portal.status().is_success() { return false; }
+        let html = portal.text().await.unwrap_or_default();
+        html.contains("is-logged-out") || html.contains("\"loggedIn\": false")
+            || html.contains("\"loggedIn\":false")
     }
 
     pub fn read_creds(&self) -> Option<SakaiCredentials> {
