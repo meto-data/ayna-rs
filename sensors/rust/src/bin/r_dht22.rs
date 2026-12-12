@@ -34,7 +34,7 @@ const READ_INTERVAL_SEC: u64 = 5;
 const PIN_BCM: u8 = 4;
 
 // Sensörün veri treni toplam ~5 ms sürer; 10 ms içinde bitmezse okuma başarısız sayılır.
-const READ_DEADLINE: Duration = Duration::from_millis(12);
+const READ_DEADLINE: Duration = Duration::from_millis(20);
 // Bir bitin HIGH süresi bu eşiği geçerse 1, geçmezse 0 kabul edilir.
 // 0 biti ~26-28 µs, 1 biti ~70 µs HIGH kalır; eşik ikisinin ortası.
 const BIT_THRESHOLD_US: u64 = 50;
@@ -57,11 +57,18 @@ fn push_dev_log(level: &str, message: &str, state: serde_json::Value) {
 // (veri okuma) olarak kullanılır, mod set_mode ile değiştirilir.
 // Dönen değer: (nem %, sıcaklık °C). Hata durumunda hata iletisi.
 fn read_dht22(io: &mut rppal::gpio::IoPin) -> Result<(f32, f32), String> {
-    // 1) Başlangıç: hattı 1 ms LOW çek, bırak (pull-up HIGH yapar).
+    // 1) Başlangıç: hattı 100 ms HIGH'da bekle, sonra 1 ms LOW çek, bırak.
+    //    Python tarafındaki (adafruit_dht) sıra ile aynı: sensör LOW darbesini
+    //    LOW'dan yüksek bir kenarın ardından görmek ister.
     io.set_mode(rppal::gpio::Mode::Output);
+    io.set_high();
+    sleep(Duration::from_millis(100));
     io.set_low();
     sleep(Duration::from_millis(1));
     io.set_mode(rppal::gpio::Mode::Input);
+    // Girişte hattı kesin pull-up ile tut: modül kendi direnci zayıfsa hat
+    // yüzmez, HIGH'a hızlı döner ve sensör yanıtı temiz okunur.
+    io.set_bias(rppal::gpio::Bias::PullUp);
 
     // 2) Yanıt el sıkışması: sensör önce ~80 µs LOW, sonra ~80 µs HIGH basar.
     //    Bu iki aşamayı sırayla bekleyerek hat bırakma sıçramalarını atlarız;
@@ -81,7 +88,7 @@ fn read_dht22(io: &mut rppal::gpio::IoPin) -> Result<(f32, f32), String> {
     //    [2k+1, 2k+2] geçişleri arasında ölçülür.
     let mut t: Vec<u128> = Vec::with_capacity(96);
     let mut last = true;
-    while t.len() < 92 && Instant::now() < deadline {
+    while t.len() < 160 && Instant::now() < deadline {
         let now = io.is_high();
         if now != last {
             t.push(start.elapsed().as_micros());
