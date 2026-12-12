@@ -12,9 +12,34 @@ köprüsüyle birlikte geliştirilir.
 |---|---|
 | `./baslat.sh` | **Üretim**: eski süreçleri temizler, gerekirse release derler, `setsid nohup` ile arka plana alır, sağlık kontrolü yapar ve **WebKit tabanlı ayna-kiosk'u tam ekran açar** (ESC ile kapanır). |
 | `./run.sh` | **Geliştirme**: `cargo run` ile ön planda çalıştırır. |
-| `./durdur.sh` | Rust binary + cloudflared + olası Node kalıntılarını durdurur. |
+| `./durdur.sh` | Projeye ait köprüyü, tüneli, kiosk ve sensör süreçlerini durdurur. |
 
 Loglar: `/tmp/deu_iot.log` (baslat) — izlemek için `tail -f /tmp/deu_iot.log`.
+
+### Raspberry Pi 4B çalışma profilleri
+
+İlk kurulumda veya kaynak güncellemesinden sonra ilgili profili `--build` ile çalıştırın. Normal açılışta kurulu ikililer kullanılır.
+
+- `./baslat.sh` dört Python okuyucu ve WebKitGTK ile açılır.
+- `./performans.sh` dört Rust okuyucu, WebKitGTK ve uzun uyku için GTK4 kullanır. İlk derleme için Rust, GTK 3, WebKitGTK 4.1 ve GTK4 geliştirme dosyaları gerekir.
+- `DEU_DEEP_SLEEP_SECS=0 ./performans.sh` WebKit’i bellekte tutar. Uyanma hızının önemli olduğu sunumlarda bu seçeneği kullanın.
+- `DEU_SENSORS_IMPL=python DEU_DHT_PRIORITY=0 ./performans.sh` Python sensörleriyle uzun uyku modunu birlikte çalıştırır.
+- `./durdur.sh` ile durdurun. Python’a dönmek için `./baslat.sh` yeterli. Aynı GPIO üzerinde iki okuyucuyu elle birlikte çalıştırmayın.
+
+PIR 30 saniye hareketsizlikten sonra ekranı karartır. Performans profilinde 120 saniye daha uyku devam ederse Rust köprüsü tam ekran siyah GTK4 penceresini başlatır. Pencere açıldığını bildirdikten sonra WebKit kapanır. Sensörler ve köprü çalışır. Hareket veya panelden uyandırma WebKit’i tekrar açar. Bu sırada sayfa yeniden yüklenir. Uyku sırasında önizleme gönderilmez. Monitörün fiziksel arka ışığı bu işlemle kapanmaz.
+
+Rust sensörleri Python sürümüyle aynı yerel köprü adresini (127.0.0.1, port 5050) kullanır. BCM pinleri DHT22 için 4, PIR için 23, LDR için 11, APDS-9960 için I²C-1. DHT22 zamanlama hatalarını azaltmak üzere performans profili işlemci 3 üzerinde düşük öncelikli SCHED_RR (1) dener. Bu gerçek zamanlı bir zamanlama sınıfıdır. Destek yoksa normal zamanlama kullanılır. Kapatmak için `DEU_DHT_PRIORITY=0` verin. Sistem başlangıcına ve boot yapılandırmasına müdahale edilmez.
+
+### Ölçüm ve doğrulama
+
+```sh
+cargo test --locked
+cargo test --locked --manifest-path sensors/rust/Cargo.toml
+node --test tests/*.cjs
+./tools/olc.sh 15
+```
+
+Ölçümü Pi üzerinde tek bir ayna çalışırken ve başka WebKit uygulamaları kapalıyken alın. Betik belirtilen aralıkta süreç başına tek çekirdek CPU yüzdesini ve aralık sonunda PSS değerini MiB cinsinden verir. Masaüstü ve tünel hariçtir. Örnekleme sırasında durum değiştirmeyin. Kıyaslarken aynı sayfayı, parlaklığı ve oturumu kullanın.
 
 ### Ortam değişkenleri
 
@@ -38,7 +63,7 @@ Loglar: `/tmp/deu_iot.log` (baslat) — izlemek için `tail -f /tmp/deu_iot.log`
 | **Ayna sunucusu (mirror)** | 8080 | MagicMirror web istemcisi (statik dosyalar + `/config` + Socket.IO polling motoru) |
 | **Cloudflare tüneli** | — | `cloudflared tunnel --url http://127.0.0.1:5050`; URL'yi bulup QR'ya işler, koptuğunda kendini yeniler |
 
-Konuşturulan DEÜ servisleri: **DEBİS** (ders programı, notlar, transkript PDF → GNO,
+Konuşturulan DEÜ servisleri: **DEBİS** (ders programı, notlar, OBS ders geçmişi → GNO,
 yemekhane, duyurular), **Sakai** (ödevler, ders iletileri), **DEYSİS** (devam durumu),
 **IIBF** (haberler), hava durumu/yol durumu ve yerel takvim (`calendar.ics`).
 
@@ -66,8 +91,7 @@ src/
 
 - `scraper`/`ElementRef` **Sendç olmadığından**, HTML çözümlemeleri `await` atlamadan önce
   sahipli veriye dönüştürülür; olmayan `Html` değerleri `drop` edilir.
-- Transkript PDF'i `pdf-extract` ile **tamamen RAM'de** çözülür; `Kümülatif Ortalaması`
-  satırından GNO/AKTS/kredi okunur (orijinal pypdf akışının birebir karşılığı).
+- OBS ders satırları akademik veri isteği başına bir kez alınır. Aynı satırlar not geçmişi ve transkript özetinde paylaşılır. Derse özel notlar en çok dört eşzamanlı istekle alınır.
 - Socket.IO yalnızca polling modunda (`upgrades: []`) çalışır; MagicMirror istemcisi ile uyumlu.
 - `activePage` yüklemede 1..5 aralığına kelepçelenir; favicon `/favicon.ico` 204 döner
   (orijinaldeki konsol 404 gürültüsü giderildi).
