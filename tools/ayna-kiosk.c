@@ -192,8 +192,8 @@ int main(int argc, char **argv) {
     /* Bellek optimizasyonu: belge görüntüleyici önbellek modeli + bellek basıncı eşiği */
     WebKitMemoryPressureSettings *mp = webkit_memory_pressure_settings_new();
     webkit_memory_pressure_settings_set_memory_limit(mp, 320);
-    webkit_memory_pressure_settings_set_conservative_threshold(mp, 0.75);
     webkit_memory_pressure_settings_set_strict_threshold(mp, 0.90);
+    webkit_memory_pressure_settings_set_conservative_threshold(mp, 0.75);
     webkit_memory_pressure_settings_set_kill_threshold(mp, 1.0);
     webkit_memory_pressure_settings_set_poll_interval(mp, 10.0);
     webkit_website_data_manager_set_memory_pressure_settings(mp);

@@ -1174,7 +1174,7 @@ Module.register("MMM-DEU-Navigation", {
 
 		const resize = () => {
 			const box = canvas.getBoundingClientRect();
-			dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+			dpr = Math.min(window.devicePixelRatio || 1, 1.5) * 0.5;
 			width = box.width || window.innerWidth;
 			height = box.height || 220;
 			canvas.width = Math.round(width * dpr);
@@ -1220,7 +1220,7 @@ Module.register("MMM-DEU-Navigation", {
 		// görsel olarak birebir aynıdır; 60 FPS isteyen kanvas WebKitGTK'nın
 		// yazılım_renderer'ında sayfa geçişlerini kastırıyordu.
 		let lastDraw = 0;
-		const FRAME_BUDGET = 95; // ms (~10 FPS)
+		const FRAME_BUDGET = 500; // ms (~2 FPS)
 
 		const animate = (now) => {
 			requestAnimationFrame(animate);
