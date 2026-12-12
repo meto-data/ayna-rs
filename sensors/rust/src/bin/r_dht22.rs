@@ -34,7 +34,7 @@ const READ_INTERVAL_SEC: u64 = 5;
 const PIN_BCM: u8 = 4;
 
 // Sensörün veri treni toplam ~5 ms sürer; 10 ms içinde bitmezse okuma başarısız sayılır.
-const READ_DEADLINE: Duration = Duration::from_millis(10);
+const READ_DEADLINE: Duration = Duration::from_millis(12);
 // Bir bitin HIGH süresi bu eşiği geçerse 1, geçmezse 0 kabul edilir.
 // 0 biti ~26-28 µs, 1 biti ~70 µs HIGH kalır; eşik ikisinin ortası.
 const BIT_THRESHOLD_US: u64 = 50;
@@ -63,44 +63,44 @@ fn read_dht22(io: &mut rppal::gpio::IoPin) -> Result<(f32, f32), String> {
     sleep(Duration::from_millis(1));
     io.set_mode(rppal::gpio::Mode::Input);
 
+    // 2) Yanıt el sıkışması: sensör önce ~80 µs LOW, sonra ~80 µs HIGH basar.
+    //    Bu iki aşamayı sırayla bekleyerek hat bırakma sıçramalarını atlarız;
+    //    el sıkışma bittiğinde hat HIGH'dadır ve veri bölgesi başlamak üzeredir.
     let start = Instant::now();
+    let deadline = start + READ_DEADLINE;
+    while io.is_high() && Instant::now() < deadline {}
+    while io.is_low() && Instant::now() < deadline {}
+    if Instant::now() >= deadline {
+        return Err("sensör yanıt vermedi".into());
+    }
 
-    // 2) Darbe kenarlarını topla. Her geçişte (LOW->HIGH, HIGH->LOW) zaman
-    //    damgası kaydedilir. 40 bit + yanıt = 84 kenar; 90 kenar toplayınca dur.
-    let mut levels: Vec<(bool, u128)> = Vec::with_capacity(96);
-    let mut last = io.is_high();
-    levels.push((last, 0));
-    while levels.len() < 90 && start.elapsed() < READ_DEADLINE {
+    // 3) Veri bölgesi: el sıkışmadan sonra her bit bir LOW (50 µs) + bir
+    //    HIGH (26 µs = 0, 70 µs = 1) segmentidir. İlk kaydedilen geçiş,
+    //    yanıt HIGH'ının bittiği düşüş kenarıdır. Bundan sonra yükselen
+    //    kenarlar tek numaralı geçişlerdedir: bit k'nın HIGH'ı
+    //    [2k+1, 2k+2] geçişleri arasında ölçülür.
+    let mut t: Vec<u128> = Vec::with_capacity(96);
+    let mut last = true;
+    while t.len() < 92 && Instant::now() < deadline {
         let now = io.is_high();
         if now != last {
-            levels.push((now, start.elapsed().as_micros()));
+            t.push(start.elapsed().as_micros());
             last = now;
         }
     }
 
-    // 3) Yanıt fazını atla: sensör 80 µs LOW + 80 µs HIGH basar.
-    //    Bu yanıt HIGH'ı veri DEĞİLDİR; bitler ondan sonra gelir.
-    //    Seviye dizilimi: [yanıt-LOW, yanıt-HIGH, bit0-LOW, bit0-HIGH, ...].
-    let mut idx = 1;
-    while idx < levels.len() && levels[idx].0 {
-        idx += 1;
-    }
-
-    // 4) 40 bit çöz: k. bitin HIGH segmenti levels[idx+3+2k]'te başlar,
-    //    levels[idx+4+2k]'te biter (bir sonraki bitin LOW'u başlarken).
-    //    HIGH süresi ~26 µs ise 0, ~70 µs ise 1'dir.
+    // 4) 40 bit çöz. 40. bitin HIGH'ının sonundaki düşüş kenarı da kaydedilir;
+    //    toplam 82 geçiş yeter (indeks 0..81).
     let mut bytes = [0u8; 5];
     let mut bit_idx = 0usize;
-    let mut k = idx + 3;
     while bit_idx < 40 {
-        let (rise, fall) = match (levels.get(k), levels.get(k + 1)) {
-            (Some(a), Some(b)) => (a.1, b.1),
+        let (rise, fall) = match (t.get(2 * bit_idx + 1), t.get(2 * bit_idx + 2)) {
+            (Some(a), Some(b)) => (*a, *b),
             _ => break,
         };
         if fall.saturating_sub(rise) > BIT_THRESHOLD_US as u128 {
             bytes[bit_idx / 8] |= 1 << (7 - bit_idx % 8);
         }
-        k += 2;
         bit_idx += 1;
     }
     if bit_idx < 40 {
