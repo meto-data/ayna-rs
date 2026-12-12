@@ -1,15 +1,7 @@
-//! Ayna önizlemesi — yalnızca `ayna-kiosk` penceresinin gerçek karesi.
-//!
-//! Öncelikli olarak `ayna-kiosk`'a `SIGUSR1` gönderip WebKitWebView'un kendi
-//! iç karesini (`/tmp/ayna_kiosk_snapshot.png`) alır; böylece kullanıcı tarayıcı
-//! veya başka bir çalışma alanındayken asla tarayıcı ekranını sızdırmaz.
-//! Yalnızca kiosk penceresi gerçekten odakta/görünürken compositor yakalamasına
-//! (`xdotool`/`import` veya Hyprland+`grim`) düşer.
-
 use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
 
 use axum::extract::State;
 use axum::http::{header, StatusCode};
@@ -89,7 +81,7 @@ impl SnapshotCache {
     }
 }
 
-/// Ekranı yakalar: Wayland'da grim, X11'de import; magick ile ölçekler.
+
 async fn capture(width: u32) -> anyhow::Result<Vec<u8>> {
     let future = capture_inner(width);
     match tokio::time::timeout(CAPTURE_TIMEOUT, future).await {
@@ -149,6 +141,7 @@ async fn capture_kiosk_via_signal() -> Option<Vec<u8>> {
     while start.elapsed() < Duration::from_millis(2200) {
         if let Ok(bytes) = tokio::fs::read(&snap_path).await {
             if bytes.len() > 128 {
+                let _ = tokio::fs::remove_file(&snap_path).await;
                 return Some(bytes);
             }
         }
@@ -157,183 +150,29 @@ async fn capture_kiosk_via_signal() -> Option<Vec<u8>> {
     None
 }
 
-async fn hyprland_kiosk_foreground_monitor() -> Option<(bool, Option<String>)> {
-    use tokio::process::Command;
-    if std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
-        .map(|v| v.is_empty())
-        .unwrap_or(true)
-    {
-        return None;
-    }
-    let out = Command::new("hyprctl")
-        .args(["activewindow", "-j"])
-        .output()
-        .await
-        .ok()?;
-    if !out.status.success() {
-        return Some((false, None));
-    }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    let cls = v.get("class").and_then(|x| x.as_str()).unwrap_or("");
-    let is_kiosk = cls == "ayna-kiosk";
-    if !is_kiosk {
-        return Some((false, None));
-    }
-    let mon_id = v.get("monitor").and_then(|x| x.as_i64());
-    let mon_name = if let Some(id) = mon_id {
-        let m_out = Command::new("hyprctl")
-            .args(["monitors", "-j"])
-            .output()
-            .await
-            .ok();
-        m_out.and_then(|mo| {
-            let arr: serde_json::Value = serde_json::from_slice(&mo.stdout).ok()?;
-            arr.as_array()?
-                .iter()
-                .find(|m| m.get("id").and_then(|x| x.as_i64()) == Some(id))
-                .and_then(|m| m.get("name").and_then(|x| x.as_str()).map(|s| s.to_string()))
-        })
+fn encode_preview(raw: &[u8], width: u32) -> anyhow::Result<Vec<u8>> {
+    use image::{ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder};
+    let mut reader = ImageReader::with_format(std::io::Cursor::new(raw), ImageFormat::Png);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let frame = reader.decode()?;
+    let scaled = if frame.width() > width {
+        frame.thumbnail(width, frame.height())
     } else {
-        None
+        frame
     };
-    Some((true, mon_name))
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, 78).encode_image(&scaled.into_rgb8())?;
+    Ok(out)
 }
 
 async fn capture_inner(width: u32) -> anyhow::Result<Vec<u8>> {
-    let width = width.clamp(240, 1080);
-    let wayland = std::env::var("WAYLAND_DISPLAY")
-        .map(|v| !v.is_empty())
-        .unwrap_or(false);
-    let x11 = std::env::var("DISPLAY")
-        .map(|v| !v.is_empty())
-        .unwrap_or(false);
-
-    use tokio::process::Command;
-
-    // 1) Öncelik: ayna-kiosk WebView'una doğrudan SIGUSR1 ile kare çektir
-    //    (pencere arka planda veya başka çalışma alanında olsa bile çalışır,
-    //    asla kullanıcının tarayıcısını çekmez).
-    let raw = if let Some(bytes) = capture_kiosk_via_signal().await {
-        bytes
-    } else if wayland {
-        if let Some((is_kiosk, mon_name)) = hyprland_kiosk_foreground_monitor().await {
-            if !is_kiosk {
-                anyhow::bail!(
-                    "Kiosk penceresi arka planda veya başka çalışma alanında (tarayıcı görüntüsü gizlilik gereği çekilmedi)"
-                );
-            }
-            let mut cmd = Command::new("grim");
-            if let Some(m) = mon_name {
-                cmd.args(["-o", &m]);
-            }
-            let mut c = cmd
-                .args(["-t", "png", "-"])
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .spawn()?;
-            let mut out = Vec::with_capacity(1 << 21);
-            c.stdout
-                .take()
-                .ok_or_else(|| anyhow::anyhow!("grim stdout alınamadı"))?
-                .read_to_end(&mut out)
-                .await?;
-            let _ = c.wait().await;
-            out
-        } else {
-            // Saf kiosk Wayland oturumu (ör. DietPi cage): tek tam ekran pencere kiosk.
-            let mut c = Command::new("grim")
-                .args(["-t", "png", "-"])
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .spawn()?;
-            let mut out = Vec::with_capacity(1 << 21);
-            c.stdout
-                .take()
-                .ok_or_else(|| anyhow::anyhow!("grim stdout alınamadı"))?
-                .read_to_end(&mut out)
-                .await?;
-            let _ = c.wait().await;
-            out
-        }
-    } else if x11 {
-        // X11: masaüstü kökünü değil, yalnızca "DEÜ Akıllı Ayna" pencere ID'sini yakala.
-        let wid_out = Command::new("xdotool")
-            .args(["search", "--name", "DEÜ Akıllı Ayna"])
-            .output()
-            .await
-            .ok();
-        let wid = wid_out
-            .and_then(|o| {
-                String::from_utf8_lossy(&o.stdout)
-                    .lines()
-                    .next()
-                    .map(|s| s.trim().to_string())
-            })
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("ayna-kiosk X11 penceresi bulunamadı"))?;
-        let mut c = Command::new("import")
-            .args(["-window", &wid, "png:-"])
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
-        let mut out = Vec::with_capacity(1 << 21);
-        c.stdout
-            .take()
-            .ok_or_else(|| anyhow::anyhow!("import stdout alınamadı"))?
-            .read_to_end(&mut out)
-            .await?;
-        let _ = c.wait().await;
-        out
-    } else {
-        anyhow::bail!("görüntü oturumu yok (Wayland/X11 bulunamadı)");
-    };
-
-    if raw.is_empty() {
-        anyhow::bail!("ekran yakalama boş döndü (kiosk/oturum kapalı olabilir)");
-    }
-
-    // 2) Ölçekle ve JPEG'e çevir (ffmpeg yerine tek magick çağrısı).
-    let mut magick = Command::new("magick")
-        .arg("png:-")
-        .arg("-strip")
-        .arg("-resize")
-        .arg(format!("{width}x>"))
-        .args(["-quality", "78", "jpg:-"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
-    let mut stdin = magick
-        .stdin
-        .take()
-        .ok_or_else(|| anyhow::anyhow!("magick stdin alınamadı"))?;
-    let mut stdout = magick
-        .stdout
-        .take()
-        .ok_or_else(|| anyhow::anyhow!("magick stdout alınamadı"))?;
-    let mut jpeg = Vec::with_capacity(1 << 16);
-    // Stdin yazma ve stdout okumayı eşzamanlı yürüt (büyük PNG'de pipe kilitlenmesi önlenir).
-    let (write_res, read_res) = tokio::join!(
-        async {
-            let r = stdin.write_all(&raw).await;
-            drop(stdin);
-            r
-        },
-        stdout.read_to_end(&mut jpeg),
-    );
-    if let Err(e) = write_res {
-        tracing::debug!("magick stdin yazma hatası: {e}");
-    }
-    read_res?;
-    let status = magick.wait().await?;
-    if !status.success() || jpeg.is_empty() {
-        anyhow::bail!("magick ölçekleme başarısız (kod {status})");
-    }
-    Ok(jpeg)
+    let raw = capture_kiosk_via_signal().await
+        .ok_or_else(|| anyhow::anyhow!("Kiosk karesi alınamadı"))?;
+    tokio::task::spawn_blocking(move || encode_preview(&raw, width)).await?
 }
 
 /// GET /api/preview/snapshot?token=…&w=720
@@ -385,6 +224,19 @@ pub async fn api_preview_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_preserves_aspect_ratio_and_rejects_bad_input() {
+        let mut raw = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(640, 360).write_to(&mut raw, image::ImageFormat::Png).unwrap();
+        for (width, expected) in [(320, 320), (720, 640)] {
+            let jpeg = encode_preview(raw.get_ref(), width).unwrap();
+            assert_eq!(image::guess_format(&jpeg).unwrap(), image::ImageFormat::Jpeg);
+            let img = image::load_from_memory(&jpeg).unwrap();
+            assert_eq!((img.width(), img.height()), (expected, expected * 9 / 16));
+        }
+        assert!(encode_preview(b"broken", 720).is_err());
+    }
 
     #[tokio::test]
     async fn invalidation_during_capture_discards_old_frame() {
