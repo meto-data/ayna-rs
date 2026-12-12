@@ -8,3 +8,4 @@ assets/magicmirror/node_modules/
 *.tmp
 .env
 .DS_Store
+sensors/rust/target/

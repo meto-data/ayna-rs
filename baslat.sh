@@ -18,6 +18,7 @@ pkill -f "$TARGET_DIR/.*/deu-iot" 2>/dev/null || true
 pkill -f "$PROJECT_DIR/target/.*/deu-iot" 2>/dev/null || true
 pkill -x ayna-kiosk 2>/dev/null || true
 pkill -f "sensors/(dht22|pir|apds9960|ldr)\.py" 2>/dev/null || true
+pkill -f "sensors/rust/target/release/r_" 2>/dev/null || true
 pkill -f "cloudflared tunnel" 2>/dev/null || true
 pkill -f "node ./serveronly" 2>/dev/null || true
 sleep 1
@@ -103,14 +104,29 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
 fi
 
 # Raspberry Pi GPIO sensörleri (sadece GPIO donanımı olan cihazda otomatik başlar)
+# DEU_SENSORS_IMPL: python (varsayılan) → Python okuyucular, rust → Rust ikizleri.
 if [[ "${DEU_SENSORS:-1}" == "1" && -e /dev/gpiomem && -d "$PROJECT_DIR/sensors" ]]; then
-    echo "[deu-iot] Raspberry Pi sensörleri başlatılıyor..."
-    for s in dht22 pir apds9960 ldr; do
-        if [[ -f "$PROJECT_DIR/sensors/${s}.py" ]]; then
-            setsid nohup python3 -u "$PROJECT_DIR/sensors/${s}.py" >"/tmp/ayna_${s}.log" 2>&1 </dev/null &
+    if [[ "${DEU_SENSORS_IMPL:-python}" == "rust" && -d "$PROJECT_DIR/sensors/rust" ]]; then
+        echo "[deu-iot] Raspberry Pi sensörleri (Rust ikizleri) başlatılıyor..."
+        RUST_SENSOR_DIR="$PROJECT_DIR/sensors/rust"
+        if [[ ! -x "$RUST_SENSOR_DIR/target/release/r_dht22" ]]; then
+            (cd "$RUST_SENSOR_DIR" && cargo build --release)
         fi
-    done
-    echo "✓ Sensörler başlatıldı (loglar: /tmp/ayna_{dht22,pir,apds9960,ldr}.log)"
+        for s in r_dht22 r_pir r_ldr r_apds9960; do
+            if [[ -x "$RUST_SENSOR_DIR/target/release/$s" ]]; then
+                setsid nohup "$RUST_SENSOR_DIR/target/release/$s" >"/tmp/ayna_${s#r_}.log" 2>&1 </dev/null &
+            fi
+        done
+        echo "✓ Sensörler başlatıldı (Rust; loglar: /tmp/ayna_{dht22,pir,apds9960,ldr}.log)"
+    else
+        echo "[deu-iot] Raspberry Pi sensörleri başlatılıyor..."
+        for s in dht22 pir apds9960 ldr; do
+            if [[ -f "$PROJECT_DIR/sensors/${s}.py" ]]; then
+                setsid nohup python3 -u "$PROJECT_DIR/sensors/${s}.py" >"/tmp/ayna_${s}.log" 2>&1 </dev/null &
+            fi
+        done
+        echo "✓ Sensörler başlatıldı (loglar: /tmp/ayna_{dht22,pir,apds9960,ldr}.log)"
+    fi
 fi
 
 echo "Durdurmak için: $PROJECT_DIR/durdur.sh"

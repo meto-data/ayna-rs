@@ -1,0 +1,31 @@
+[package]
+name = "ayna-sensors"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rppal = "0.19"
+ureq = { version = "2", default-features = false, features = ["json"] }
+serde_json = "1"
+
+[[bin]]
+name = "r_dht22"
+path = "src/bin/r_dht22.rs"
+
+[[bin]]
+name = "r_pir"
+path = "src/bin/r_pir.rs"
+
+[[bin]]
+name = "r_ldr"
+path = "src/bin/r_ldr.rs"
+
+[[bin]]
+name = "r_apds9960"
+path = "src/bin/r_apds9960.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
