@@ -1211,10 +1211,7 @@ impl DebisClient {
         Vec::new()
     }
 
-    pub async fn get_grades(&self) -> Vec<GradeDetail> {
-        if !self.can_try_obs() || !self.ensure_obs_logged_in().await {
-            return Vec::new();
-        }
+    async fn get_grades(&self, aldigim_rows: Vec<ObsCourseRow>) -> Vec<GradeDetail> {
         let Ok(res) = self
             .http
             .get(OBS_GRADES_URL)
@@ -1230,8 +1227,6 @@ impl DebisClient {
             return Vec::new();
         }
 
-        // Aldığım Dersler tablosu geçmiş dönem notlarını ve muaf harf notlarını tek istekte sağlar.
-        let aldigim_rows = self.fetch_aldigimdersler_rows().await;
         let active_label = periods[0].1.clone();
         let active_period = periods[0].0.clone();
 
@@ -1258,6 +1253,7 @@ impl DebisClient {
             let dg_text = decode_iso8859_9(&dg_res.bytes().await.unwrap_or_default());
             if let Ok(courses) = serde_json::from_str::<Vec<ObsOpt>>(&dg_text) {
                 let mut set = tokio::task::JoinSet::new();
+                let permits = Arc::new(tokio::sync::Semaphore::new(4));
                 for (seq, c) in courses
                     .into_iter()
                     .filter(|c| !c.option_value.is_empty())
@@ -1266,7 +1262,9 @@ impl DebisClient {
                     let http = self.http.clone();
                     let period = active_period.clone();
                     let timeout = self.timeout;
+                    let permits = permits.clone();
                     set.spawn(async move {
+                        let _permit = permits.acquire().await.expect("local semaphore");
                         let html = match http
                             .post(OBS_GRADES_AJAX_URL)
                             .header("X-Requested-With", "XMLHttpRequest")
@@ -1482,28 +1480,13 @@ impl DebisClient {
         parse_aldigimdersler_rows(&html)
     }
 
-    pub async fn get_transcript_summary(&self) -> Option<TranscriptSummary> {
-        if !self.can_try_obs() {
-            if !self.allow_owner_fallback.load(Ordering::Relaxed) {
-                return None;
-            }
-            info!("OBS erişilemez: bilinen son transkript değerleri kullanılıyor.");
-            return Some(TranscriptSummary {
-                gno: 3.70,
-                toplam_akts: 81,
-                toplam_kredi: 65,
-            });
-        }
-        if !self.ensure_obs_logged_in().await {
-            return None;
+    pub async fn academic_records(&self) -> (Option<TranscriptSummary>, Vec<GradeDetail>) {
+        if !self.can_try_obs() || !self.ensure_obs_logged_in().await {
+            return (None, Vec::new());
         }
         let rows = self.fetch_aldigimdersler_rows().await;
-        let summary = compute_transcript_summary(&rows)?;
-        info!(
-            "OBS transkript analizi: GNO={:.2} | AKTS={} | Kredi={}",
-            summary.gno, summary.toplam_akts, summary.toplam_kredi
-        );
-        Some(summary)
+        let summary = compute_transcript_summary(&rows);
+        (summary, self.get_grades(rows).await)
     }
 
     /// Açılışta bağlantı havuzunu ısıtır: DNS + TCP + TLS el sıkışması

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -94,13 +95,14 @@ pub struct AuthService {
     state: RwLock<AuthStatus>,
     token: RwLock<String>,
     last_student_no: RwLock<String>,
+    generation: AtomicU64,
     academic_cache: Mutex<Option<(Instant, Value)>>,
     session_check: Mutex<Option<(Instant, bool)>>,
     session_check_inflight: tokio::sync::Mutex<()>,
     // Tek-ucus (singleflight) + kisa TTL: ayna modulleri, on-isitma ve REST
     // ayni andan ayni agir kaynagi istediginde tek ag kazimasi yapilir.
     schedule_cache: Mutex<Option<(Instant, Value)>>,
-    assignments_cache: Mutex<Option<(Instant, usize, Value)>>,
+    assignments_cache: Mutex<Option<(Instant, Value)>>,
     schedule_inflight: tokio::sync::Mutex<()>,
     assignments_inflight: tokio::sync::Mutex<()>,
     exams_inflight: tokio::sync::Mutex<()>,
@@ -158,6 +160,7 @@ impl AuthService {
             state: RwLock::new(AuthStatus::default()),
             token: RwLock::new(token),
             last_student_no: RwLock::new(String::new()),
+            generation: AtomicU64::new(0),
             academic_cache: Mutex::new(None),
             schedule_cache: Mutex::new(None),
             assignments_cache: Mutex::new(None),
@@ -271,6 +274,7 @@ impl AuthService {
             st.email.clear();
             st.completed_at = None;
         }
+        self.invalidate_data_caches();
         new
     }
 
@@ -556,7 +560,19 @@ impl AuthService {
         }
     }
 
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    fn store_current(&self, cache: &Mutex<Option<(Instant, Value)>>, generation: u64, v: &Value) {
+        let mut entry = cache.lock().unwrap();
+        if generation == self.generation() {
+            *entry = Some((Instant::now(), v.clone()));
+        }
+    }
+
     pub fn invalidate_data_caches(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
         self.academic_cache.lock().unwrap().take();
         self.schedule_cache.lock().unwrap().take();
         self.assignments_cache.lock().unwrap().take();
@@ -607,6 +623,7 @@ impl AuthService {
         let _ = fs::write(self.cfg.data_path(OWNER_FALLBACK_FLAG), b"1");
         self.debis.set_allow_owner_fallback(false);
         self.deysis.set_allow_owner_fallback(false);
+        self.invalidate_data_caches();
         self.clear_all_user_data().await;
         self.last_student_no.write().unwrap().clear();
         {
@@ -920,8 +937,9 @@ impl AuthService {
                 return v;
             }
         }
+        let generation = self.generation();
         let v = self.schedule_uncached().await;
-        *self.schedule_cache.lock().unwrap() = Some((Instant::now(), v.clone()));
+        self.store_current(&self.schedule_cache, generation, &v);
         v
     }
 
@@ -1193,8 +1211,7 @@ impl AuthService {
                 return cached.clone();
             }
         }
-        // Tek-ucus: transkript PDF cozumleme agirdir; paralel cagri
-        // ikinci bir PDF indirimi baslatmaz.
+        let generation = self.generation();
         let _inflight = self.academic_inflight.lock().await;
         if let Some((at, cached)) = self.academic_cache.lock().unwrap().as_ref() {
             if at.elapsed() < Duration::from_secs(120) {
@@ -1212,27 +1229,24 @@ impl AuthService {
             "student_no": if st.student_no.is_empty() { info.ogrenci_no.clone() } else { st.student_no.clone() },
             "program": if !info.bolum.is_empty() { info.bolum.clone() } else if allow_owner { "Yönetim Bilişim Sistemleri (3. Sınıf)".to_string() } else { String::new() },
             "faculty": if !info.fakulte.is_empty() { info.fakulte.clone() } else if allow_owner { "İktisadi ve İdari Bilimler Fakültesi".to_string() } else { String::new() },
-            "gno": if allow_owner { json!(3.70) } else { Value::Null },
+            "gno": Value::Null,
             "gno_max": 4.00,
-            "akts": if allow_owner { json!(81) } else { Value::Null },
+            "akts": Value::Null,
             "akts_target": 240,
-            "akts_percentage": if allow_owner { json!(33.8) } else { json!(0.0) },
-            "kredi": if allow_owner { json!(65) } else { Value::Null },
+            "akts_percentage": Value::Null,
+            "kredi": Value::Null,
             "current_courses": [],
             "completed_courses": [],
         });
 
-        if let Some(ts) = self.debis.get_transcript_summary().await {
-            if ts.gno > 0.0 {
-                result["gno"] = json!((ts.gno * 100.0).round() / 100.0);
-                result["akts"] = json!(ts.toplam_akts);
-                result["kredi"] = json!(ts.toplam_kredi);
-                result["akts_percentage"] =
-                    json!(((ts.toplam_akts as f64 / 240.0) * 1000.0).round() / 10.0);
-            }
+        let (summary, grades) = self.debis.academic_records().await;
+        if let Some(ts) = summary {
+            result["gno"] = json!((ts.gno * 100.0).round() / 100.0);
+            result["akts"] = json!(ts.toplam_akts);
+            result["kredi"] = json!(ts.toplam_kredi);
+            result["akts_percentage"] =
+                json!(((ts.toplam_akts as f64 / 240.0) * 1000.0).round() / 10.0);
         }
-
-        let grades: Vec<GradeDetail> = self.debis.get_grades().await;
         let mut current = Vec::new();
         let mut current_src: Vec<&GradeDetail> = Vec::new();
         let mut completed = Vec::new();
@@ -1366,7 +1380,7 @@ impl AuthService {
             || !result["current_courses"].as_array().map(|a| a.is_empty()).unwrap_or(true)
             || !result["completed_courses"].as_array().map(|a| a.is_empty()).unwrap_or(true);
         if has_meaningful_academic {
-            *self.academic_cache.lock().unwrap() = Some((Instant::now(), result.clone()));
+            self.store_current(&self.academic_cache, generation, &result);
         }
         result
     }
@@ -1511,31 +1525,21 @@ impl AuthService {
     }
 
     pub async fn get_formatted_assignments(&self, max_items: usize) -> Value {
-        // Havuz taramasi (7 ders x ileti/duyuru) en agir kaynak: 20 sn TTL
-        // + tek-ucus. Sakai/Mesajlar/Gano ayni havuza baglanir; tek tarama yeter.
-        {
-            let c = self.assignments_cache.lock().unwrap().clone();
-            if let Some((at, n, v)) = c {
-                if n == max_items && at.elapsed() < Duration::from_secs(20) {
-                    return v;
-                }
-            }
-        }
+        let cached = || {
+            let guard = self.assignments_cache.lock().unwrap();
+            guard.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(20))
+                .map(|(_, v)| limit_assignments(v.clone(), max_items))
+        };
+        if let Some(v) = cached() { return v; }
         let _inflight = self.assignments_inflight.lock().await;
-        {
-            let c = self.assignments_cache.lock().unwrap().clone();
-            if let Some((at, n, v)) = c {
-                if n == max_items && at.elapsed() < Duration::from_secs(20) {
-                    return v;
-                }
-            }
-        }
-        let v = self.assignments_uncached(max_items).await;
-        *self.assignments_cache.lock().unwrap() = Some((Instant::now(), max_items, v.clone()));
-        v
+        if let Some(v) = cached() { return v; }
+        let generation = self.generation();
+        let v = self.assignments_uncached(generation).await;
+        self.store_current(&self.assignments_cache, generation, &v);
+        limit_assignments(v, max_items)
     }
 
-    async fn assignments_uncached(&self, max_items: usize) -> Value {
+    async fn assignments_uncached(&self, generation: u64) -> Value {
         if !self.is_authenticated() {
             return json!({
                 "success": false,
@@ -1681,7 +1685,7 @@ impl AuthService {
         });
         past.sort_by_key(|x| std::cmp::Reverse(x["due_epoch"].as_i64().unwrap_or(0)));
 
-        let max_limit = max_items.min(4);
+        let max_limit = 20;
         // Süresi dolmuş ödevler "Yaklaşan Ödevler" listesine ASLA eklenmez.
         let assignments = upcoming.into_iter().take(max_limit).collect::<Vec<_>>();
 
@@ -2028,6 +2032,9 @@ impl AuthService {
             let pb = parse_flexible_date(db);
             pb.cmp(&pa).then_with(|| db.cmp(da))
         });
+        if generation != self.generation() {
+            return json!({"success":false,"assignments":[],"assignment_count":0});
+        }
         let pool_path = self.cfg.data_path(".sakai_messages_pool.json");
         if !messages.is_empty() {
             let top: Vec<Value> = messages.iter().take(40).cloned().collect();
@@ -2217,6 +2224,14 @@ fn clear_saved_credentials(cfg: &AppConfig) {
     if let Ok(bytes) = serde_json::to_vec_pretty(&v) {
         let _ = fs::write(path, bytes);
     }
+}
+
+fn limit_assignments(mut data: Value, limit: usize) -> Value {
+    if let Some(items) = data["assignments"].as_array_mut() {
+        items.truncate(limit.clamp(1, 20));
+        data["assignment_count"] = json!(items.len());
+    }
+    data
 }
 
 fn short_uuid() -> String {
@@ -2592,6 +2607,13 @@ mod phase_tests {
     use super::*;
 
     #[test]
+    fn assignment_limits_do_not_shrink_the_source() {
+        let source = json!({"assignments":[1,2,3,4,5,6]});
+        assert_eq!(limit_assignments(source.clone(), 2)["assignment_count"], 2);
+        assert_eq!(limit_assignments(source, 20)["assignment_count"], 6);
+    }
+
+    #[test]
     fn auth_wire_contract_is_unchanged() {
         for (phase, wire) in [
             (AuthPhase::WaitingDebis, "WAITING_DEBIS"),
@@ -2692,7 +2714,10 @@ mod transport_tests {
             st.student_no = OWNER_STUDENT_NO.to_string();
         }
 
+        let old = auth.generation();
         auth.logout().await;
+        auth.store_current(&auth.academic_cache, old, &json!({"stale":true}));
+        assert!(auth.academic_cache.lock().unwrap().is_none());
 
         assert!(!auth.is_authenticated());
         assert!(cfg.data_path(OWNER_FALLBACK_FLAG).exists());

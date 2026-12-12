@@ -220,6 +220,8 @@ pub fn load_settings(cfg: &AppConfig) -> Value {
     };
 
     if let Some(obj) = merged.as_object_mut() {
+        obj.insert("sleeping".into(), json!(false));
+        obj.remove("token");
         let theme = obj
             .get("theme")
             .and_then(Value::as_str)
@@ -271,6 +273,8 @@ pub fn save_settings(cfg: &AppConfig, settings: &Value) -> std::io::Result<()> {
     let mut to_save = settings.clone();
     if let Some(obj) = to_save.as_object_mut() {
         obj.remove("display");
+        obj.remove("sleeping");
+        obj.remove("token");
     }
     atomic_write_json(&path, &to_save)
 }
@@ -280,6 +284,12 @@ pub fn save_settings(cfg: &AppConfig, settings: &Value) -> std::io::Result<()> {
 /// replaces the current top-level value.
 pub fn apply_settings_patch(cfg: &AppConfig, patch: &Value) -> Value {
     let current = load_settings(cfg);
+    let merged = merge_patch(current, patch);
+    let _ = save_settings(cfg, &merged);
+    merged
+}
+
+pub fn merge_patch(current: Value, patch: &Value) -> Value {
     let mut patch_obj = patch.as_object().cloned().unwrap_or_default();
     let mut current_obj = current.as_object().cloned().unwrap_or_default();
 
@@ -348,7 +358,6 @@ pub fn apply_settings_patch(cfg: &AppConfig, patch: &Value) -> Value {
         "pageLayouts",
         "stickyNote",
         "modules",
-        "token",
     ];
     for (k, v) in patch_obj {
         if ALLOWED_TOP_KEYS.contains(&k.as_str()) {
@@ -394,9 +403,7 @@ pub fn apply_settings_patch(cfg: &AppConfig, patch: &Value) -> Value {
     }
     sanitize_filter_fields(&mut current_obj);
     current_obj.insert("display".into(), crate::clients::display::display_info_value());
-    let merged = Value::Object(current_obj);
-    let _ = save_settings(cfg, &merged);
-    merged
+    Value::Object(current_obj)
 }
 
 pub fn reset_settings(cfg: &AppConfig) -> Value {
@@ -499,6 +506,14 @@ mod tests {
             ..AppConfig::from_env()
         };
         let initial = load_settings(&cfg);
+        let asleep = merge_patch(initial.clone(), &json!({"sleeping":true, "token":"temp"}));
+        let updated = merge_patch(asleep, &json!({"brightness":50}));
+        assert_eq!(updated["sleeping"], true);
+        save_settings(&cfg, &updated).unwrap();
+        let restored = load_settings(&cfg);
+        assert_eq!(restored["sleeping"], false);
+        assert!(restored.get("token").is_none());
+        assert_eq!(restored["brightness"], 50);
         let parsed = parse_filter_settings(&initial);
         assert!(parsed.hide_exempt_courses);
         assert!(parsed.sakai_resources);

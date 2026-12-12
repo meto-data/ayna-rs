@@ -309,6 +309,7 @@ async fn handle_notification(
 ) {
     let app = &io.app;
     let auth = &app.auth;
+    let session_token = auth.token();
     let ns_lower = namespace.to_lowercase();
 
     let (event, body): (&str, Value) = match name {
@@ -437,6 +438,7 @@ async fn handle_notification(
         _ => return,
     };
 
+    if session_token != auth.token() { return; }
     let prefix = ns_prefix(namespace);
     let packet = format!(
         "42{prefix}{}",

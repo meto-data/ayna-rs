@@ -59,6 +59,7 @@ pub struct AppState {
     pub settings: Arc<RwLock<Value>>,
     /// Ayarlar oku-değiştir-yaz döngüsünü serileştirir: WS sayfa değişimi ile
     /// REST yaması eşzamanlı gelirse son yazan kazanmaz, ikisi de korunur.
+    pub refresh_lock: tokio::sync::Mutex<()>,
     pub settings_write: std::sync::Mutex<()>,
     pub auth: Arc<AuthService>,
     pub tunnel: RwLock<TunnelInfo>,
@@ -102,6 +103,7 @@ impl AppState {
         Arc::new(Self {
             cfg,
             settings,
+            refresh_lock: tokio::sync::Mutex::new(()),
             settings_write: std::sync::Mutex::new(()),
             auth,
             tunnel: RwLock::new(TunnelInfo {

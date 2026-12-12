@@ -16,7 +16,7 @@ use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use super::auth::AuthService;
 use crate::clients::health::SourceId;
 use crate::settings::{
-    apply_settings_patch, default_settings, patch_keys, reset_settings, save_settings,
+    merge_patch, default_settings, patch_keys, reset_settings, save_settings,
 };
 use crate::state::AppState;
 
@@ -922,8 +922,13 @@ async fn api_commute(
 
 async fn perform_logout(state: &Arc<AppState>) {
     state.auth.logout().await;
-    let refreshed_settings = crate::settings::load_settings(&state.cfg);
-    state.set_settings(refreshed_settings.clone());
+    let refreshed_settings = {
+        let _guard = state.settings_write_lock();
+        let mut settings = crate::settings::load_settings(&state.cfg);
+        settings["sleeping"] = state.settings()["sleeping"].clone();
+        state.set_settings(settings.clone());
+        settings
+    };
     state.broadcast(json!({
         "event": "SETTINGS_SYNC",
         "type": "SETTINGS_SYNC",
@@ -996,7 +1001,16 @@ async fn update_mirror_config(
     let keys = patch_keys(&body);
     let current = {
         let _rw = state.settings_write_lock();
-        let c = apply_settings_patch(&state.cfg, &body);
+        let previous = state.settings();
+        let c = merge_patch(previous.clone(), &body);
+        if previous == c {
+            return Json(json!({"status":"ok","settings":c})).into_response();
+        }
+        if keys.iter().any(|key| key != "sleeping" && key != "token")
+            && save_settings(&state.cfg, &c).is_err()
+        {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
         state.set_settings(c.clone());
         c
     };
@@ -1079,26 +1093,32 @@ async fn remote_action(
         return Json(json!({"status":"ok","action":action})).into_response();
     }
     if action == "FORCE_REFRESH" {
-        state.auth.invalidate_data_caches();
-        let (data, exams, _) = tokio::join!(
-            state.auth.get_formatted_assignments(5),
-            state.auth.get_formatted_exams(true),
-            state.auth.get_news_payload(5, true),
-        );
-        sync_pages_availability(&state, &exams);
-        let badge = data.get("notification_badge").cloned().unwrap_or(json!({}));
-        // DATA_REFRESH: mobil panelin kendi arabirimini günceller.
-        state.broadcast(json!({
-            "event": "DATA_REFRESH",
-            "type": "DATA_REFRESH",
-            "notification_badge": badge,
-        }));
-        // FORCE_REFRESH: Auth modülü bunu DEU_FORCE_REFRESH olarak ayna
-        // modüllerine aktarır; her modül kendi kaynağını taze veriyle çeker.
-        state.broadcast(json!({
-            "event": "FORCE_REFRESH",
-            "type": "FORCE_REFRESH",
-        }));
+        let token = state.auth.token();
+        tokio::spawn(async move {
+            let Ok(_guard) = state.refresh_lock.try_lock() else { return; };
+            if token != state.auth.token() { return; }
+            state.auth.invalidate_data_caches();
+            let (data, exams, _) = tokio::join!(
+                state.auth.get_formatted_assignments(5),
+                state.auth.get_formatted_exams(true),
+                state.auth.get_news_payload(5, true),
+            );
+            if token != state.auth.token() { return; }
+            sync_pages_availability(&state, &exams);
+            let badge = data.get("notification_badge").cloned().unwrap_or(json!({}));
+            // DATA_REFRESH: mobil panelin kendi arabirimini günceller.
+            state.broadcast(json!({
+                "event": "DATA_REFRESH",
+                "type": "DATA_REFRESH",
+                "notification_badge": badge,
+            }));
+            // FORCE_REFRESH: Auth modülü bunu DEU_FORCE_REFRESH olarak ayna
+            // modüllerine aktarır; her modül kendi kaynağını taze veriyle çeker.
+            state.broadcast(json!({
+                "event": "FORCE_REFRESH",
+                "type": "FORCE_REFRESH",
+            }));
+        });
         return Json(json!({"status":"ok","action":action})).into_response();
     }
     state.broadcast(json!({
@@ -1166,8 +1186,13 @@ async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<UnifiedLo
         )
             .into_response();
     }
-    let refreshed_settings = crate::settings::load_settings(&state.cfg);
-    state.set_settings(refreshed_settings.clone());
+    let refreshed_settings = {
+        let _guard = state.settings_write_lock();
+        let mut settings = crate::settings::load_settings(&state.cfg);
+        settings["sleeping"] = state.settings()["sleeping"].clone();
+        state.set_settings(settings.clone());
+        settings
+    };
     let st = state.auth.status();
     let pages = state.pages_payload();
     let payload = json!({
