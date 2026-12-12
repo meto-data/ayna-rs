@@ -42,15 +42,16 @@ fn push_dev_log(level: &str, message: &str, state: serde_json::Value) {
         }));
 }
 
-fn set_brightness(level: u8) {
+fn set_brightness(level: u8) -> bool {
     if let Err(err) = ureq::post(MIRROR_CFG_URL)
         .timeout(Duration::from_secs(2))
         .send_json(json!({ "brightness": level }))
     {
         println!("[LDR] Köprü hatası: {}", err);
-        return;
+        return false;
     }
     println!("[LDR] Parlaklık -> %{}", level);
+    true
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -77,22 +78,29 @@ fn main() -> Result<(), Box<dyn Error>> {
         let dark_count: usize = samples.iter().map(|&x| x as usize).sum();
         let mut changed = false;
         if samples.len() == SAMPLE_WINDOW {
-            let target = if dark_count >= SAMPLE_WINDOW / 2 + 1 { BRIGHT_NIGHT } else { BRIGHT_DAY };
-            if Some(target) != current_level {
-                set_brightness(target);
+            let target = level_for(dark_count);
+            if Some(target) != current_level && set_brightness(target) {
                 current_level = Some(target);
                 changed = true;
             }
         }
 
         // Henüz pencere dolmadıysa anlık kararı göstermek için ham değeri kullan.
-        let level_now = current_level
-            .unwrap_or(if is_dark == 1 { BRIGHT_NIGHT } else { BRIGHT_DAY });
+        let level_now = current_level.unwrap_or(if is_dark == 1 {
+            BRIGHT_NIGHT
+        } else {
+            BRIGHT_DAY
+        });
         let mode_txt = if is_dark == 1 { "KARANLIK" } else { "AYDINLIK" };
 
         let mut msg = format!(
             "GPIO{}={} ({}) | Pencere {}/{} | Parlaklık %{}",
-            PIN_BCM, raw, mode_txt, dark_count, samples.len(), level_now
+            PIN_BCM,
+            raw,
+            mode_txt,
+            dark_count,
+            samples.len(),
+            level_now
         );
         if changed {
             msg = format!("DEĞİŞTİ -> Parlaklık %{} | {}", level_now, msg);
@@ -118,4 +126,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
         sleep(POLL_SEC);
     }
+}
+
+fn level_for(count: usize) -> u8 {
+    if count > SAMPLE_WINDOW / 2 {
+        BRIGHT_NIGHT
+    } else {
+        BRIGHT_DAY
+    }
+}
+
+#[test]
+fn majority_threshold() {
+    assert_eq!(level_for(2), 100);
+    assert_eq!(level_for(3), 50);
 }

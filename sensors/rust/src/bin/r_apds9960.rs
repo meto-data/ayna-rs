@@ -56,7 +56,7 @@ const REG_GOFFSET_D: u8 = 0xa5;
 const REG_GOFFSET_L: u8 = 0xa7;
 const REG_GOFFSET_R: u8 = 0xa9;
 const REG_GCONF3: u8 = 0xAA;
-const REG_GCONF4: u8 = 0xaB;
+const REG_GCONF4: u8 = 0xab;
 const REG_GFLVL: u8 = 0xae;
 const REG_GSTATUS: u8 = 0xaf;
 const REG_GFIFO_U: u8 = 0xfc;
@@ -109,12 +109,16 @@ struct GestureData {
     d_data: [u8; 32],
     l_data: [u8; 32],
     r_data: [u8; 32],
-    index: usize,
     total_gestures: usize,
 }
 
 struct Apds9960 {
     i2c: I2c,
+    decoder: Decoder,
+}
+
+#[derive(Default)]
+struct Decoder {
     gdata: GestureData,
     ud_delta: f64,
     lr_delta: f64,
@@ -157,15 +161,7 @@ impl Apds9960 {
         i2c.set_slave_address(I2C_ADDR)?;
         let mut s = Apds9960 {
             i2c,
-            gdata: GestureData::default(),
-            ud_delta: 0.0,
-            lr_delta: 0.0,
-            ud_count: 0,
-            lr_count: 0,
-            near_count: 0,
-            far_count: 0,
-            gesture_state: 0,
-            gesture_motion: DIR_NONE,
+            decoder: Decoder::default(),
         };
         let id = s.rb(REG_ID)?;
         if !VALID_IDS.contains(&id) {
@@ -271,22 +267,8 @@ impl Apds9960 {
         self.wb(REG_GCONF4, val)
     }
 
-    fn reset_gesture_parameters(&mut self) {
-        self.gdata = GestureData::default();
-        self.ud_delta = 0.0;
-        self.lr_delta = 0.0;
-        self.ud_count = 0;
-        self.lr_count = 0;
-        self.near_count = 0;
-        self.far_count = 0;
-        self.gesture_state = 0;
-        self.gesture_motion = DIR_NONE;
-    }
-
-    // Jest motorunu açar (Python'daki enableGestureSensor).
-    // Bekleme/yakınlık/jest bitlerini ENABLE kaydında yakar.
     fn enable_gesture_sensor(&mut self) -> Result<(), Box<dyn Error>> {
-        self.reset_gesture_parameters();
+        self.decoder = Decoder::default();
         self.wb(REG_WTIME, 0xff)?;
         self.wb(REG_PPULSE, 0x89)?;
         self.set_led_boost(3)?;
@@ -309,6 +291,9 @@ impl Apds9960 {
     // bulur, U-D ve L-R oran deltalarnı günceller. Yakın/uzun hareket
     // algılanırsa true döner. Python paketinin processGestureData
     // işlevinin doğrudan çevirisi.
+}
+
+impl Decoder {
     fn process_gesture_data(&mut self) -> bool {
         // 4 parçadan az veri yön kararı için yetersizdir.
         if self.gdata.total_gestures <= 4 {
@@ -364,10 +349,15 @@ impl Apds9960 {
         };
 
         // İlk/son ölçüm çiftlerinin U-D ve L-R yüzdesel oranları.
-        let ud_ratio_first = ((u_first - d_first) as f64 * 100.0) / (u_first + d_first) as f64;
-        let lr_ratio_first = ((l_first - r_first) as f64 * 100.0) / (l_first + r_first) as f64;
-        let ud_ratio_last = ((u_last - d_last) as f64 * 100.0) / (u_last + d_last) as f64;
-        let lr_ratio_last = ((l_last - r_last) as f64 * 100.0) / (l_last + r_last) as f64;
+        // Toplama ve çıkarma öncesinde genişlet. Örneğin 240 + 80 tek bayta sığmaz.
+        let ratio = |a: u8, b: u8| {
+            let (a, b) = (f64::from(a), f64::from(b));
+            (a - b) * 100.0 / (a + b)
+        };
+        let ud_ratio_first = ratio(u_first, d_first);
+        let ud_ratio_last = ratio(u_last, d_last);
+        let lr_ratio_first = ratio(l_first, r_first);
+        let lr_ratio_last = ratio(l_last, r_last);
 
         let ud_delta = ud_ratio_last - ud_ratio_first;
         let lr_delta = lr_ratio_last - lr_ratio_first;
@@ -429,7 +419,6 @@ impl Apds9960 {
     }
 
     // Birikmiş delta ve sayaçlardan yön kararını üretir.
-    // Python paketinin decodeGesture işlevinin doğrudan çevirisi.
     fn decode_gesture(&mut self) -> bool {
         if self.gesture_state == STATE_NEAR {
             self.gesture_motion = DIR_NEAR;
@@ -439,89 +428,69 @@ impl Apds9960 {
             self.gesture_motion = DIR_FAR;
             return true;
         }
-        let (ud, lr) = (self.ud_count, self.lr_count);
-        self.gesture_motion = match (ud, lr) {
-            (-1, 0) => DIR_UP,
-            (1, 0) => DIR_DOWN,
-            (0, 1) => DIR_RIGHT,
-            (0, -1) => DIR_LEFT,
-            (-1, 1) => {
-                if self.ud_delta.abs() > self.lr_delta.abs() {
-                    DIR_UP
-                } else {
-                    DIR_DOWN
-                }
+        // Çapraz harekette baskın eksen yönü belirler.
+        self.gesture_motion = if self.ud_count != 0
+            && (self.lr_count == 0 || self.ud_delta.abs() > self.lr_delta.abs())
+        {
+            if self.ud_count < 0 {
+                DIR_UP
+            } else {
+                DIR_DOWN
             }
-            (1, -1) => {
-                if self.ud_delta.abs() > self.lr_delta.abs() {
-                    DIR_DOWN
-                } else {
-                    DIR_LEFT
-                }
+        } else if self.lr_count != 0 {
+            if self.lr_count < 0 {
+                DIR_LEFT
+            } else {
+                DIR_RIGHT
             }
-            (-1, -1) => {
-                if self.ud_delta.abs() > self.lr_delta.abs() {
-                    DIR_UP
-                } else {
-                    DIR_LEFT
-                }
-            }
-            (1, 1) => {
-                if self.ud_delta.abs() > self.lr_delta.abs() {
-                    DIR_DOWN
-                } else {
-                    DIR_RIGHT
-                }
-            }
-            _ => return false,
+        } else {
+            return false;
         };
         true
     }
+}
 
-    // FIFO'daki veriyi okuyup yön kararını döndürür.
-    // GVALID düştükçe döngü devam eder: bir el hareketi FIFO'ya birkaç
-    // bölge halinde düşer, hepsi toplanmadan karar verilmez.
+impl Apds9960 {
     fn read_gesture(&mut self) -> Result<u8, Box<dyn Error>> {
-        let mode = self.rb(REG_ENABLE)?;
-        if mode & 0b01000001 != 0b01000001 || !self.is_gesture_available()? {
-            return Ok(DIR_NONE);
-        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        self.decoder = Decoder::default();
+        // Küçük FIFO parçalarını ilk dört örneği kaybetmeden biriktir.
         while self.is_gesture_available()? {
-            let fifo_level = self.rb(REG_GFLVL)? as usize;
-            if fifo_level > 0 {
-                // FIFO'daki her giriş 4 bayt: U, D, L, R.
-                let mut chunk = [0u8; 4];
-                let mut got = 0usize;
-                for _ in 0..fifo_level {
-                    self.i2c.block_read(REG_GFIFO_U, &mut chunk)?;
-                    // Python paketi 32'lik diziyi taşmayı gözetmeden doldurur;
-                    // burada sınır kontrolüyle yazıyoruz (FIFO en fazla 32 derin).
-                    if self.gdata.index < 32 {
-                        self.gdata.u_data[self.gdata.index] = chunk[0];
-                        self.gdata.d_data[self.gdata.index] = chunk[1];
-                        self.gdata.l_data[self.gdata.index] = chunk[2];
-                        self.gdata.r_data[self.gdata.index] = chunk[3];
-                        self.gdata.index += 1;
-                        self.gdata.total_gestures += 1;
-                    }
-                    got += 4;
-                }
-                if got >= 4 {
-                    if self.process_gesture_data() {
-                        let _ = self.decode_gesture();
-                    }
-                    self.gdata.index = 0;
-                    self.gdata.total_gestures = 0;
+            if Instant::now() >= deadline {
+                return Err("Jest zaman aşımı".into());
+            }
+            sleep(TIME_FIFO_PAUSE);
+            let count = usize::from(self.rb(REG_GFLVL)?);
+            if count > 32 {
+                return Err("Geçersiz FIFO uzunluğu".into());
+            }
+            for _ in 0..count {
+                let mut sample = [0; 4];
+                self.i2c.block_read(REG_GFIFO_U, &mut sample)?;
+                let d = &mut self.decoder.gdata;
+                let n = d.total_gestures;
+                d.u_data[n] = sample[0];
+                d.d_data[n] = sample[1];
+                d.l_data[n] = sample[2];
+                d.r_data[n] = sample[3];
+                d.total_gestures += 1;
+                if d.total_gestures == 32 {
+                    self.decoder.consume();
                 }
             }
-            // Sonraki FIFO bölgesini beklemek için kısa dur.
-            sleep(TIME_FIFO_PAUSE);
+            if self.decoder.gdata.total_gestures > 4 {
+                self.decoder.consume();
+            }
         }
-        sleep(TIME_FIFO_PAUSE);
-        self.decode_gesture();
-        let motion = self.gesture_motion;
-        self.reset_gesture_parameters();
-        Ok(motion)
+        self.decoder.decode_gesture();
+        Ok(self.decoder.gesture_motion)
+    }
+}
+
+impl Decoder {
+    fn consume(&mut self) {
+        self.process_gesture_data();
+        self.gdata.total_gestures = 0;
     }
 }
 
@@ -551,7 +520,10 @@ fn main() {
                 Ok(mut s) => {
                     // Kurulum başarılı: jest motorunu aç.
                     if let Err(err) = s.enable_gesture_sensor() {
-                        println!("[APDS-9960] I2C bağlantı hatası (1.5s sonra tekrar): {}", err);
+                        println!(
+                            "[APDS-9960] I2C bağlantı hatası (1.5s sonra tekrar): {}",
+                            err
+                        );
                         push_dev_log(
                             "error",
                             &format!("I2C bağlantı hatası (1.5s sonra tekrar): {}", err),
@@ -571,7 +543,10 @@ fn main() {
                     apds = Some(s);
                 }
                 Err(err) => {
-                    println!("[APDS-9960] I2C bağlantı hatası (1.5s sonra tekrar): {}", err);
+                    println!(
+                        "[APDS-9960] I2C bağlantı hatası (1.5s sonra tekrar): {}",
+                        err
+                    );
                     push_dev_log(
                         "error",
                         &format!("I2C bağlantı hatası (1.5s sonra tekrar): {}", err),
@@ -615,7 +590,10 @@ fn main() {
                     }
                     Err(err) => {
                         // I2C okuma hatası: bağlantıyı kapat, yeniden kur.
-                        println!("[APDS-9960] I2C okuma hatası (yeniden başlatılıyor): {}", err);
+                        println!(
+                            "[APDS-9960] I2C okuma hatası (yeniden başlatılıyor): {}",
+                            err
+                        );
                         push_dev_log(
                             "warn",
                             &format!("I2C okuma hatası (yeniden başlatılıyor): {}", err),
@@ -629,7 +607,10 @@ fn main() {
             }
             Ok(false) => {}
             Err(err) => {
-                println!("[APDS-9960] I2C okuma hatası (yeniden başlatılıyor): {}", err);
+                println!(
+                    "[APDS-9960] I2C okuma hatası (yeniden başlatılıyor): {}",
+                    err
+                );
                 push_dev_log(
                     "warn",
                     &format!("I2C okuma hatası (yeniden başlatılıyor): {}", err),
@@ -652,5 +633,32 @@ fn main() {
         }
 
         sleep(Duration::from_millis(50));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn four_axes_and_unsigned_overflow() {
+        for (u, d, l, r, want) in [
+            (80, 240, 120, 120, DIR_DOWN),
+            (240, 80, 120, 120, DIR_UP),
+            (120, 120, 80, 240, DIR_RIGHT),
+            (120, 120, 240, 80, DIR_LEFT),
+            (190, 100, 60, 240, DIR_RIGHT),
+            (255, 255, 255, 255, DIR_NONE),
+        ] {
+            let mut x = Decoder::default();
+            let g = &mut x.gdata;
+            g.total_gestures = 5;
+            g.u_data[..5].copy_from_slice(&[u, 120, 120, 120, d]);
+            g.d_data[..5].copy_from_slice(&[d, 120, 120, 120, u]);
+            g.l_data[..5].copy_from_slice(&[l, 120, 120, 120, r]);
+            g.r_data[..5].copy_from_slice(&[r, 120, 120, 120, l]);
+            x.consume();
+            x.decode_gesture();
+            assert_eq!(x.gesture_motion, want);
+        }
     }
 }

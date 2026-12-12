@@ -13,22 +13,37 @@ else
 fi
 BIN="$TARGET_DIR/release/deu-iot"
 
-# Eski süreçleri temizle
-pkill -f "$TARGET_DIR/.*/deu-iot" 2>/dev/null || true
-pkill -f "$PROJECT_DIR/target/.*/deu-iot" 2>/dev/null || true
-pkill -x ayna-kiosk 2>/dev/null || true
-pkill -f "sensors/(dht22|pir|apds9960|ldr)\.py" 2>/dev/null || true
-pkill -f "sensors/rust/target/release/r_" 2>/dev/null || true
-pkill -f "cloudflared tunnel" 2>/dev/null || true
-pkill -f "node ./serveronly" 2>/dev/null || true
-sleep 1
+SENSOR_DIR="$PROJECT_DIR/sensors/rust"
+impl="${DEU_SENSORS_IMPL:-python}"
+case "$impl" in
+    python|rust) ;;
+    *) echo 'DEU_SENSORS_IMPL python veya rust olmalı.' >&2; exit 2 ;;
+esac
+sensors=(dht22 pir apds9960 ldr)
+use_sensors=0
+if [[ "${DEU_SENSORS:-1}" == 1 && -e /dev/gpiomem ]]; then
+    use_sensors=1
+    if [[ "$impl" == rust ]]; then
+        for s in "${sensors[@]}"; do
+            if [[ ! -x "$SENSOR_DIR/target/release/r_$s" || "${1:-}" == --build ]]; then
+                (cd "$SENSOR_DIR" && CARGO_TARGET_DIR="$SENSOR_DIR/target" cargo build --locked --release --jobs 2)
+                break
+            fi
+        done
+    else
+        command -v python3 >/dev/null
+        for s in "${sensors[@]}"; do [[ -r "$PROJECT_DIR/sensors/$s.py" ]] || exit 1; done
+    fi
+fi
 
 # Release ikilisini gerekirse derle
 if [[ ! -x "$BIN" || "${1:-}" == "--build" ]]; then
     echo "[deu-iot] Release derleniyor..."
-    (cd "$PROJECT_DIR" && CARGO_TARGET_DIR="$TARGET_DIR" nice -n 19 cargo build --release --jobs 2)
+    (cd "$PROJECT_DIR" && CARGO_TARGET_DIR="$TARGET_DIR" nice -n 19 cargo build --locked --release --jobs 2)
 fi
 
+bash "$PROJECT_DIR/durdur.sh"
+trap 'bash "$PROJECT_DIR/durdur.sh"' ERR
 echo "[deu-iot] Köprü (5050) ve MagicMirror host (8080) başlatılıyor..."
 setsid nohup "$BIN" > /tmp/deu_iot.log 2>&1 &
 BRIDGE_PID=$!
@@ -37,7 +52,8 @@ echo "✓ Başlatıldı (PID: $BRIDGE_PID), log: /tmp/deu_iot.log"
 # Sağlık kontrolü (/healthz: hafif ve yetkisiz sağlık ucu)
 BRIDGE_READY=0
 for i in $(seq 1 20); do
-    if curl -fsS -m 2 http://127.0.0.1:5050/healthz >/dev/null 2>&1; then
+    kill -0 "$BRIDGE_PID"
+    if curl -fsS -m 2 "http://127.0.0.1:${DEU_BRIDGE_PORT:-5050}/healthz" >/dev/null 2>&1; then
         echo "✓ Köprü hazır."
         BRIDGE_READY=1
         break
@@ -46,6 +62,7 @@ for i in $(seq 1 20); do
 done
 if [[ "$BRIDGE_READY" != "1" ]]; then
     echo "✗ Köprü 20 saniye içinde yanıt vermedi! Log: /tmp/deu_iot.log" >&2
+    bash "$PROJECT_DIR/durdur.sh"
     exit 1
 fi
 
@@ -85,7 +102,6 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
                 echo "[deu-iot] X11 oturumu algılandı: DISPLAY=$DISPLAY${XAUTHORITY:+ XAUTHORITY=$XAUTHORITY}"
             fi
         fi
-        rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/ayna-kiosk" "${XDG_CACHE_HOME:-$HOME/.cache}/webkitgtk-4.1" 2>/dev/null || true
         MIRROR_URL="http://127.0.0.1:${DEU_MIRROR_PORT:-8080}/"
         echo "[deu-iot] Ayna kiosku açılıyor: $MIRROR_URL"
         setsid nohup "$KIOSK_BIN" "$MIRROR_URL" >/tmp/ayna_kiosk.log 2>&1 &
@@ -103,30 +119,21 @@ if [[ "${DEU_KIOSK:-1}" == "1" ]]; then
     fi
 fi
 
-# Raspberry Pi GPIO sensörleri (sadece GPIO donanımı olan cihazda otomatik başlar)
-# DEU_SENSORS_IMPL: python (varsayılan) → Python okuyucular, rust → Rust ikizleri.
-if [[ "${DEU_SENSORS:-1}" == "1" && -e /dev/gpiomem && -d "$PROJECT_DIR/sensors" ]]; then
-    if [[ "${DEU_SENSORS_IMPL:-python}" == "rust" && -d "$PROJECT_DIR/sensors/rust" ]]; then
-        echo "[deu-iot] Raspberry Pi sensörleri (Rust ikizleri) başlatılıyor..."
-        RUST_SENSOR_DIR="$PROJECT_DIR/sensors/rust"
-        if [[ ! -x "$RUST_SENSOR_DIR/target/release/r_dht22" ]]; then
-            (cd "$RUST_SENSOR_DIR" && cargo build --release)
+if (( use_sensors )); then
+    sensor_pids=()
+    for s in "${sensors[@]}"; do
+        cmd=(python3 -u "$PROJECT_DIR/sensors/$s.py")
+        if [[ "$impl" == rust ]]; then
+            cmd=("$SENSOR_DIR/target/release/r_$s")
+            if [[ "$s" == dht22 && "${DEU_DHT_PRIORITY:-0}" == 1 ]] && taskset -c 3 chrt -r 1 true 2>/dev/null; then
+                cmd=(taskset -c 3 chrt -r 1 "${cmd[@]}")
+            fi
         fi
-        for s in r_dht22 r_pir r_ldr r_apds9960; do
-            if [[ -x "$RUST_SENSOR_DIR/target/release/$s" ]]; then
-                setsid nohup "$RUST_SENSOR_DIR/target/release/$s" >"/tmp/ayna_${s#r_}.log" 2>&1 </dev/null &
-            fi
-        done
-        echo "✓ Sensörler başlatıldı (Rust; loglar: /tmp/ayna_{dht22,pir,apds9960,ldr}.log)"
-    else
-        echo "[deu-iot] Raspberry Pi sensörleri başlatılıyor..."
-        for s in dht22 pir apds9960 ldr; do
-            if [[ -f "$PROJECT_DIR/sensors/${s}.py" ]]; then
-                setsid nohup python3 -u "$PROJECT_DIR/sensors/${s}.py" >"/tmp/ayna_${s}.log" 2>&1 </dev/null &
-            fi
-        done
-        echo "✓ Sensörler başlatıldı (loglar: /tmp/ayna_{dht22,pir,apds9960,ldr}.log)"
-    fi
+        setsid nohup "${cmd[@]}" >"/tmp/ayna_${s}.log" 2>&1 </dev/null &
+        sensor_pids+=("$!")
+    done
+    sleep 1
+    for pid in "${sensor_pids[@]}"; do kill -0 "$pid"; done
+    echo "Sensörler başlatıldı ($impl)."
 fi
-
 echo "Durdurmak için: $PROJECT_DIR/durdur.sh"

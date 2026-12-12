@@ -42,13 +42,13 @@ fn push_dev_log(level: &str, message: &str, state: serde_json::Value) {
 // Uyku durumunu köprüye bildirir. Köprü aynanın tüm arayüzüne
 // "sleeping" durumunu iletir (ekran karartılır). Bu istek başarısız
 // olursa ekran durumu değişmez; hata yalnızca konsola basılır.
-fn set_sleeping(sleeping: bool, idle_sec: f64) {
+fn set_sleeping(sleeping: bool, idle_sec: f64) -> bool {
     if let Err(err) = ureq::post(MIRROR_CFG_URL)
         .timeout(Duration::from_secs(2))
         .send_json(json!({ "sleeping": sleeping }))
     {
         println!("[PIR] Köprü hatası: {}", err);
-        return;
+        return false;
     }
     let msg = if sleeping {
         "Ekran durumu -> UYKU (30s hareketsizlik)".to_string()
@@ -67,6 +67,7 @@ fn set_sleeping(sleeping: bool, idle_sec: f64) {
             "timeout_sec": IDLE_TIMEOUT_SEC,
         }),
     );
+    true
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -79,7 +80,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut is_sleeping = false;
 
     // Başlangıçta ekranın uyku modunda kilitli kalmaması için uyanık duruma çek.
-    set_sleeping(false, 0.0);
+    let mut confirmed = set_sleeping(false, 0.0);
     println!("[PIR] {} dinleniyor (zaman aşımı: 30 sn)...", PIR_PIN_NAME);
 
     loop {
@@ -94,7 +95,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 last_motion = Instant::now();
                 // Uykudayken hareket görüldü: hemen uyandır.
                 if is_sleeping {
-                    set_sleeping(false, 0.0);
+                    confirmed = set_sleeping(false, 0.0);
                     is_sleeping = false;
                 }
             }
@@ -107,18 +108,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         } else {
             last_motion.elapsed().as_secs_f64()
         };
-        if !is_sleeping && hits == 0 && idle_sec >= IDLE_TIMEOUT_SEC {
-            set_sleeping(true, idle_sec);
+        if !is_sleeping && idle_timeout(hits, idle_sec) {
+            confirmed = false;
             is_sleeping = true;
         }
 
         // Saniyelik durum günlüğü (Python'dakiyle aynı üç durum).
+        // Başarısız iletimde eski komutu değil, o an istenen son durumu gönder.
+        if !confirmed {
+            confirmed = set_sleeping(is_sleeping, idle_sec);
+        }
         let (state_label, lvl) = if hits > 0 {
             (format!("HAREKET ({}/{})", hits, SAMPLE_HZ), "ok")
         } else if is_sleeping {
             (format!("UYKUDA ({:.0}s)", idle_sec), "warn")
         } else {
-            (format!("BEKLEME ({:.0}/{:.0}s)", idle_sec, IDLE_TIMEOUT_SEC), "info")
+            (
+                format!("BEKLEME ({:.0}/{:.0}s)", idle_sec, IDLE_TIMEOUT_SEC),
+                "info",
+            )
         };
 
         push_dev_log(
@@ -134,4 +142,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             }),
         );
     }
+}
+
+fn idle_timeout(hits: usize, idle: f64) -> bool {
+    hits == 0 && idle >= IDLE_TIMEOUT_SEC
+}
+
+#[test]
+fn movement_cancels_sleep() {
+    assert!(!idle_timeout(1, 30.0));
+    assert!(!idle_timeout(0, 29.99));
+    assert!(idle_timeout(0, 30.0));
 }
