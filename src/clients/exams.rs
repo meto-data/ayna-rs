@@ -158,7 +158,7 @@ impl ExamScheduleManager {
         }
         let age = parse_datetime(&updated)?;
         let hours = (Local::now() - age).num_minutes() as f64 / 60.0;
-        if hours < 4.0 {
+        if hours < 1.0 {
             Some((exams, meta, updated))
         } else {
             None

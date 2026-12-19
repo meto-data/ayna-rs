@@ -138,28 +138,16 @@ async fn main() -> anyhow::Result<()> {
         let state = state.clone();
         tokio::spawn(async move {
             tracing::info!("[Sakai-Oturum] otomatik oturum izleyici aktif (60 sn teyit)");
-            if state.auth.is_authenticated() && state.auth.sakai.read_creds().is_some() {
-                if state.auth.sakai.session_expired().await
-                    && state.auth.sakai.relogin_from_creds().await
-                {
-                    state.auth.invalidate_data_caches();
-                }
-            }
             loop {
                 tokio::time::sleep(Duration::from_secs(60)).await;
-                if !state.auth.is_authenticated() || state.auth.sakai.read_creds().is_none() {
-                    continue;
-                }
-                if state.auth.sakai.session_expired().await {
-                    tracing::warn!("[Sakai-Oturum] oturum bayatladı; yeniden giriş deneniyor");
-                    if state.auth.sakai.relogin_from_creds().await {
-                        state.auth.invalidate_data_caches();
-                        state.broadcast(state.status_init_payload());
-                        state.broadcast(json!({
-                            "event": "FORCE_REFRESH",
-                            "type": "FORCE_REFRESH",
-                        }));
+                if state.auth.sakai.read_creds().is_none() { continue; }
+                let generation = state.auth.generation();
+                if state.auth.ensure_sakai().await == Ok(true) && generation != state.auth.generation() {
+                    if !state.auth.is_authenticated() {
+                        state.auth.check_existing_sessions(true).await;
                     }
+                    state.broadcast(state.status_init_payload());
+                    state.broadcast(json!({"event":"FORCE_REFRESH","type":"FORCE_REFRESH"}));
                 }
             }
         });

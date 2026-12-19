@@ -15,28 +15,50 @@ pub fn spawn(state: Arc<AppState>) {
         return;
     }
     tokio::spawn(async move {
+        let mut backoff_secs: u64 = 10;
+        let mut announced_unavailable = false;
         loop {
             let Some(bin) = find_cloudflared(&state.cfg.cloudflared_bin) else {
                 warn!("cloudflared bulunamadı; 60 sn sonra tekrar denenecek.");
                 state.set_tunnel_error("cloudflared bulunamadı".into());
-                state.broadcast(state.status_init_payload());
+                if !announced_unavailable {
+                    state.broadcast(state.status_init_payload());
+                    announced_unavailable = true;
+                }
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 continue;
             };
 
-            state.set_public_url(None);
-            state.broadcast(state.status_init_payload());
+            let had_public = state.active_url().contains("trycloudflare.com");
+            if had_public {
+                state.set_public_url(None);
+                state.broadcast(state.status_init_payload());
+            }
             match run_once(state.clone(), &bin).await {
                 Ok(()) => {
-                    info!("Cloudflare tunnel process exited; restarting in 3s.");
+                    info!("Cloudflare tunnel process exited; restarting in 5s.");
+                    backoff_secs = 10;
+                    announced_unavailable = false;
+                    tokio::time::sleep(Duration::from_secs(5)).await;
                 }
                 Err(e) => {
-                    warn!("Cloudflare tunnel error: {e}");
-                    state.set_tunnel_error(e.to_string());
-                    state.broadcast(state.status_init_payload());
+                    let msg = e.to_string();
+                    let rate_limited = msg.contains("429");
+                    let wait = if rate_limited {
+                        backoff_secs.max(120).min(300)
+                    } else {
+                        backoff_secs
+                    };
+                    warn!("Cloudflare tunnel error: {msg} ({wait}s sonra tekrar denenecek)");
+                    state.set_tunnel_error(msg);
+                    if had_public || !announced_unavailable {
+                        state.broadcast(state.status_init_payload());
+                        announced_unavailable = true;
+                    }
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                    backoff_secs = (wait * 2).min(300);
                 }
             }
-            tokio::time::sleep(Duration::from_secs(3)).await;
         }
     });
 }
@@ -86,11 +108,15 @@ async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
     let url_re = Regex::new(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com").unwrap();
     let started = Instant::now();
     let mut discovered: Option<String> = None;
+    let mut saw_rate_limit = false;
 
     while started.elapsed() < Duration::from_secs(20) {
         let next = tokio::time::timeout(Duration::from_secs(2), lines.next_line()).await;
         match next {
             Ok(Ok(Some(line))) => {
+                if line.contains("429") || line.to_ascii_lowercase().contains("rate limit") {
+                    saw_rate_limit = true;
+                }
                 if let Some(m) = url_re.find(&line) {
                     discovered = Some(m.as_str().to_string());
                     break;
@@ -116,6 +142,9 @@ async fn run_once(state: Arc<AppState>, bin: &PathBuf) -> anyhow::Result<()> {
 
     let Some(url) = discovered else {
         let _ = child.kill().await;
+        if saw_rate_limit {
+            return Err(anyhow::anyhow!("trycloudflare hız sınırı (429); yerel ağ adresi kullanılıyor"));
+        }
         return Err(anyhow::anyhow!("tünel URL'si loglarda bulunamadı"));
     };
 

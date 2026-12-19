@@ -28,7 +28,7 @@ Loglar: `/tmp/deu_iot.log` (baslat) — izlemek için `tail -f /tmp/deu_iot.log`
 
 PIR 30 saniye hareketsizlikten sonra ekranı karartır. Performans profilinde 120 saniye daha uyku devam ederse Rust köprüsü tam ekran siyah GTK4 penceresini başlatır. Pencere açıldığını bildirdikten sonra WebKit kapanır. Sensörler ve köprü çalışır. Hareket veya panelden uyandırma WebKit’i tekrar açar. Bu sırada sayfa yeniden yüklenir. Uyku sırasında önizleme gönderilmez. Monitörün fiziksel arka ışığı bu işlemle kapanmaz.
 
-Rust sensörleri Python sürümüyle aynı yerel köprü adresini (127.0.0.1, port 5050) kullanır. BCM pinleri DHT22 için 4, PIR için 23, LDR için 11, APDS-9960 için I²C-1. DHT22 zamanlama hatalarını azaltmak üzere performans profili işlemci 3 üzerinde düşük öncelikli SCHED_RR (1) dener. Bu gerçek zamanlı bir zamanlama sınıfıdır. Destek yoksa normal zamanlama kullanılır. Kapatmak için `DEU_DHT_PRIORITY=0` verin. Sistem başlangıcına ve boot yapılandırmasına müdahale edilmez.
+Rust sensörleri Python sürümüyle aynı yerel köprü adresini (127.0.0.1, port 5050) kullanır. BCM pinleri DHT22 için 4, PIR için 23, LDR için 17, APDS-9960 için I²C-1. DHT22 zamanlama hatalarını azaltmak üzere performans profili işlemci 3 üzerinde düşük öncelikli SCHED_RR (1) dener. Bu gerçek zamanlı bir zamanlama sınıfıdır. Destek yoksa normal zamanlama kullanılır. Kapatmak için `DEU_DHT_PRIORITY=0` verin. Sistem başlangıcına ve boot yapılandırmasına müdahale edilmez.
 
 ### Ölçüm ve doğrulama
 

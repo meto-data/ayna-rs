@@ -4,8 +4,8 @@
 // aynı log satırlarını basar. Oda karanlıksa ekran parlaklığını %50'ye,
 // aydınlıksa %100'e çeker.
 //
-// Donanım: LM393 karşılaştırıcılı LDR modülü, DO çıkışı BCM GPIO11
-// (fiziksel pin 23) üzerinde. Modül üzerindeki ayar vidası eşik değerini
+// Donanım: LM393 karşılaştırıcılı LDR modülü, DO çıkışı BCM GPIO17
+// (fiziksel pin 11) üzerinde. Modül üzerindeki ayar vidası eşik değerini
 // belirler; DO oda karanlıksa HIGH (1), aydınlıksa LOW (0) verir.
 // Yani modül analog ışık bilgisini tek bitlik bir eşik kararına çevirir.
 //
@@ -23,7 +23,7 @@ use std::time::Duration;
 
 const MIRROR_CFG_URL: &str = "http://127.0.0.1:5050/api/config/mirror";
 const DEV_LOG_URL: &str = "http://127.0.0.1:5050/api/dev/sensor-log";
-const PIN_BCM: u8 = 11;
+const PIN_BCM: u8 = 17;
 // LM393 modüllerinde karanlık = 1 (HIGH), aydınlık = 0 (LOW).
 const DARK_STATE: u8 = 1;
 const BRIGHT_NIGHT: u8 = 50; // karanlıkta %50 parlaklık

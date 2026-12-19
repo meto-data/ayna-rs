@@ -359,11 +359,16 @@ async fn api_sakai_resources(
         }))
         .into_response();
     }
+    match state.auth.ensure_sakai().await {
+        Ok(true) => {}
+        Ok(false) => return (StatusCode::UNAUTHORIZED,Json(json!({"success":false,"detail":"Sakai oturumu yenilenemedi. Okul hesabınızla yeniden giriş yapın."}))).into_response(),
+        Err(()) => return (StatusCode::SERVICE_UNAVAILABLE,Json(json!({"success":false,"detail":"Sakai şu anda yanıt vermiyor. Tekrar deneyin."}))).into_response(),
+    }
     let force = q
         .get("force")
         .map(|v| v == "1" || v == "true")
         .unwrap_or(false);
-    let courses = state.auth.courses.get_enrolled_courses(false).await;
+    let courses = state.auth.courses.get_enrolled_courses(force).await;
     let site_ids: Vec<(String, String)> = courses
         .iter()
         .map(|c| (c.id.clone(), c.title.clone()))
@@ -457,6 +462,11 @@ async fn api_sakai_resources_download(
         )
             .into_response();
     }
+    match state.auth.ensure_sakai().await {
+        Ok(true) => {}
+        Ok(false) => return (StatusCode::UNAUTHORIZED,Json(json!({"success":false,"detail":"Sakai oturumu yenilenemedi. Okul hesabınızla yeniden giriş yapın."}))).into_response(),
+        Err(()) => return (StatusCode::SERVICE_UNAVAILABLE,Json(json!({"success":false,"detail":"Sakai şu anda yanıt vermiyor. Tekrar deneyin."}))).into_response(),
+    }
     // SSRF kilidi: yalnız Sakai içerik adresleri. "Kaynaklar" (content) ve
     // "Ders İçerikleri" (lessonbuilder) ikisi de online.deu.edu.tr altında.
     let Some(items) = req.get("items").and_then(Value::as_array) else {
@@ -541,7 +551,8 @@ async fn api_sakai_resources_download(
             {
                 Ok(r)
                     if r.status().is_success()
-                        && r.url().host_str() == Some("online.deu.edu.tr") =>
+                        && r.url().host_str() == Some("online.deu.edu.tr")
+                        && !r.url().path().starts_with("/portal/") =>
                 {
                     r
                 }
@@ -992,10 +1003,36 @@ async fn update_mirror_config(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Json(body): Json<Value>,
+    Json(mut body): Json<Value>,
 ) -> Response {
     if !is_authorized(&state, &headers, Some(addr), None, Some(&body)) {
         return forbidden_response();
+    }
+    // Parlaklık politikası:
+    // - Sensör daemon'ları loopback'ten tokensız POST atar (PIR/LDR/APDS).
+    //   Otomatik parlaklık kapalıyken bu yazımlar yok sayılır; kullanıcının
+    //   elle seçtiği parlaklık LDR'nin karanlık okumasıyla ezilmez.
+    // - Panel/kullanıcı geçerli token ile parlaklık yazarsa otomatik mod
+    //   kapanır ve diske yazılır: manuel seçim kazanır, ayakta kalır.
+    let token = extract_token(&headers, None, Some(&body));
+    let user_token_valid = state.auth.is_token_valid(&token);
+    let sensor_origin = !user_token_valid && is_direct_local_kiosk(&headers, Some(addr));
+    let has_brightness = body.get("brightness").is_some();
+    if sensor_origin && has_brightness {
+        let auto = state
+            .settings()
+            .get("autoBrightness")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        if !auto {
+            if let Some(obj) = body.as_object_mut() {
+                obj.remove("brightness");
+            }
+        }
+    } else if user_token_valid && has_brightness && body.get("autoBrightness").is_none() {
+        if let Some(obj) = body.as_object_mut() {
+            obj.insert("autoBrightness".into(), json!(false));
+        }
     }
     // Oku-değiştir-yaz kilidi: eşzamanlı WS/REST yamaları çakışmasın.
     let keys = patch_keys(&body);

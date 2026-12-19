@@ -3,33 +3,16 @@ import time
 import RPi.GPIO as GPIO
 import requests
 
+# Parlaklık komutunun gönderileceği yerel Rust köprüsü uç noktası
 MIRROR_CFG_URL = "http://127.0.0.1:5050/api/config/mirror"
-DEV_LOG_URL = "http://127.0.0.1:5050/api/dev/sensor-log"
-LDR_PIN = 11          # BCM GPIO11 (Fiziksel Pin 23)
-DARK_STATE = 1        # LM393 modüllerinde karanlık = 1 (HIGH), aydınlık = 0 (LOW)
-BRIGHT_NIGHT = 50     # Karanlıkta %50 parlaklık
-BRIGHT_DAY = 100      # Aydınlıkta %100 parlaklık
-SAMPLE_WINDOW = 5     # Son 5 ölçüm (5 sn) çoğunluk oylaması
-POLL_SEC = 1.0        # Her 1 saniyede bir ölçüm ve canlı log
-
-
-def push_dev_log(level: str, message: str, state: dict):
-    try:
-        requests.post(
-            DEV_LOG_URL,
-            json={
-                "sensor": "ldr",
-                "level": level,
-                "message": message,
-                "state": state,
-            },
-            timeout=0.8,
-        )
-    except requests.RequestException:
-        pass
+LDR_PIN = 17       # BCM GPIO17 = Fiziksel Pin 11 (LM393 karşılaştırıcı DO ucu)
+DARK_STATE = 1     # Bu modülde 1 = karanlık, 0 = aydınlık
+BRIGHT_NIGHT, BRIGHT_DAY = 50, 100
+SAMPLE_WINDOW = 5 ## En son 5 örneği al; bu en sn 5 örnekten en fazla durum hangsiiyse
 
 
 def set_brightness(level: int):
+    # Hesaplanan parlaklık yüzdesini (50 veya 100) Rust köprüsüne HTTP POST ile iletir
     try:
         requests.post(MIRROR_CFG_URL, json={"brightness": level}, timeout=2)
         print(f"[LDR] Parlaklık -> %{level}")
@@ -38,47 +21,31 @@ def set_brightness(level: int):
 
 
 def main():
+    # BCM numaralandırması: 17 yazınca işlemci GPIO17 (Pin 11) seçilir
     GPIO.setmode(GPIO.BCM)
     GPIO.setup(LDR_PIN, GPIO.IN)
 
+    # Son 5 ölçümü tutan örneklem penceresi: anlık gölgede ekranın titremesini önler
     samples = deque(maxlen=SAMPLE_WINDOW)
     current_level = None
     print(f"[LDR] GPIO{LDR_PIN} ışık takibi aktif...")
 
     try:
         while True:
-            raw = int(GPIO.input(LDR_PIN))
-            is_dark = 1 if raw == DARK_STATE else 0
-            samples.append(is_dark)
+            # Pi'de ADC olmadığı için LDR modülünün ürettiği dijital 0/1 değeri okunur
+            raw = int(GPIO.input(LDR_PIN)) 
+            samples.append(1 if raw == DARK_STATE else 0)
 
-            changed = False
+            # Çoğunluk oylaması: son 5 ölçümün en az 3'ü karanlıksa %50, yoksa %100
             if len(samples) == SAMPLE_WINDOW:
                 target = BRIGHT_NIGHT if sum(samples) >= (SAMPLE_WINDOW // 2 + 1) else BRIGHT_DAY
                 if target != current_level:
                     set_brightness(target)
                     current_level = target
-                    changed = True
 
-            level_now = current_level if current_level is not None else (BRIGHT_NIGHT if is_dark else BRIGHT_DAY)
-            mode_txt = "KARANLIK" if is_dark else "AYDINLIK"
-            msg = f"GPIO{LDR_PIN}={raw} ({mode_txt}) | Pencere {sum(samples)}/{len(samples)} | Parlaklık %{level_now}"
-            if changed:
-                msg = f"DEĞİŞTİ -> Parlaklık %{level_now} | " + msg
-
-            push_dev_log(
-                "warn" if changed else ("info" if is_dark else "ok"),
-                msg,
-                {
-                    "pin": f"GPIO{LDR_PIN}",
-                    "raw": raw,
-                    "is_dark": bool(is_dark),
-                    "brightness": level_now,
-                    "dark_samples": sum(samples),
-                    "window": len(samples),
-                },
-            )
-            time.sleep(POLL_SEC)
+            time.sleep(1.0)
     finally:
+        # Çıkışta GPIO ayarlarını temizle
         GPIO.cleanup()
 
 

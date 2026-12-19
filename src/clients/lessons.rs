@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::sakai::SakaiClient;
 
 const BASE: &str = "https://online.deu.edu.tr";
-const REFRESH_EVERY: Duration = Duration::from_secs(6 * 3600);
+const REFRESH_EVERY: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LessonEvent {

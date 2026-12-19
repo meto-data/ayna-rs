@@ -49,6 +49,8 @@ impl ResourceWatcher {
         }
     }
 
+    pub fn invalidate_listing(&self) { self.listing_cache.lock().unwrap().take(); }
+
     pub fn clear(&self) {
         self.state.lock().unwrap().clear();
         *self.next_scan_at.lock().unwrap() = None;
@@ -112,7 +114,7 @@ impl ResourceWatcher {
                     return Vec::new();
                 }
             }
-            *next = Some(now + Duration::from_secs(600));
+            *next = Some(now + Duration::from_secs(180));
         }
 
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -291,7 +293,9 @@ impl ResourceWatcher {
             .buffer_unordered(4)
             .collect()
             .await;
-        *self.listing_cache.lock().unwrap() = Some((Instant::now(), list.clone()));
+        if list.iter().any(|c| c["count"].as_u64().unwrap_or(0) > 0) {
+            *self.listing_cache.lock().unwrap() = Some((Instant::now(), list.clone()));
+        }
         list
     }
 

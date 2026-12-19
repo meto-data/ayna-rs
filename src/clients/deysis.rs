@@ -209,8 +209,8 @@ impl DeysisBridge {
         {
             let mut last = self.last_attempt.lock().unwrap();
             if let Some(at) = *last {
-                if at.elapsed() < Duration::from_secs(60) {
-                    tracing::debug!("[DEYSİS] giriş kelepçesi (60 sn) devrede; bekleniyor");
+                if at.elapsed() < Duration::from_secs(20) {
+                    tracing::debug!("[DEYSİS] giriş kelepçesi (20 sn) devrede; bekleniyor");
                     return false;
                 }
             }

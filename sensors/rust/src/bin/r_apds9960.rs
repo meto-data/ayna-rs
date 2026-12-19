@@ -222,8 +222,7 @@ impl Apds9960 {
         val |= gain & 0b11;
         self.wb(REG_CONTROL, val)
     }
-    // CONFIG2 (0x90): LED boost alanı [5:4]. Jest modunda LED 300%'e
-    // çıkarılır ki fotodiyotlar el hareketini net ayırt etsin.
+    // CONFIG2 [5:4] = 00, Python okuyucusundaki %100 ayarıyla aynı.
     fn set_led_boost(&mut self, boost: u8) -> Result<(), Box<dyn Error>> {
         let mut val = self.rb(REG_CONFIG2)?;
         val &= 0b11001111;
@@ -271,7 +270,7 @@ impl Apds9960 {
         self.decoder = Decoder::default();
         self.wb(REG_WTIME, 0xff)?;
         self.wb(REG_PPULSE, 0x89)?;
-        self.set_led_boost(3)?;
+        self.set_led_boost(0)?;
         self.set_gesture_int_enable(true)?;
         self.set_gesture_mode(true)?;
         self.set_mode(0, true)?; // güç

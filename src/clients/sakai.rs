@@ -121,6 +121,12 @@ impl SakaiClient {
         }
     }
 
+    pub fn confirm(&self, id: String) {
+        let mut user = self.user.write().unwrap();
+        user.id = id;
+        user.logged_in = true;
+    }
+
     pub fn mark_expired(&self) {
         self.user.write().unwrap().logged_in = false;
     }
@@ -148,43 +154,27 @@ impl SakaiClient {
         }
     }
 
+    pub async fn session_user(&self) -> Result<Option<String>, ()> {
+        let res = self.http.get(format!("{BASE_URL}/direct/session/current.json"))
+            .timeout(self.timeout).send().await.map_err(|_| ())?;
+        if res.status().as_u16() == 401 || res.url().path().ends_with("/xlogin") {
+            return Ok(None);
+        }
+        let data = res.error_for_status().map_err(|_| ())?.json::<Value>().await.map_err(|_| ())?;
+        session_id(&data)
+    }
+
     pub async fn is_valid(&self) -> bool {
-        let Ok(res) = self
-            .http
-            .get(format!("{BASE_URL}/portal"))
-            .timeout(self.timeout)
-            .send()
-            .await
-        else {
-            // Ağ kesintisinde oturumu "süresi doldu" diye işaretleme; sunucu geçici kapalı olabilir.
-            return false;
-        };
-        if res.status().is_server_error() {
-            return false;
+        match self.session_user().await {
+            Ok(Some(uid)) => {
+                let mut user = self.user.write().unwrap();
+                user.id = uid;
+                user.logged_in = true;
+                true
+            }
+            Ok(None) => { self.mark_expired(); false }
+            Err(()) => false,
         }
-        if res.status() != reqwest::StatusCode::OK {
-            self.mark_expired();
-            return false;
-        }
-        let html = res.text().await.unwrap_or_default();
-        if html.contains("is-logged-out")
-            || html.contains("\"loggedIn\": false")
-            || html.contains("\"loggedIn\":false")
-        {
-            self.mark_expired();
-            return false;
-        }
-        if !self.jar.flat().contains_key("SAKAI2SESSIONID") {
-            self.mark_expired();
-            return false;
-        }
-        self.parse_user_info(&html);
-        if self.user.read().unwrap().id.is_empty() {
-            self.mark_expired();
-            return false;
-        }
-        self.user.write().unwrap().logged_in = true;
-        true
     }
 
     pub async fn login(&self, eid: &str, password: &str) -> bool {
@@ -193,20 +183,24 @@ impl SakaiClient {
         self.last_error.write().unwrap().clear();
         self.jar.clear();
 
-        // Warm up the portal and obtain any initial cookies.
-        let _ = self
-            .http
-            .get(format!("{BASE_URL}/portal"))
-            .timeout(self.timeout)
-            .send()
-            .await;
+        self.mark_expired();
+        let form_url = format!("{BASE_URL}/portal/xlogin");
+        let token = match self.http.get(&form_url).send().await {
+            Ok(r) if r.status().is_success() && r.url().host_str() == Some("online.deu.edu.tr") =>
+                login_token(&r.text().await.unwrap_or_default()),
+            _ => None,
+        };
+        let Some(token) = token else {
+            *self.last_error.write().unwrap() = "Sakai giriş formu doğrulanamadı.".into();
+            return false;
+        };
 
         let res = self
             .http
             .post(format!("{BASE_URL}/portal/xlogin"))
-            .header(reqwest::header::REFERER, format!("{BASE_URL}/portal"))
+            .header(reqwest::header::REFERER, &form_url)
             .header(reqwest::header::ORIGIN, BASE_URL)
-            .form(&[("eid", formatted_eid.as_str()), ("pw", password)])
+            .form(&[("eid", formatted_eid.as_str()), ("pw", password), ("sakai_login_csrf", token.as_str())])
             .timeout(self.timeout)
             .send()
             .await;
@@ -218,42 +212,9 @@ impl SakaiClient {
         };
 
         let status = res.status();
-        let final_url = res.url().to_string();
         let html = res.text().await.unwrap_or_default();
-        let cookies = self.jar.flat();
-        let has_session = cookies.contains_key("SAKAI2SESSIONID");
-        let is_xlogin = final_url.contains("/portal/xlogin");
-
-        let doc = Html::parse_document(&html);
-        let pw_sel = Selector::parse("input[name=pw]").unwrap();
-        let has_pw = doc.select(&pw_sel).next().is_some();
-
-        let alert_sel = Selector::parse("div.alert").unwrap();
-        let auth_alert = doc.select(&alert_sel).find(|e| {
-            let class = e.value().attr("class").unwrap_or("");
-            !class.contains("js-warn-no-js")
-        });
-        if let Some(alert) = auth_alert {
-            *self.last_error.write().unwrap() = alert
-                .text()
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-        }
-
-        let success = status == reqwest::StatusCode::OK
-            && has_session
-            && !is_xlogin
-            && !has_pw
-            && auth_alert.is_none();
-
-        if success {
-            {
-                let mut u = self.user.write().unwrap();
-                u.eid = formatted_eid;
-                u.logged_in = true;
-            }
+        if status.is_success() && self.is_valid().await {
+            self.user.write().unwrap().eid = formatted_eid;
             self.parse_user_info(&html);
             self.save_session();
             true
@@ -275,23 +236,6 @@ impl SakaiClient {
         self.jar.clear();
         *self.user.write().unwrap() = SakaiUser::default();
         let _ = fs::remove_file(&self.session_file);
-    }
-
-    pub async fn session_expired(&self) -> bool {
-        let Ok(res) = self.http.get(format!("{BASE_URL}/direct/site.json"))
-            .timeout(self.timeout).send().await else { return false; };
-        if res.status() == reqwest::StatusCode::UNAUTHORIZED || res.url().path().ends_with("/xlogin") {
-            return true;
-        }
-        if !res.status().is_success() { return false; }
-        let Ok(body) = res.json::<Value>().await else { return false; };
-        if !body["site_collection"].as_array().is_some_and(Vec::is_empty) { return false; }
-        let Ok(portal) = self.http.get(format!("{BASE_URL}/portal"))
-            .timeout(self.timeout).send().await else { return false; };
-        if !portal.status().is_success() { return false; }
-        let html = portal.text().await.unwrap_or_default();
-        html.contains("is-logged-out") || html.contains("\"loggedIn\": false")
-            || html.contains("\"loggedIn\":false")
     }
 
     pub fn read_creds(&self) -> Option<SakaiCredentials> {
@@ -433,5 +377,37 @@ impl SakaiClient {
             return None;
         }
         res.text().await.ok()
+    }
+}
+
+fn login_token(html: &str) -> Option<String> {
+    let document = Html::parse_document(html);
+    let selector = Selector::parse("form input[name=sakai_login_csrf]").unwrap();
+    document.select(&selector).find_map(|el| el.value().attr("value"))
+        .map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+fn session_id(body: &Value) -> Result<Option<String>, ()> {
+    if body.get("id").is_some_and(Value::is_null) || body.get("userId").is_some_and(Value::is_null) {
+        return Ok(None);
+    }
+    let id = body["userId"].as_str().ok_or(())?;
+    Ok((!id.is_empty() && body["active"] != false).then(|| id.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn anonymous_sessions_can_be_active() {
+        assert_eq!(session_id(&json!({"active":true,"id":null,"userId":null})),Ok(None));
+        assert!(session_id(&json!({"error":"offline"})).is_err());
+        assert_eq!(session_id(&json!({"active":true,"id":"s","userId":"u"})),Ok(Some("u".into())));
+    }
+    #[test]
+    fn token_belongs_to_login_form() {
+        assert_eq!(login_token("<form><input value='a&amp;b' type=hidden name='sakai_login_csrf'></form>").as_deref(),Some("a&b"));
+        assert_eq!(login_token("<form></form>"),None);
     }
 }

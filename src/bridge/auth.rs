@@ -97,6 +97,7 @@ pub struct AuthService {
     last_student_no: RwLock<String>,
     generation: AtomicU64,
     academic_cache: Mutex<Option<(Instant, Value)>>,
+    last_renewal: Mutex<Option<Instant>>,
     session_check: Mutex<Option<(Instant, bool)>>,
     session_check_inflight: tokio::sync::Mutex<()>,
     // Tek-ucus (singleflight) + kisa TTL: ayna modulleri, on-isitma ve REST
@@ -168,6 +169,7 @@ impl AuthService {
             assignments_inflight: tokio::sync::Mutex::new(()),
             exams_inflight: tokio::sync::Mutex::new(()),
             academic_inflight: tokio::sync::Mutex::new(()),
+            last_renewal: Mutex::new(None),
             session_check: Mutex::new(None),
             session_check_inflight: tokio::sync::Mutex::new(()),
         };
@@ -431,6 +433,33 @@ impl AuthService {
         );
     }
 
+    pub async fn ensure_sakai(&self) -> Result<bool, ()> {
+        let _guard = self.auth_op_lock.lock().await;
+        if let Some(id) = self.sakai.session_user().await? {
+            self.sakai.confirm(id);
+            return Ok(true);
+        }
+        self.sakai.mark_expired();
+        self.state.write().unwrap().sakai_logged_in = false;
+        let Some(creds) = self.sakai.read_creds() else { return Ok(false); };
+        let current = self.status().student_no;
+        if !current.is_empty() && creds.eid.split('@').next() != Some(current.as_str()) {
+            return Ok(false);
+        }
+        {
+            let mut at = self.last_renewal.lock().unwrap();
+            if at.is_some_and(|t| t.elapsed() < Duration::from_secs(180)) {
+                return Ok(false);
+            }
+            *at = Some(Instant::now());
+        }
+        if !self.sakai.relogin_from_creds().await { return Ok(false); }
+        self.state.write().unwrap().sakai_logged_in = true;
+        self.invalidate_data_caches();
+        self.resources.invalidate_listing();
+        Ok(true)
+    }
+
     pub async fn check_existing_sessions(&self, force: bool) -> bool {
         // Await the actual result instead of returning an unverified auth flag.
         // Dropping/cancelling this future releases the guard automatically.
@@ -451,8 +480,7 @@ impl AuthService {
         }
 
         self.debis.load_session();
-        self.sakai.load_session();
-        let sakai_ok = self.sakai.is_valid().await;
+        let sakai_ok = self.ensure_sakai().await.unwrap_or(false);
         let mut debis_ok = self.debis.is_logged_in().await && !self.debis.is_server_down();
         if force && !debis_ok && !self.debis.is_server_down() {
             if let Ok(text) = fs::read_to_string(self.cfg.data_path(".sakai_creds.json")) {
@@ -924,16 +952,14 @@ impl AuthService {
     }
 
     pub async fn get_formatted_schedule(&self) -> Value {
-        // Kisa TTL (30 sn) + tek-ucus: paralel cagrilar DEBIS kazimasini
-        // paylasir; ikinci gelen ilk bitene dek bekleyip onbellek okur.
         if let Some((at, v)) = self.schedule_cache.lock().unwrap().clone() {
-            if at.elapsed() < Duration::from_secs(30) {
+            if at.elapsed() < Duration::from_secs(3600) {
                 return v;
             }
         }
         let _inflight = self.schedule_inflight.lock().await;
         if let Some((at, v)) = self.schedule_cache.lock().unwrap().clone() {
-            if at.elapsed() < Duration::from_secs(30) {
+            if at.elapsed() < Duration::from_secs(3600) {
                 return v;
             }
         }

@@ -11,6 +11,7 @@
  */
 Module.register("MMM-DEU-Mail", {
 	defaults: {
+		updateInterval: 20 * 1000,
 		maxMails: 3,
 		showUnreadBadge: true
 	},
@@ -25,7 +26,7 @@ Module.register("MMM-DEU-Mail", {
 		}, 800);
 		this.timer = setInterval(() => {
 			this.fetchData();
-		}, 120 * 1000);
+		}, this.config.updateInterval);
 	},
 
 	getStyles () {

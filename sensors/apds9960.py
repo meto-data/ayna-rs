@@ -4,18 +4,16 @@ import time
 import smbus2
 import requests
 
-# Dosya adı (apds9960.py) yüklü apds9960 paketini gölgelemesin diye script dizinini sys.path'ten çıkar
+# Dosya adı (apds9960.py) kurulu pip paketini gölgelemesin diye script klasörünü sys.path'ten çıkar
 _self_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path = [p for p in sys.path if os.path.abspath(p or ".") != _self_dir]
 
-from apds9960.const import *
-from apds9960 import APDS9960
+from apds9960.const import *    # Yön ve LED boost sabitleri
+from apds9960 import APDS9960   # Sensör sürücü sınıfı
 
+# Algılanan el hareketinin gönderileceği yerel Rust köprüsü uç noktası
 REMOTE_ACTION_URL = "http://127.0.0.1:5050/api/mirror/remote-action"
-DEV_LOG_URL = "http://127.0.0.1:5050/api/dev/sensor-log"
-DEBOUNCE_SEC = 0.5
-HEARTBEAT_SEC = 5.0
-
+DEBOUNCE_SEC = 0.5              # Aynı jestin 500 ms içinde çift tetiklenmesini önler
 GESTURE_MAP = {
     APDS9960_DIR_RIGHT: ("SAĞ", "NAV_NEXT"),
     APDS9960_DIR_LEFT: ("SOL", "NAV_PREV"),
@@ -24,23 +22,8 @@ GESTURE_MAP = {
 }
 
 
-def push_dev_log(level: str, message: str, state: dict):
-    try:
-        requests.post(
-            DEV_LOG_URL,
-            json={
-                "sensor": "apds9960",
-                "level": level,
-                "message": message,
-                "state": state,
-            },
-            timeout=0.8,
-        )
-    except requests.RequestException:
-        pass
-
-
 def send_action(action: str):
+    # Eşlenen yön komutunu (NAV_NEXT vb.) Rust köprüsüne HTTP POST ile iletir
     try:
         requests.post(REMOTE_ACTION_URL, json={"action": action}, timeout=2)
     except requests.RequestException as err:
@@ -48,85 +31,61 @@ def send_action(action: str):
 
 
 def init_sensor():
+    # I2C-1 veriyolu (/dev/i2c-1): BCM GPIO2=SDA (Pin 3), BCM GPIO3=SCL (Pin 5)
     bus = smbus2.SMBus(1)
-    apds = APDS9960(bus)
-    apds.enableGestureSensor()
+    apds = APDS9960(bus)        # 0x39 adresindeki sensörle I2C register iletişimi
+    apds.enableGestureSensor()  # Sensör içindeki IR LED + 4 yönlü fotodiyot motorunu açar
+    # Varsayılan %300 boost ince jumper kabloda 3.3V hattını çökertip Errno 121 (NACK) veriyordu; %100 kararlı
+    apds.setLEDBoost(APDS9960_LED_BOOST_100)
     return bus, apds
 
 
 def main():
-    bus = None
-    apds = None
+    bus, apds = None, None
     last_sent = 0.0
-    last_hb = 0.0
-    last_label = "YOK"
-    last_action = "-"
+    consecutive_err = 0
 
     while True:
         if apds is None:
             try:
                 bus, apds = init_sensor()
-                msg = "I2C (0x39) jest algılama aktif"
-                print(f"[APDS-9960] {msg}...")
-                push_dev_log(
-                    "ok",
-                    msg,
-                    {"bus": "I2C-1 (0x39)", "last_gesture": last_label, "last_action": last_action},
-                )
-                last_hb = time.monotonic()
+                consecutive_err = 0
+                print("[APDS-9960] I2C (0x39) jest algılama aktif...")
             except Exception as err:
-                msg = f"I2C bağlantı hatası (1.5s sonra tekrar): {err}"
-                print(f"[APDS-9960] {msg}")
-                push_dev_log("error", msg, {"bus": "I2C-1 (0x39)", "status": "RECONNECTING"})
-                time.sleep(1.5)
+                print(f"[APDS-9960] I2C bağlantı hatası (0.5s sonra tekrar): {err}")
+                time.sleep(0.5)
                 continue
 
         try:
             now = time.monotonic()
+            # Sensörün durum registerından FIFO'da yeni jest olup olmadığını kontrol et
             if apds.isGestureAvailable():
-                motion = apds.readGesture()
+                motion = apds.readGesture()  # FIFO tamponundan yön kodunu oku
+                consecutive_err = 0
                 if motion in GESTURE_MAP and (now - last_sent) >= DEBOUNCE_SEC:
                     label, action = GESTURE_MAP[motion]
-                    last_label = label
-                    last_action = action
-                    msg = f"Jest: {label} -> {action}"
-                    print(f"[APDS-9960] {msg}")
+                    print(f"[APDS-9960] Jest: {label} -> {action}")
                     send_action(action)
-                    push_dev_log(
-                        "ok",
-                        msg,
-                        {"bus": "I2C-1 (0x39)", "last_gesture": label, "last_action": action},
-                    )
                     last_sent = now
-                elif motion != APDS9960_DIR_NONE:
-                    push_dev_log(
-                        "info",
-                        f"Ham jest kodu: {motion}",
-                        {"bus": "I2C-1 (0x39)", "last_gesture": str(motion), "last_action": last_action},
-                    )
+            else:
+                consecutive_err = 0
 
-            if (now - last_hb) >= HEARTBEAT_SEC:
-                push_dev_log(
-                    "info",
-                    f"Dinleniyor (son jest: {last_label})",
-                    {"bus": "I2C-1 (0x39)", "last_gesture": last_label, "last_action": last_action},
-                )
-                last_hb = now
+            time.sleep(0.05)  # Saniyede ~20 sorgu (50 ms)
 
-            time.sleep(0.05)
-
-        except OSError as err:
-            msg = f"I2C okuma hatası (yeniden başlatılıyor): {err}"
-            print(f"[APDS-9960] {msg}")
-            push_dev_log("warn", msg, {"bus": "I2C-1 (0x39)", "status": "RECONNECTING"})
+        except (OSError, IndexError, ValueError) as err:
+            # İlk 2 geçici I2C hatasında tekrar dene; 3. hatada bus'ı kapatıp sensörü yeniden başlat
+            consecutive_err += 1
+            if consecutive_err < 3 and isinstance(err, OSError):
+                time.sleep(0.05)
+                continue
+            print(f"[APDS-9960] I2C okuma hatası (yeniden başlatılıyor): {err}")
             try:
                 if bus is not None:
                     bus.close()
             except Exception:
                 pass
-            bus = None
-            apds = None
-            time.sleep(1.0)
+            bus, apds, consecutive_err = None, None, 0
+            time.sleep(0.3)
 
 
 if __name__ == "__main__":

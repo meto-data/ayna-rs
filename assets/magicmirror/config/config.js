@@ -49,7 +49,7 @@ let config = {
 			position: "top_right",
 			config: {
 				bridgeUrl: "http://127.0.0.1:5050",
-				updateInterval: 120000,
+				updateInterval: 20000,
 				maxAssignments: 4,
 				showTodayCourses: true,
 				showAttendance: true,
@@ -60,6 +60,7 @@ let config = {
 			module: "MMM-DEU-Mail",
 			position: "top_right",
 			config: {
+				updateInterval: 20000,
 				maxMails: 3,
 				showUnreadBadge: true
 			}
@@ -69,7 +70,7 @@ let config = {
 			position: "top_right",
 			config: {
 				bridgeUrl: "http://127.0.0.1:5050",
-				updateInterval: 120000,
+				updateInterval: 3600000,
 				maxCoursesPerDay: 5,
 				showInstructor: true,
 				showLocation: true,
@@ -81,7 +82,7 @@ let config = {
 			position: "top_left",
 			config: {
 				bridgeUrl: "http://127.0.0.1:5050",
-				updateInterval: 120000,
+				updateInterval: 180000,
 				maxItems: 5
 			}
 		},
@@ -139,7 +140,7 @@ let config = {
 			position: "middle_center",
 			config: {
 				bridgeUrl: "http://127.0.0.1:5050",
-				updateInterval: 600000,
+				updateInterval: 3600000,
 				maxExams: 8
 			}
 		},

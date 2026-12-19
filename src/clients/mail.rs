@@ -20,7 +20,7 @@ const BASE: &str = "https://ogrmail.deu.edu.tr";
 const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 /// 2 dakikalık liste önbelleği: ayna+panel aynı veriyi paylaşır, Roundcube
 /// sayfası ihtiyaçtan sık ziyaret edilmez.
-const TTL: Duration = Duration::from_secs(120);
+const TTL: Duration = Duration::from_secs(20);
 
 pub struct OgrMailClient {
     http: reqwest::Client,

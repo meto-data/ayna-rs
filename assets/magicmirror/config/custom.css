@@ -581,6 +581,24 @@ body.theme-deu-green .deu-nav-subtitle {
   margin-bottom: 14px !important;
 }
 
+/* Yemekhane kapalı/gizliyken Sakai duyuruları ve mesajları dikey alanı daha geniş kullanır */
+body.page-dashboard:not(:has(.module.MMM-DEU-Cafeteria:not(.hidden))) .mirror-top-stack {
+  max-height: 64vh !important;
+  overflow: visible !important;
+}
+body.page-dashboard:not(:has(.module.MMM-DEU-Cafeteria:not(.hidden))) .mirror-center-void {
+  min-height: 2vh !important;
+}
+body.page-dashboard:not(:has(.module.MMM-DEU-Cafeteria:not(.hidden))) .deu-msg-subject {
+  -webkit-line-clamp: 2 !important;
+}
+body.page-dashboard:not(:has(.module.MMM-DEU-Cafeteria:not(.hidden))) .deu-msg-body {
+  -webkit-line-clamp: 2 !important;
+}
+body.page-dashboard:not(:has(.module.MMM-DEU-Cafeteria:not(.hidden))) .deu-msg-list {
+  gap: 13px !important;
+}
+
 /* 1 haftayı geçenler soluk renkte (dimmed) */
 body.theme-deu-green .deu-msg-card.card-old .deu-msg-sender,
 body.theme-deu-green .deu-msg-card.card-old .deu-msg-material-info,
@@ -781,9 +799,17 @@ body.theme-deu-green .deu-sc-day-col {
   min-width: 0 !important;
 }
 
-body.page-schedule .mirror-top-stack,
-body.page-grades .mirror-top-stack {
+body.page-schedule .mirror-top-stack {
   max-height: 68vh !important;
+}
+
+body.page-grades .mirror-top-stack {
+  max-height: 84vh !important;
+  overflow: visible !important;
+}
+
+body.page-grades .mirror-center-void {
+  min-height: 1vh !important;
 }
 
 body.page-exams .mirror-bottom-stack {
@@ -799,6 +825,7 @@ body.page-exams .mirror-bottom-stack .module.MMM-DEU-Exams {
   max-width: 100% !important;
   width: 100% !important;
   margin: 0 !important;
+  box-sizing: border-box !important;
 }
 .deu-grades-header {
   margin-bottom: 6px !important;
@@ -813,19 +840,59 @@ body.page-exams .mirror-bottom-stack .module.MMM-DEU-Exams {
 .deu-grades-courses-list {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 10px 18px !important;
+  gap: 8px 16px !important;
   width: 100% !important;
 }
 .deu-grades-course-row {
   display: flex !important;
   justify-content: space-between !important;
   align-items: center !important;
-  padding: 6px 0 !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  padding: 5px 0 !important;
   background: transparent !important;
   border: none !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   box-sizing: border-box !important;
+}
+.deu-course-info {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.deu-course-title {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+.deu-course-eval {
+  flex-shrink: 0 !important;
+}
+.deu-comp-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 4px 14px !important;
+}
+.deu-comp-item {
+  min-width: 0 !important;
+  gap: 8px !important;
+}
+.deu-comp-info {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.deu-comp-grade {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+.deu-grade-dist-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+.deu-grade-dist-card {
+  min-width: 0 !important;
+  padding: 8px 4px !important;
 }
 
 /* ------------------------------------------------------------------------------

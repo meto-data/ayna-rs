@@ -1000,6 +1000,70 @@
       margin-top: 8px;
       padding: 0 4px;
     }
+    .preview-toolbar-actions { display: flex; align-items: center; gap: 6px; }
+    .preview-frame img.zoomable { cursor: zoom-in; }
+
+    /* TAM EKRAN AYNA ÖNİZLEMESİ — kiosk karesini ekranın tamamına yayar */
+    .preview-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px 18px 18px;
+      background: rgba(3, 5, 7, 0.95);
+      backdrop-filter: blur(8px);
+    }
+    .preview-lightbox-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .preview-lightbox-title {
+      font-size: 0.70rem;
+      letter-spacing: 1px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .preview-lightbox-actions { display: flex; align-items: center; gap: 8px; }
+    .preview-lightbox-actions .preview-refresh-btn {
+      width: auto;
+      padding: 0 12px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.68rem;
+      font-family: inherit;
+      color: var(--text-secondary);
+    }
+    .preview-lightbox-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    .preview-lightbox-body img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .preview-lightbox-body .preview-fallback { font-size: 0.8rem; }
+    .preview-lightbox-note {
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
 
     /* HAP BUTONLAR (FONT ÖLÇEĞİ) */
     .scale-pills {
@@ -1941,12 +2005,17 @@
         <div id="live-mirror-preview" class="mirror-preview-real">
           <div class="preview-toolbar">
             <span class="preview-title"><i class="fa-solid fa-display"></i> AYNANIN GERÇEK KARESİ</span>
-            <button type="button" class="preview-refresh-btn" id="preview-refresh-btn" onclick="refreshMirrorSnapshot(true)" title="Kareyi tazele">
-              <i class="fa-solid fa-rotate-right"></i>
-            </button>
+            <div class="preview-toolbar-actions">
+              <button type="button" class="preview-refresh-btn" id="preview-fullscreen-btn" onclick="openMirrorPreviewFullscreen()" title="Tam ekran (F)">
+                <i class="fa-solid fa-expand"></i>
+              </button>
+              <button type="button" class="preview-refresh-btn" id="preview-refresh-btn" onclick="refreshMirrorSnapshot(true)" title="Kareyi tazele">
+                <i class="fa-solid fa-rotate-right"></i>
+              </button>
+            </div>
           </div>
           <div class="preview-frame" id="mirror-snapshot-frame">
-            <img id="mirror-snapshot" alt="Ayna ekranının anlık görüntüsü" />
+            <img id="mirror-snapshot" class="zoomable" alt="Ayna ekranının anlık görüntüsü" onclick="openMirrorPreviewFullscreen()" />
             <div id="preview-fallback" class="preview-fallback">
               <i class="fa-solid fa-video-slash"></i>
               <span>Ayna önizlemesi alınamadı.<br />Kiosk ya da görüntü oturumu kapalı olabilir.</span>
@@ -2100,6 +2169,20 @@
               oninput="handleBrightnessSlide(this.value)"
             />
             <i class="fa-solid fa-sun"></i>
+          </div>
+
+          <div class="module-item" style="margin-top:10px">
+            <div class="module-info">
+              <div class="module-icon"><i class="fa-solid fa-lightbulb"></i></div>
+              <div class="module-text">
+                <h4>Otomatik Parlaklık (LDR)</h4>
+                <p>Açıkken LDR ışığa göre ayarlar; slider'ı oynatınca kapanır ve elle ayar kalıcı olur</p>
+              </div>
+            </div>
+            <label class="hud-switch">
+              <input type="checkbox" id="switch-auto-brightness" onchange="toggleAutoBrightness()" />
+              <span class="hud-switch-track"></span>
+            </label>
           </div>
         </div>
           </div><!-- /tab-col right -->
@@ -2359,6 +2442,34 @@
     <span id="hud-toast-msg">Aynaya senkronize edildi</span>
   </div>
 
+  <!-- TAM EKRAN AYNA KARESİ (LIGHTBOX) -->
+  <div id="preview-lightbox" class="preview-lightbox hidden" onclick="if (event.target === this) closeMirrorPreviewFullscreen()">
+    <div class="preview-lightbox-bar">
+      <span class="preview-lightbox-title"><i class="fa-solid fa-display"></i> AYNANIN GERÇEK KARESİ — TAM EKRAN</span>
+      <div class="preview-lightbox-actions">
+        <button type="button" class="preview-refresh-btn" id="preview-lightbox-refresh" onclick="refreshMirrorPreviewFullscreen()">
+          <i class="fa-solid fa-rotate-right"></i><span>Yenile</span>
+        </button>
+        <button type="button" class="preview-refresh-btn" id="preview-lightbox-native" onclick="toggleNativeFullscreen()">
+          <i class="fa-solid fa-up-right-and-down-left-from-center"></i><span>Tarayıcı Tam Ekran</span>
+        </button>
+        <button type="button" class="preview-refresh-btn" onclick="closeMirrorPreviewFullscreen()">
+          <i class="fa-solid fa-xmark"></i><span>Kapat (Esc)</span>
+        </button>
+      </div>
+    </div>
+    <div class="preview-lightbox-body">
+      <img id="preview-lightbox-img" alt="Ayna ekranının tam ekran görüntüsü" />
+      <div id="preview-lightbox-fallback" class="preview-fallback hidden">
+        <i class="fa-solid fa-video-slash"></i>
+        <span>Ayna önizlemesi alınamadı.<br />Kiosk ya da görüntü oturumu kapalı olabilir.</span>
+      </div>
+    </div>
+    <div class="preview-lightbox-note">
+      <i class="fa-solid fa-keyboard"></i> Esc veya boş alana tıkla → kapat &nbsp;·&nbsp; F → tarayıcı tam ekranı &nbsp;·&nbsp; R → kareyi yenile
+    </div>
+  </div>
+
   <script>
     /**
      * DEÜ AKILLI AYNA MODÜL KATALOĞU (Sayfa Hiyerarşisine Göre)
@@ -2410,6 +2521,7 @@
       sleeping: false,
       privacyMode: false,
       brightness: 100,
+      autoBrightness: true,
       fontScale: 1.0,
       theme: "deu_black",
       orientation: "auto",
@@ -2550,7 +2662,7 @@
 
     async function fetchMirrorConfig() {
       try {
-        const res = await fetch("/api/config/mirror", { cache: "no-store" });
+        const res = await fetch(panelUrl("/api/config/mirror"), { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           if (data.settings) {
@@ -2634,10 +2746,13 @@
                   fetchTodayCoursesAndAttendance();
                 }
               } else {
+                const onLogin = !document.getElementById("login-screen").classList.contains("hidden");
                 syncUrlTokenFromSetupUrl(msg.setup_url);
-                resetSessionCaches();
-                resetLoginForm();
-                switchScreen("login");
+                if (!onLogin) {
+                  resetSessionCaches();
+                  resetLoginForm();
+                  switchScreen("login");
+                }
               }
             } else if (msgType === "AUTH_LOGOUT" || msgType === "SESSION_EXPIRED") {
               syncUrlTokenFromSetupUrl(msg.setup_url);
@@ -2779,7 +2894,7 @@
         const res = await fetch("/api/config/mirror", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(patch)
+          body: JSON.stringify({ ...patch, token: panelToken() })
         });
         if (!res.ok) {
           showHudToast("Ayar sunucuya kaydedilemedi");
@@ -2810,6 +2925,13 @@
 
     function panelToken() {
       return new URLSearchParams(window.location.search).get("token") || "";
+    }
+
+    /** Uzak (loopback dışı) erişimde köprü token ister; tüm istekler tek yerden imzalanır. */
+    function panelUrl(url) {
+      const t = panelToken();
+      if (!t) return url;
+      return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(t);
     }
 
     /** Sunucudan gelen sayfa listesini benimser, dugmeleri yeniden cizer. */
@@ -2875,7 +2997,11 @@
       if (!img) return;
       if (force !== true) {
         clearTimeout(snapshotTimer);
-        snapshotTimer = setTimeout(() => refreshMirrorSnapshot(true), 900);
+        snapshotTimer = setTimeout(() => {
+          refreshMirrorSnapshot(true);
+          const box = document.getElementById("preview-lightbox");
+          if (box && !box.classList.contains("hidden")) refreshMirrorPreviewFullscreen();
+        }, 900);
         return;
       }
       img.onload = () => {
@@ -2890,6 +3016,91 @@
       img.src = `/api/preview/snapshot?token=${encodeURIComponent(panelToken())}&w=720&v=${Date.now()}`;
     }
 
+    /* ---------------------------------------------------------------------
+       TAM EKRAN ÖNİZLEME
+       Kiosk karesini panelin dışında, ekranın tamamında gösterir.
+       Küçük kareye tıklamak, toolbar'daki büyüt butonu veya F tuşu açar.
+       --------------------------------------------------------------------- */
+    const FULLSCREEN_SNAPSHOT_WIDTH = 1080;
+
+    function refreshMirrorPreviewFullscreen() {
+      const img = document.getElementById("preview-lightbox-img");
+      const fallback = document.getElementById("preview-lightbox-fallback");
+      const btn = document.getElementById("preview-lightbox-refresh");
+      if (!img) return;
+      img.onload = () => {
+        if (fallback) fallback.classList.add("hidden");
+        if (btn) btn.classList.remove("loading");
+      };
+      img.onerror = () => {
+        if (fallback) fallback.classList.remove("hidden");
+        if (btn) btn.classList.remove("loading");
+      };
+      if (btn) btn.classList.add("loading");
+      // Aynı boyutta aynı URL'yi önbellekten dönmesin diye sayaç eklenir.
+      img.src = `/api/preview/snapshot?token=${encodeURIComponent(panelToken())}&w=${FULLSCREEN_SNAPSHOT_WIDTH}&v=${Date.now()}`;
+    }
+
+    function openMirrorPreviewFullscreen() {
+      const box = document.getElementById("preview-lightbox");
+      if (!box) return;
+      box.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+      refreshMirrorPreviewFullscreen();
+    }
+
+    function closeMirrorPreviewFullscreen() {
+      const box = document.getElementById("preview-lightbox");
+      if (!box) return;
+      box.classList.add("hidden");
+      document.body.style.overflow = "";
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function toggleMirrorPreviewFullscreen() {
+      const box = document.getElementById("preview-lightbox");
+      if (!box) return;
+      if (box.classList.contains("hidden")) openMirrorPreviewFullscreen();
+      else closeMirrorPreviewFullscreen();
+    }
+
+    /** Tarayıcının kendi tam ekranı — panelden taşan 1080px kareyi ekrana yayar. */
+    function toggleNativeFullscreen() {
+      const box = document.getElementById("preview-lightbox");
+      if (!box) return;
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+        return;
+      }
+      const req = box.requestFullscreen ? box.requestFullscreen() : null;
+      if (req && typeof req.catch === "function") {
+        req.catch(() => showHudToast("Tarayıcı tam ekranı reddetti; F11 kullanabilirsin"));
+      }
+    }
+
+    document.addEventListener("keydown", (event) => {
+      const tag = ((event.target && event.target.tagName) || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const box = document.getElementById("preview-lightbox");
+      if (!box) return;
+      if (box.classList.contains("hidden")) {
+        if (event.key === "f" || event.key === "F") openMirrorPreviewFullscreen();
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMirrorPreviewFullscreen();
+      } else if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        refreshMirrorPreviewFullscreen();
+      } else if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        toggleNativeFullscreen();
+      }
+    });
+
     function togglePrivacyMode() {
       const next = !mirrorState.privacyMode;
       pushMirrorConfig(
@@ -2903,6 +3114,16 @@
       pushMirrorConfig(
         { sleeping: next },
         next ? "Ayna uyku moduna alındı" : "Ayna ekranı uyandırıldı"
+      );
+    }
+
+    function toggleAutoBrightness() {
+      const next = mirrorState.autoBrightness === false;
+      pushMirrorConfig(
+        { autoBrightness: next },
+        next
+          ? "Otomatik parlaklık (LDR) açıldı"
+          : "Otomatik parlaklık kapandı — elle seçilen parlaklık kalıcı"
       );
     }
 
@@ -3143,7 +3364,7 @@
     async function resetAllSettings() {
       const preservedDisplay = mirrorState.display;
       try {
-        const res = await fetch("/api/config/reset", { method: "POST" });
+        const res = await fetch(panelUrl("/api/config/reset"), { method: "POST" });
         if (!res.ok) throw new Error("Reset failed");
         const data = await res.json().catch(() => ({}));
         mirrorState = data.settings
@@ -3183,7 +3404,7 @@
         const res = await fetch("/api/mirror/remote-action", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: actionName })
+          body: JSON.stringify({ action: actionName, token: panelToken() })
         });
         if (!res.ok) {
           showHudToast("Komut aynaya iletilemedi");
@@ -3202,7 +3423,7 @@
       showHudToast("Oturum kapatılıyor...");
 
       try {
-        const res = await fetch("/api/logout", { method: "POST" });
+        const res = await fetch(panelUrl("/api/logout"), { method: "POST" });
         if (!res.ok) throw new Error("Logout failed");
         const data = await res.json().catch(() => ({}));
 
@@ -3374,7 +3595,7 @@
       if (!container || !badge) return;
 
       try {
-        const res = await fetch("/api/sakai/assignments?limit=5", { cache: "no-store" });
+        const res = await fetch(panelUrl("/api/sakai/assignments?limit=5"), { cache: "no-store" });
         if (!res.ok) throw new Error("Yoklama servisi yanıt vermedi");
         const data = await res.json();
         renderAlertsPool(data);
@@ -3513,7 +3734,7 @@
       }
       root.innerHTML = '<div class="res-loading">Ders listesi yükleniyor…</div>';
       try {
-        const res = await fetch("/api/sakai/courses", { cache: "no-store" });
+        const res = await fetch(panelUrl("/api/sakai/courses"), { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
           root.innerHTML = '<div class="res-loading">Ders listesi alınamadı.</div>';
@@ -3704,6 +3925,8 @@
         document.getElementById("brightness-range").value = bright;
         document.getElementById("brightness-badge").textContent = `%${bright}`;
       }
+      const autoBrightChk = document.getElementById("switch-auto-brightness");
+      if (autoBrightChk) autoBrightChk.checked = mirrorState.autoBrightness !== false;
 
       // 7. Modül Anahtarları & Muaf/Bildirim Filtreleri
       const hideExemptChk = document.getElementById("switch-hide-exempt");
@@ -4014,7 +4237,7 @@
 
     async function fetchHealthSources() {
       try {
-        const res = await fetch("/api/health/sources", { cache: "no-store" });
+        const res = await fetch(panelUrl("/api/health/sources"), { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         renderHealthDiagnostics(data);

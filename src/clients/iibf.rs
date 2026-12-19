@@ -189,7 +189,7 @@ impl IibfNewsClient {
     ) -> Vec<Value> {
         if !force_refresh {
             if let Some((at, items)) = self.cache.lock().unwrap().get(key) {
-                if at.elapsed() < Duration::from_secs(900) && !items.is_empty() {
+                if at.elapsed() < Duration::from_secs(180) && !items.is_empty() {
                     return items.iter().take(limit).cloned().collect();
                 }
             }
@@ -226,7 +226,7 @@ impl IibfNewsClient {
     async fn get_deu_general(&self, limit: usize, force_refresh: bool) -> Vec<Value> {
         if !force_refresh {
             if let Some((at, items)) = self.cache.lock().unwrap().get("deu_general") {
-                if at.elapsed() < Duration::from_secs(900) && !items.is_empty() {
+                if at.elapsed() < Duration::from_secs(180) && !items.is_empty() {
                     return items.iter().take(limit).cloned().collect();
                 }
             }
