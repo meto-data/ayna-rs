@@ -98,6 +98,7 @@ pub struct AuthService {
     generation: AtomicU64,
     academic_cache: Mutex<Option<(Instant, Value)>>,
     last_renewal: Mutex<Option<Instant>>,
+    last_deysis_renewal: Mutex<Option<Instant>>,
     session_check: Mutex<Option<(Instant, bool)>>,
     session_check_inflight: tokio::sync::Mutex<()>,
     // Tek-ucus (singleflight) + kisa TTL: ayna modulleri, on-isitma ve REST
@@ -170,6 +171,7 @@ impl AuthService {
             exams_inflight: tokio::sync::Mutex::new(()),
             academic_inflight: tokio::sync::Mutex::new(()),
             last_renewal: Mutex::new(None),
+            last_deysis_renewal: Mutex::new(None),
             session_check: Mutex::new(None),
             session_check_inflight: tokio::sync::Mutex::new(()),
         };
@@ -458,6 +460,72 @@ impl AuthService {
         self.invalidate_data_caches();
         self.resources.invalidate_listing();
         Ok(true)
+    }
+
+    /// DEYSİS oturumunu canlı tutar: önce /api/User ile teyit eder; oturum
+    /// düştüyse DEBİS oturumunu (gerekirse kayıtlı bilgilerle) tazelyip
+    /// Keycloak SSO'yu yeniden kurar. Dönen değer: oturum şu an geçerli mi.
+    pub async fn ensure_deysis(&self) -> bool {
+        let _guard = self.auth_op_lock.lock().await;
+        match self.deysis.confirm_session().await {
+            Some(true) => return true,
+            // Ağ/sunucu hatası: oturumu ölü ilan etmeyip mevcut durumu koru.
+            None => return self.deysis.is_logged_in(),
+            Some(false) => {
+                tracing::warn!("[DEYSİS] oturum düştü; DEBİS SSO ile yenileniyor");
+            }
+        }
+        {
+            let mut at = self.last_deysis_renewal.lock().unwrap();
+            if at.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+                return false;
+            }
+            *at = Some(Instant::now());
+        }
+        if !(self.debis.is_logged_in().await && !self.debis.is_server_down())
+            && !self.try_debis_relogin().await
+        {
+            return false;
+        }
+        let cookies = self.debis.jar.flat();
+        if cookies.is_empty() {
+            return false;
+        }
+        let ok = self.deysis.ensure_login(&cookies).await;
+        if ok {
+            self.invalidate_data_caches();
+        }
+        ok
+    }
+
+    /// Kayıtlı bilgilerle (.sakai_creds.json + saved email) DEBİS yeniden girişi.
+    async fn try_debis_relogin(&self) -> bool {
+        let Ok(text) = fs::read_to_string(self.cfg.data_path(".sakai_creds.json")) else {
+            return false;
+        };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            return false;
+        };
+        let eid = v.get("eid").and_then(Value::as_str).unwrap_or("").trim();
+        let pw = v.get("password").and_then(Value::as_str).unwrap_or("").trim();
+        let saved = self.saved_credentials();
+        let debis_user = if !saved.email.is_empty()
+            && !saved
+                .email
+                .split('@')
+                .next()
+                .unwrap_or("")
+                .chars()
+                .all(|c| c.is_ascii_digit())
+        {
+            saved.email
+        } else {
+            eid.to_string()
+        };
+        if debis_user.is_empty() || pw.is_empty() {
+            return false;
+        }
+        self.debis.login(&debis_user, pw).await
     }
 
     pub async fn check_existing_sessions(&self, force: bool) -> bool {

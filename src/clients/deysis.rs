@@ -186,6 +186,42 @@ impl DeysisBridge {
         }
     }
 
+    /// Canlı oturum teyidi: /api/User sonuc=true ise bayrağı ve kullanıcı
+    /// bilgisini tazeler; 401/403 veya sonuc=false ise bayrağı düşürür.
+    /// Ağ/sunucu hatasında kararsız (None) döner ve bayrağa dokunmaz.
+    pub async fn confirm_session(&self) -> Option<bool> {
+        let res = self
+            .http
+            .get(format!("{}/api/User", self.base_url))
+            .headers(self.headers())
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+            .ok()?;
+        let code = res.status().as_u16();
+        if code == 401 || code == 403 {
+            self.mark_logged_out();
+            return Some(false);
+        }
+        if !res.status().is_success() {
+            return None;
+        }
+        let body = res.json::<Value>().await.ok()?;
+        if body
+            .get("sonuc")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            let info = parse_data(body.get("data"));
+            *self.user_info.write().unwrap() = info;
+            self.is_logged_in.store(true, Ordering::Relaxed);
+            Some(true)
+        } else {
+            self.mark_logged_out();
+            Some(false)
+        }
+    }
+
     fn save_session(&self) {
         let payload = json!({
             "cookies": self.jar.flat(),

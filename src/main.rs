@@ -13,6 +13,7 @@ use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
 use crate::state::AppState;
+use crate::clients::health::SourceId;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -149,6 +150,30 @@ async fn main() -> anyhow::Result<()> {
                     state.broadcast(state.status_init_payload());
                     state.broadcast(json!({"event":"FORCE_REFRESH","type":"FORCE_REFRESH"}));
                 }
+            }
+        });
+    }
+
+    // DEYSİS oturumu: 60 saniyede bir canlılık teyidi (aynı zamanda keep-alive);
+    // oturum düşünce DEBİS SSO ile otomatik yenilenir ve ayna anında tazelenir.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            tracing::info!("[DEYSİS-Oturum] otomatik oturum izleyici aktif (60 sn teyit)");
+            let mut was_ok = state.auth.deysis.is_logged_in();
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                let ok = state.auth.ensure_deysis().await;
+                if ok && !was_ok {
+                    let _ = state
+                        .health
+                        .run_safe_probes(&state, true, Some(SourceId::Deysis))
+                        .await;
+                    state.broadcast(state.status_init_payload());
+                    state.broadcast(state.health_sync_payload());
+                    state.broadcast(json!({"event":"FORCE_REFRESH","type":"FORCE_REFRESH"}));
+                }
+                was_ok = ok;
             }
         });
     }
