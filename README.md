@@ -29,7 +29,7 @@ Aşağıdaki dört ekran görüntüsü gerçek arayüz modüllerinden örnek ver
 - **Giriş duyarlı uyku ve GTK4 derin uyku:** PIR 30 sn hareketsizlikte ekranı uyutur ancak herhangi bir kumanda veya panel girdisi sayacı sıfırlar ve aktif kullanımda ekran kapanmaz. `performans.sh` profilinde 120 sn uyku sonrasında tam ekran siyah GTK4 penceresi açılıp WebKit bellekten düşürülür.
 - **Hafif kiosk ve senkron temalar:** ~60 satırlık C WebKitGTK kabuğu (`tools/ayna-kiosk.c`) ile Chromium yükü olmadan çalışır. Telefon paneli ve ayna ayarları atomik çift yönlü senkronize olur ve WebKitGTK `2.50.6` WebGL kısıtında 3 fazlı baked canvas fallback otomatik devreye girer (`~%12` CPU).
 - **DEÜ kampüs entegrasyonları:** DEBİS (program, notlar, OBS transkript, yemekhane), Sakai (CSRF giriş, ödevler, duyurular, akışlı ZIP kaynak indirme), DEYSİS (Keycloak yoklama ve 60 sn keep-alive), Roundcube e-posta, fakülte duyuruları ve `deuiibf.sinavplanlama.com` sınav takvimi/oturma yeri sorgusu.
-- **Çevrimdışı TV Çalışma Modu (`/study`):** `[[wikilink]]` konum-çapalı tooltip'ler, temaya duyarlı Mermaid SVG'leri, testte kaldığın yerden devam, tekil son-cevap SQLite istatistiği ve SVG örümcek ağı, tüm şıklarda satır içi açıklama, `MODÜLLERDE ÇÖZ` not↔test bağları, `VOL±`/`CH±` punto/genişlik ayarı ve `0x122`/`Delete` kapsamlı sıfırlama onayı.
+- **Çevrim dışı TV Çalışma Modu (`/study`):** `[[wikilink]]` konum-çapalı tooltip'ler, temaya duyarlı Mermaid SVG'leri, testte kaldığın yerden devam, tekil son-cevap SQLite istatistiği ve SVG örümcek ağı, tüm şıklarda satır içi açıklama, `MODÜLLERDE ÇÖZ` not↔test bağları, `VOL±`/`CH±` punto/genişlik ayarı ve `0x122`/`Delete` kapsamlı sıfırlama onayı.
 
 ## Mimari
 
@@ -64,7 +64,7 @@ Tam kesit çizimleri, kablo yolları, lehim ekleri ve pin tablosu: [docs/tr/dona
 
 ![Not sonunda bağlı teste götüren MODÜLLERDE ÇÖZ alanı](docs/assets/study-reader.jpg)
 
-Tam RC-5 kumanda haritası, kapsamlı sıfırlama akışı ve çevrimdışı dışa aktarma komutları: [docs/tr/calisma-modu.md](docs/tr/calisma-modu.md).
+Tam RC-5 kumanda haritası, kapsamlı sıfırlama akışı ve çevrim dışı dışa aktarma komutları: [docs/tr/calisma-modu.md](docs/tr/calisma-modu.md).
 
 ## Hızlı başlangıç
 
