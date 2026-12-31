@@ -1,0 +1,31 @@
+[[protocols]]
+name = "ayna_rc5"
+protocol = "rc-5"
+
+[protocols.scancodes]
+0x114 = "KEY_UP"
+0x113 = "KEY_DOWN"
+0x116 = "KEY_RIGHT"
+0x115 = "KEY_LEFT"
+0x135 = "KEY_ENTER"
+0x10a = "KEY_BACK"
+0x125 = "KEY_ESC"
+0x130 = "KEY_M"
+
+0x110 = "KEY_VOLUMEUP"
+0x111 = "KEY_VOLUMEDOWN"
+0x120 = "KEY_PAGEUP"
+0x121 = "KEY_PAGEDOWN"
+
+0x101 = "KEY_1"
+0x102 = "KEY_2"
+0x103 = "KEY_3"
+0x104 = "KEY_4"
+0x105 = "KEY_5"
+0x106 = "KEY_6"
+0x107 = "KEY_7"
+0x108 = "KEY_8"
+0x109 = "KEY_9"
+0x100 = "KEY_0"
+
+0x122 = "KEY_DELETE"

@@ -1,0 +1,206 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Schedule STİL DOSYASI (SAYFA 2: GENİŞLETİLMİŞ VE DETAYLI DERS PROGRAMI)
+ * ==============================================================================
+ */
+
+.deu-schedule-detailed {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	max-width: 580px;
+	width: 100%;
+	margin-left: auto;
+	padding: 0;
+}
+
+/* ÜST BAŞLIK */
+.deu-sc-header {
+	border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+	padding-bottom: 6px;
+	margin-bottom: 14px;
+	text-align: left;
+}
+
+.deu-sc-title-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.88rem;
+	letter-spacing: 1.5px;
+	text-transform: uppercase;
+	font-weight: 500;
+}
+
+.deu-sc-icon {
+	font-size: 0.90rem;
+	opacity: 0.8;
+}
+
+.deu-sc-subtitle {
+	margin-top: 2px;
+	opacity: 0.6;
+	letter-spacing: 0.4px;
+}
+
+/* GÜNLER LİSTESİ */
+.deu-sc-list {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+/* GÜN SATIRI: Gün başlığı üstte, o günün dersleri altında alt alta ve iki yana yaslı */
+.deu-sc-row {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	line-height: 1.3;
+	width: 100%;
+}
+
+/* BUGÜN VURGUSU */
+.deu-sc-row.is-today .deu-sc-day-name {
+	color: var(--color-text-bright, #ffffff) !important;
+	font-weight: 600;
+}
+
+.deu-sc-today-badge {
+	font-size: 0.58rem;
+	padding: 1px 5px;
+	background: rgba(255, 255, 255, 0.15);
+	border: 1px solid rgba(255, 255, 255, 0.3);
+	border-radius: 2px;
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+/* ÜST SATIR: GÜN ADI (TAM GENİŞLİK, İKİ YANA YASLI) */
+.deu-sc-day-col {
+	width: 100%;
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+	padding-bottom: 4px;
+	margin-bottom: 2px;
+}
+
+.deu-sc-day-name {
+	font-size: 0.86rem;
+	font-weight: 600;
+	letter-spacing: 0.4px;
+}
+
+/* ALT BÖLÜM: O GÜNÜN DERSLERİ (ALT ALTA DİZİLİ) */
+.deu-sc-courses-col {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+/* TEK BİR DERS KARTI (İKİ YANA YASLI, TAM GENİŞLİK) */
+.deu-sc-card {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	background: transparent !important;
+	border: none !important;
+	border-radius: 0 !important;
+	padding: 2px 0;
+	margin-bottom: 0px;
+}
+
+/* 1. SATIR: DERS ADI (SOL) + SAAT (SAĞ) İKİ YANA YASLI */
+.deu-sc-headline {
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 10px;
+	width: 100%;
+	line-height: 1.25;
+}
+
+.deu-sc-time {
+	font-size: 0.74rem;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.2px;
+	color: rgba(255, 255, 255, 0.85);
+	flex-shrink: 0;
+	text-align: right;
+}
+
+.deu-sc-title {
+	font-size: 0.82rem;
+	font-weight: 500;
+	letter-spacing: 0.2px;
+	color: #ffffff !important;
+	line-height: 1.25;
+	text-align: left;
+	flex: 1;
+	min-width: 0;
+}
+
+/* 2. SATIR: KONUM & EĞİTMEN (SOL) + DEVAM ROZETİ (SAĞ) İKİ YANA YASLI */
+.deu-sc-subline {
+	margin-left: 0 !important;
+	margin-top: 1px;
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	font-size: 0.70rem;
+	line-height: 1.2;
+	color: rgba(255, 255, 255, 0.65);
+	letter-spacing: 0.2px;
+}
+
+.deu-sc-sub-text {
+	text-align: left;
+	flex: 1;
+	min-width: 0;
+}
+
+/* DERS YOK */
+.deu-sc-empty {
+	font-size: 0.74rem;
+	font-style: italic;
+	opacity: 0.4;
+	padding: 2px 0;
+}
+
+/* DEVAM DURUMU ROZETİ (ZORUNLU / MUAF) */
+.deu-sc-badge {
+	font-size: 0.52rem;
+	padding: 1px 4px;
+	border-radius: 2px;
+	text-transform: uppercase;
+	letter-spacing: 0.3px;
+	font-weight: 500;
+	margin-left: 6px;
+	white-space: nowrap;
+	align-self: center;
+	line-height: 1;
+}
+
+.deu-sc-badge.mandatory {
+	color: #ffffff;
+	background: rgba(255, 255, 255, 0.16);
+	border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.deu-sc-badge.exempt {
+	color: rgba(255, 255, 255, 0.50);
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.15);
+}
+

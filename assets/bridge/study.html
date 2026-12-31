@@ -1,0 +1,4029 @@
+<!doctype html>
+<html lang="tr" data-theme="deu_black">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>DEÜ Çalışma</title>
+<link rel="stylesheet" href="/bridge-assets/fonts/fonts.css" />
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #08090b;
+    --scrim: radial-gradient(ellipse 130% 100% at 50% 35%, rgba(6, 7, 10, 0.36) 0%, rgba(5, 6, 8, 0.68) 65%, rgba(3, 4, 6, 0.86) 100%);
+    --ink: #f4f5f7;
+    --ink-2: rgba(244, 245, 247, 0.80);
+    --muted: rgba(244, 245, 247, 0.50);
+    --hairline: rgba(255, 255, 255, 0.09);
+    --accent: #f0f2f5;
+    --row-bg: rgba(255, 255, 255, 0.032);
+    --row-focus: rgba(255, 255, 255, 0.11);
+    --chip-bg: rgba(255, 255, 255, 0.085);
+    --chip-ink: rgba(255, 255, 255, 0.90);
+    --good-wash: rgba(145, 212, 172, 0.11);
+    --good-bar: rgba(155, 222, 182, 0.85);
+    --good-ink: #b9e4c9;
+    --bad-wash: rgba(224, 150, 146, 0.10);
+    --bad-bar: rgba(224, 152, 148, 0.78);
+    --bad-ink: #e8b5b2;
+    --wl-bg: rgba(16, 17, 20, 0.97);
+    --wl-shadow: 0 24px 64px rgba(0, 0, 0, 0.68), 0 2px 12px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --font-display: "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --pele-bg: rgba(255, 255, 255, 0.03);
+    --pele-fg: #f4f5f7;
+    --pele-muted: rgba(244, 245, 247, 0.62);
+    --pele-line: rgba(244, 245, 247, 0.42);
+    --pele-surface: #14171c;
+    --pele-surface-alt: #1b2028;
+    --pele-border: rgba(255, 255, 255, 0.16);
+    --pele-accent: #8fb4d8;
+    --pele-series-1: #7ca7cf;
+    --pele-series-2: #9ab3a6;
+    --pele-fg-on-light: #12161c;
+    --pele-font: var(--font-sans);
+    --pele-font-mono: ui-monospace, monospace;
+    --pele-radius: 8px;
+  }
+
+  [data-theme="deu_black"] {
+    color-scheme: dark;
+    --bg: #000000;
+    --scrim: none;
+    --ink: #f7f7f8;
+    --ink-2: rgba(247, 247, 248, 0.78);
+    --muted: rgba(247, 247, 248, 0.44);
+    --hairline: rgba(255, 255, 255, 0.10);
+    --accent: #ffffff;
+    --row-bg: rgba(255, 255, 255, 0.04);
+    --row-focus: rgba(255, 255, 255, 0.12);
+    --chip-bg: rgba(255, 255, 255, 0.09);
+    --chip-ink: #ffffff;
+    --wl-bg: rgba(12, 13, 16, 0.97);
+    --wl-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 2px 12px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --pele-bg: rgba(255, 255, 255, 0.035);
+    --pele-fg: #f7f7f8;
+    --pele-muted: rgba(247, 247, 248, 0.58);
+    --pele-line: rgba(247, 247, 248, 0.44);
+    --pele-surface: #121316;
+    --pele-surface-alt: #1b1d22;
+    --pele-border: rgba(255, 255, 255, 0.18);
+    --pele-accent: #cfd6df;
+    --pele-series-1: #93b4d4;
+    --pele-series-2: #9db8aa;
+    --pele-fg-on-light: #111317;
+    --pele-font: var(--font-sans);
+    --pele-font-mono: ui-monospace, monospace;
+    --pele-radius: 8px;
+  }
+
+  [data-theme="deu_green"] {
+    color-scheme: dark;
+    --bg: #050d0f;
+    --scrim: radial-gradient(ellipse 130% 95% at 55% 32%, rgba(8, 28, 32, 0.25) 0%, rgba(4, 13, 15, 0.85) 100%);
+    --ink: #edf6f5;
+    --ink-2: rgba(228, 242, 240, 0.80);
+    --muted: rgba(168, 198, 196, 0.54);
+    --hairline: rgba(142, 219, 209, 0.13);
+    --accent: #8edbd1;
+    --row-bg: rgba(142, 219, 209, 0.038);
+    --row-focus: rgba(142, 219, 209, 0.13);
+    --chip-bg: rgba(142, 219, 209, 0.10);
+    --chip-ink: #d9f3ef;
+    --wl-bg: rgba(8, 22, 26, 0.97);
+    --wl-shadow: 0 24px 64px rgba(0, 0, 0, 0.66), 0 2px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(142, 219, 209, 0.12);
+    --pele-bg: rgba(142, 219, 209, 0.038);
+    --pele-fg: #edf6f5;
+    --pele-muted: rgba(190, 218, 215, 0.64);
+    --pele-line: rgba(142, 219, 209, 0.46);
+    --pele-surface: #0b1f24;
+    --pele-surface-alt: #122c32;
+    --pele-border: rgba(142, 219, 209, 0.22);
+    --pele-accent: #8edbd1;
+    --pele-series-1: #7fc4bb;
+    --pele-series-2: #8fb1c9;
+    --pele-fg-on-light: #0a1b1e;
+    --pele-font: var(--font-sans);
+    --pele-font-mono: ui-monospace, monospace;
+    --pele-radius: 8px;
+  }
+
+  [data-theme="deu_light"] {
+    color-scheme: light;
+    --bg: #eff3ee;
+    --scrim: none;
+    --ink: #11201a;
+    --ink-2: rgba(17, 32, 26, 0.80);
+    --muted: rgba(17, 32, 26, 0.52);
+    --hairline: rgba(17, 32, 26, 0.11);
+    --accent: #146354;
+    --row-bg: rgba(17, 32, 26, 0.038);
+    --row-focus: rgba(20, 99, 84, 0.115);
+    --chip-bg: rgba(17, 32, 26, 0.08);
+    --chip-ink: #11201a;
+    --good-wash: rgba(21, 128, 61, 0.10);
+    --good-bar: rgba(21, 128, 61, 0.72);
+    --good-ink: #17663a;
+    --bad-wash: rgba(168, 56, 56, 0.08);
+    --bad-bar: rgba(168, 56, 56, 0.65);
+    --bad-ink: #8f3131;
+    --wl-bg: rgba(247, 250, 246, 0.98);
+    --wl-shadow: 0 22px 56px rgba(17, 32, 26, 0.20), 0 2px 10px rgba(17, 32, 26, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --pele-bg: #f7f9f5;
+    --pele-fg: #11201a;
+    --pele-muted: rgba(17, 32, 26, 0.62);
+    --pele-line: rgba(17, 32, 26, 0.42);
+    --pele-surface: #ffffff;
+    --pele-surface-alt: #e8efe8;
+    --pele-border: rgba(17, 32, 26, 0.16);
+    --pele-accent: #146354;
+    --pele-series-1: #2a7062;
+    --pele-series-2: #4b6f8a;
+    --pele-fg-on-light: #11201a;
+    --pele-font: var(--font-sans);
+    --pele-font-mono: ui-monospace, monospace;
+    --pele-radius: 8px;
+  }
+
+  [data-theme="sync"] {
+    color-scheme: dark;
+    --row-bg: rgba(255, 255, 255, 0.045);
+    --row-focus: color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, 0.09));
+    --chip-bg: rgba(255, 255, 255, 0.085);
+    --chip-ink: rgba(255, 255, 255, 0.92);
+    --hairline: rgba(255, 255, 255, 0.10);
+    --wl-bg: #121318;
+    --wl-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 2px 12px rgba(0, 0, 0, 0.44), inset 0 1px 0 color-mix(in srgb, var(--accent) 18%, transparent);
+    --pele-bg: rgba(255, 255, 255, 0.038);
+    --pele-fg: #f4f5f7;
+    --pele-muted: rgba(244, 245, 247, 0.62);
+    --pele-line: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.30));
+    --pele-surface: color-mix(in srgb, var(--accent) 9%, #14171c);
+    --pele-surface-alt: color-mix(in srgb, var(--accent) 16%, #191d24);
+    --pele-border: color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.14));
+    --pele-accent: color-mix(in srgb, var(--accent) 78%, #d8e0e8);
+    --pele-series-1: color-mix(in srgb, var(--accent) 68%, #9ab0c7);
+    --pele-series-2: #9db4aa;
+    --pele-fg-on-light: #12161c;
+    --pele-font: var(--font-sans);
+    --pele-font-mono: ui-monospace, monospace;
+    --pele-radius: 8px;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  html.is-embedded[data-theme="sync"],
+  html.is-embedded[data-theme="sync"] body {
+    background: transparent !important;
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: var(--scrim);
+    z-index: 0;
+  }
+
+  .shell {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    padding: 34px 64px 20px;
+    overflow: hidden;
+  }
+
+  /* ── HEADER ──────────────────────────────────────────────────────────── */
+  .topbar {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 28px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--hairline);
+    flex-shrink: 0;
+  }
+
+  .topbar-progress {
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    width: 0%;
+    background: var(--accent);
+    opacity: 0.78;
+    transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .eyebrow {
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .eyebrow .sep {
+    margin: 0 8px;
+    opacity: 0.45;
+  }
+
+  .eyebrow .term {
+    color: var(--accent);
+    opacity: 0.92;
+  }
+
+  .heading {
+    font-family: var(--font-display);
+    font-size: clamp(1.26rem, 1.75vw, 1.66rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.18;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .telemetry {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .counter {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .counter-now {
+    font-family: var(--font-display);
+    font-size: 1.72rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    line-height: 1;
+  }
+
+  .counter-total {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .t-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--hairline);
+    align-self: center;
+  }
+
+  .tally {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .tally b {
+    font-family: var(--font-display);
+    font-size: 1.12rem;
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-right: 4px;
+  }
+
+  /* ── STAGE ───────────────────────────────────────────────────────────── */
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .scroller {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: 20px 4px 36px;
+  }
+  .scroller::-webkit-scrollbar { display: none; }
+
+  /* ── HUB ─────────────────────────────────────────────────────────────── */
+  .hub {
+    margin: auto 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+    max-width: 1220px;
+    width: 100%;
+    align-self: center;
+    padding: 12px 0;
+  }
+
+  .hub-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 310px;
+    padding: 34px 32px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--row-bg);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+  }
+
+  .hub-tile::after {
+    content: "";
+    position: absolute;
+    left: 32px;
+    right: 32px;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hub-tile.is-focus {
+    background: var(--row-focus);
+    transform: translateY(-4px) scale(1.018);
+  }
+
+  .hub-tile.is-focus::after {
+    transform: scaleX(1);
+  }
+
+  .hub-kicker {
+    position: absolute;
+    top: 30px;
+    left: 32px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .hub-tile.is-focus .hub-kicker {
+    color: var(--accent);
+  }
+
+  .hub-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 2.3vw, 2.25rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    margin-bottom: 10px;
+  }
+
+  .hub-desc {
+    font-size: 0.98rem;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .hub-tile.is-focus .hub-desc {
+    color: var(--ink-2);
+  }
+
+  /* ── TABS & LISTS ────────────────────────────────────────────────────── */
+  .tabs {
+    display: flex;
+    justify-content: center;
+    gap: 44px;
+    padding: 18px 0 8px;
+    border-bottom: 1px solid var(--hairline);
+    max-width: 980px;
+    width: 100%;
+    margin: 0 auto;
+    flex-shrink: 0;
+  }
+
+  .tab {
+    position: relative;
+    padding: 0 2px 14px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-display);
+    font-size: 1.18rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: color 0.18s ease;
+  }
+
+  .tab::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tab.is-active {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .tab.is-active::after {
+    transform: scaleX(1);
+  }
+
+  .tab span {
+    margin-left: 7px;
+    font-size: 0.88rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 980px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 28px 0 64px;
+  }
+
+  .list-group-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 18px 26px 6px;
+  }
+
+  .row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    width: 100%;
+    padding: 19px 26px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--ink-2);
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 16px;
+    bottom: 16px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+
+  .row.is-focus {
+    background: var(--row-focus);
+    color: var(--ink);
+    transform: translateX(6px);
+  }
+
+  .row.is-focus::before {
+    opacity: 1;
+  }
+
+  .row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .row-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.16rem, 1.55vw, 1.44rem);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.28;
+  }
+
+  .row.is-focus .row-title {
+    font-weight: 600;
+  }
+
+  .row-sub {
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+
+  .row-meta {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .row.is-focus .row-meta {
+    color: var(--ink);
+  }
+
+  .chev {
+    opacity: 0;
+    font-size: 1rem;
+    color: var(--accent);
+    transition: opacity 0.15s ease;
+  }
+
+  .row.is-focus .chev {
+    opacity: 0.85;
+  }
+
+  .setting-val {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--ink-2);
+    min-width: 112px;
+    text-align: center;
+  }
+
+  .row.is-focus .setting-val {
+    color: var(--accent);
+  }
+
+  .setting-bar {
+    width: 120px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--hairline);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .setting-bar-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: width 0.14s ease;
+  }
+
+  /* ── QUIZ: FIXED QUESTION TOP, STABLE UN-SHRUNK OPTIONS BELOW ────────── */
+  .quiz-layout {
+    --quiz-scale: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-width: min(94vw, 1520px);
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .quiz-question-pin {
+    flex-shrink: 0;
+    max-width: 1460px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 18px 24px 16px;
+    text-align: center;
+    background: none;
+    border: 0;
+  }
+
+  .question-text {
+    font-family: var(--font-display);
+    font-size: calc(clamp(1.62rem, 2.38vw, 2.22rem) * var(--quiz-scale, 1));
+    font-weight: 600;
+    letter-spacing: -0.022em;
+    line-height: 1.32;
+    color: var(--ink);
+    margin: 0;
+    background: none;
+    border: 0;
+  }
+
+  .quiz-options-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    display: flex;
+    flex-direction: column;
+    padding: 2px 8px 20px;
+  }
+  .quiz-options-scroll::-webkit-scrollbar { display: none; }
+
+  .quiz-options-scroll .options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 1180px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .quiz-options-scroll .options.is-answered {
+    gap: 8px;
+  }
+
+  .option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+    padding: 17px 24px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--row-bg);
+    color: var(--ink-2);
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, color 0.16s ease, padding 0.16s ease;
+  }
+
+  .option.is-good,
+  .option.is-bad,
+  .option.is-other {
+    padding: 13px 24px;
+    gap: 20px;
+  }
+
+  .option::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+
+  .option.is-focus {
+    background: var(--row-focus);
+    color: var(--ink);
+    transform: translateX(4px);
+  }
+
+  .option.is-focus::before {
+    opacity: 1;
+  }
+
+  .option.is-good {
+    background: var(--good-wash);
+    color: var(--ink);
+  }
+
+  .option.is-good::before {
+    background: var(--good-bar);
+    opacity: 1;
+  }
+
+  .option.is-bad {
+    background: var(--bad-wash);
+    color: var(--ink);
+  }
+
+  .option.is-bad::before {
+    background: var(--bad-bar);
+    opacity: 1;
+  }
+
+  .option.is-other {
+    opacity: 0.88;
+  }
+
+  .opt-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(42px * min(1.25, max(0.85, var(--quiz-scale, 1))));
+    height: calc(42px * min(1.25, max(0.85, var(--quiz-scale, 1))));
+    border-radius: 10px;
+    background: var(--chip-bg);
+    color: var(--chip-ink);
+    font-family: var(--font-display);
+    font-size: calc(1.15rem * min(1.25, max(0.85, var(--quiz-scale, 1))));
+    font-weight: 600;
+    line-height: 1;
+    flex-shrink: 0;
+    align-self: center;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .option.is-focus .opt-letter {
+    background: var(--accent);
+    color: #0b0c0e;
+  }
+
+  [data-theme="deu_light"] .option.is-focus .opt-letter {
+    color: #ffffff;
+  }
+
+  .option.is-good .opt-letter {
+    background: var(--good-wash);
+    color: var(--good-ink);
+  }
+
+  .option.is-bad .opt-letter {
+    background: var(--bad-wash);
+    color: var(--bad-ink);
+  }
+
+  .opt-content {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .opt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .opt-text {
+    font-size: calc(clamp(1.18rem, 1.5vw, 1.38rem) * var(--quiz-scale, 1));
+    font-weight: 500;
+    line-height: 1.36;
+  }
+
+  .option.is-good .opt-text,
+  .option.is-bad .opt-text {
+    font-weight: 600;
+  }
+
+  .opt-tag {
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .option.is-good .opt-tag { color: var(--good-ink); }
+  .option.is-bad .opt-tag { color: var(--bad-ink); }
+
+  .opt-exp {
+    font-size: calc(clamp(0.95rem, 1.12vw, 1.04rem) * var(--quiz-scale, 1));
+    line-height: 1.4;
+    color: var(--ink-2);
+    white-space: pre-line;
+  }
+
+  .tests-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 36px;
+    max-width: min(94vw, 1320px);
+    width: 100%;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+
+  .tests-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .tests-main .tabs {
+    max-width: none;
+    justify-content: flex-start;
+    padding: 18px 26px 8px;
+  }
+
+  .tests-main .list {
+    max-width: none;
+    padding: 18px 0 64px;
+  }
+
+  .module-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 12px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .row.is-armed {
+    background: var(--bad-wash);
+    color: var(--ink);
+  }
+
+  .row.is-armed::before {
+    background: var(--bad-bar);
+    opacity: 1;
+  }
+
+  .row.is-armed .row-meta,
+  .row.is-armed .setting-val {
+    color: var(--bad-ink);
+  }
+
+  .row.is-muted {
+    color: var(--muted);
+  }
+
+  .radar-panel {
+    width: 280px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px 8px 24px 28px;
+    border-left: 1px solid var(--hairline);
+  }
+
+  .radar-kicker {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .radar-host {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 230px;
+    height: 210px;
+  }
+
+  .radar-svg {
+    display: block;
+    overflow: visible;
+  }
+
+  .radar-grid {
+    fill: none;
+    stroke: var(--hairline);
+    stroke-width: 1;
+  }
+
+  .radar-spoke {
+    stroke: var(--hairline);
+    stroke-width: 1;
+  }
+
+  .radar-poly {
+    fill: color-mix(in srgb, var(--accent) 22%, transparent);
+    stroke: var(--accent);
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    transition: d 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  }
+
+  .radar-svg.is-mini .radar-poly {
+    stroke-width: 1.6;
+  }
+
+  .radar-dot {
+    fill: var(--accent);
+    transition: cx 0.25s cubic-bezier(0.22, 1, 0.36, 1), cy 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  }
+
+  .radar-label {
+    fill: var(--muted);
+    font-family: var(--font-display);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    transition: fill 0.2s ease;
+  }
+
+  .radar-label.has-data {
+    fill: var(--ink-2);
+  }
+
+  .radar-mastery {
+    font-family: var(--font-display);
+    font-size: 2.15rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .radar-stats {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.88rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .radar-stats b {
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-right: 4px;
+  }
+
+  .telemetry-radar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 70px;
+    height: 62px;
+    flex-shrink: 0;
+  }
+
+  .telemetry.is-quiz {
+    align-items: center;
+  }
+
+  /* ── READER (Dynamic Volume +/- zoom & CH +/- width) ─────────────────── */
+  .reader-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #reader-scroll,
+  .reader-stage .scroller {
+    overscroll-behavior: contain;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    will-change: scroll-position;
+  }
+  .reader {
+    max-width: 100%;
+    width: var(--reader-width, 80%);
+    margin: 0 auto;
+    padding: 16px 20px 64px;
+    font-size: calc(1.22rem * var(--reader-scale, 1));
+    line-height: 1.72;
+    color: var(--ink-2);
+    overflow-wrap: break-word;
+    transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reader h1, .reader h2, .reader h3 { color: var(--ink); font-family: var(--font-display); line-height: 1.25; }
+  .reader img {
+    display: block;
+    margin: 22px auto;
+    max-width: 100%;
+    height: auto;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+  [data-theme="deu_light"] .reader img {
+    background: rgba(0, 0, 0, 0.03);
+  }
+  .mermaid-figure {
+    margin: 26px auto;
+    padding: 20px;
+    border-radius: 14px;
+    background: var(--pele-bg);
+    overflow-x: auto;
+    max-width: 100%;
+    text-align: center;
+  }
+  .mermaid-figure svg {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+  }
+  svg.pele text {
+    fill: var(--pele-fg);
+    font-family: var(--pele-font);
+    text-rendering: geometricPrecision;
+  }
+  .reader pre { display: block; overflow: auto; }
+  .reader .table-container,
+  .wl-tooltip-body .table-container {
+    width: 100%;
+    overflow-x: auto;
+    margin: 20px 0;
+  }
+  .reader table,
+  .wl-tooltip-body table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+    margin: 20px 0;
+    font-size: 0.9em;
+    line-height: 1.48;
+  }
+  .reader .table-container table,
+  .wl-tooltip-body .table-container table {
+    margin: 0;
+  }
+  .reader th,
+  .reader td,
+  .wl-tooltip-body th,
+  .wl-tooltip-body td {
+    padding: 0.65em 0.9em;
+    border-bottom: 1px solid var(--hairline);
+    text-align: center;
+    vertical-align: middle;
+    overflow-wrap: normal;
+    word-break: normal;
+    min-width: 118px;
+  }
+  .reader th,
+  .wl-tooltip-body th {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: 600;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 32%, var(--hairline));
+  }
+  .reader th:first-child,
+  .reader td:first-child,
+  .wl-tooltip-body th:first-child,
+  .wl-tooltip-body td:first-child {
+    min-width: 170px;
+    text-align: left;
+  }
+  .reader a.wikilink {
+    border-bottom: 1.5px dotted color-mix(in srgb, var(--accent) 52%, transparent);
+    color: var(--ink);
+    text-decoration: none;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 0 2px;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .reader a.wikilink:hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-bottom-color: color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  .reader a.wikilink.is-wl-focus {
+    border-bottom: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--ink);
+  }
+  .reader-solve {
+    margin-top: 3.2rem;
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .reader-solve-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 2px 4px;
+  }
+  .reader-solve-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    width: 100%;
+    padding: 20px 24px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--row-bg);
+    color: var(--ink-2);
+    font-family: var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reader-solve-btn::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 16px;
+    bottom: 16px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+  .reader-solve-btn:hover,
+  .reader-solve-btn:focus-visible,
+  .reader-solve-btn.is-wl-focus {
+    background: var(--row-focus);
+    color: var(--ink);
+    transform: translateX(4px);
+  }
+  .reader-solve-btn:hover::before,
+  .reader-solve-btn:focus-visible::before,
+  .reader-solve-btn.is-wl-focus::before {
+    opacity: 1;
+  }
+  .reader-solve-main {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .reader-solve-kicker {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: 0.82;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .reader-solve-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.06rem, 1.35vw, 1.24rem);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+    color: inherit;
+  }
+  .reader-solve-btn:hover .reader-solve-title,
+  .reader-solve-btn:focus-visible .reader-solve-title,
+  .reader-solve-btn.is-wl-focus .reader-solve-title {
+    font-weight: 600;
+  }
+  .reader-solve-meta {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .reader-solve-btn:hover .reader-solve-meta,
+  .reader-solve-btn:focus-visible .reader-solve-meta,
+  .reader-solve-btn.is-wl-focus .reader-solve-meta {
+    color: var(--ink);
+  }
+  .reader-solve-arrow {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    line-height: 1;
+    color: var(--accent);
+    opacity: 0.55;
+    transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reader-solve-btn:hover .reader-solve-arrow,
+  .reader-solve-btn:focus-visible .reader-solve-arrow,
+  .reader-solve-btn.is-wl-focus .reader-solve-arrow {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+
+  .wl-tooltip {
+    position: absolute;
+    left: 50%;
+    z-index: 20;
+    width: min(var(--reader-width, 80%), 820px);
+    max-width: calc(100% - 24px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    background: var(--wl-bg);
+    box-shadow: var(--wl-shadow);
+    color: var(--ink-2);
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.16s;
+  }
+  .wl-tooltip.is-top {
+    transform: translateX(-50%) translateY(6px);
+  }
+  .wl-tooltip.is-bottom {
+    transform: translateX(-50%) translateY(-6px);
+  }
+  .wl-tooltip.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+    transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+  }
+  .wl-tooltip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 15px 22px 13px;
+    border-bottom: 1px solid var(--hairline);
+    flex-shrink: 0;
+  }
+  .wl-tooltip-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .wl-tooltip-eyebrow {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: 0.88;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wl-tooltip-title {
+    font-family: var(--font-display);
+    font-size: 1.18rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.24;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wl-tooltip-open {
+    flex-shrink: 0;
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--chip-bg);
+    color: var(--chip-ink);
+    font-family: var(--font-display);
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .wl-tooltip-open:hover {
+    background: color-mix(in srgb, var(--accent) 20%, var(--chip-bg));
+    color: var(--ink);
+  }
+  .wl-tooltip-body-wrap {
+    position: relative;
+    min-height: 0;
+  }
+  .wl-tooltip-body {
+    max-height: 60vh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: 16px 22px 22px;
+    font-size: calc(1.22rem * var(--reader-scale, 1));
+    line-height: 1.65;
+    color: var(--ink-2);
+    overflow-wrap: break-word;
+  }
+  .wl-tooltip-body::-webkit-scrollbar { display: none; }
+  .wl-tooltip-body > :first-child { margin-top: 0; }
+  .wl-tooltip-body > :last-child { margin-bottom: 0; }
+  .wl-tooltip-body h1, .wl-tooltip-body h2, .wl-tooltip-body h3, .wl-tooltip-body h4 {
+    color: var(--ink);
+    font-family: var(--font-display);
+    line-height: 1.28;
+    margin: 0.9em 0 0.4em;
+  }
+  .wl-tooltip-body h1 { font-size: 1.28em; }
+  .wl-tooltip-body h2 { font-size: 1.15em; }
+  .wl-tooltip-body h3 { font-size: 1.05em; }
+  .wl-tooltip-body p { margin: 0.55em 0; }
+  .wl-tooltip-body ul, .wl-tooltip-body ol { margin: 0.5em 0; padding-left: 1.35em; }
+  .wl-tooltip-body img { max-width: 100%; height: auto; border-radius: 10px; }
+  .wl-tooltip-body pre { display: block; overflow: auto; }
+  .wl-tooltip-body a.wikilink {
+    border-bottom: 1px dotted color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .wl-tooltip-status {
+    padding: 8px 0;
+    color: var(--muted);
+    font-size: 0.96rem;
+  }
+  .wl-tooltip-fade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 36px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--wl-bg));
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+  .wl-tooltip-body-wrap.has-overflow-bottom .wl-tooltip-fade {
+    opacity: 1;
+  }
+  .wl-tooltip-progress {
+    height: 2px;
+    width: 0%;
+    background: var(--accent);
+    opacity: 0;
+    transition: width 0.14s ease, opacity 0.16s ease;
+    flex-shrink: 0;
+  }
+  .wl-tooltip.has-overflow .wl-tooltip-progress {
+    opacity: 0.72;
+  }
+
+  /* ── FOOTER ──────────────────────────────────────────────────────────── */
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px 26px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
+    font-size: 0.78rem;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .footer kbd {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 0.78rem;
+    color: var(--ink-2);
+    margin-right: 6px;
+  }
+
+  .notice {
+    margin: auto;
+    text-align: center;
+    font-size: 1.2rem;
+    color: var(--muted);
+    max-width: 560px;
+    line-height: 1.6;
+  }
+
+  .reset-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .reset-modal {
+    width: min(460px, calc(100vw - 48px));
+    border: 0;
+    border-radius: 18px;
+    background: var(--wl-bg);
+    box-shadow: var(--wl-shadow);
+    padding: 28px 30px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: var(--ink);
+  }
+
+  .reset-modal-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .reset-modal-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.28rem, 1.8vw, 1.54rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.24;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .reset-modal-desc {
+    margin: 2px 0 12px;
+    font-size: 0.96rem;
+    line-height: 1.52;
+    color: var(--ink-2);
+  }
+
+  .reset-modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .reset-modal-btn {
+    border: 0;
+    border-radius: 12px;
+    padding: 13px 18px;
+    font-family: var(--font-display);
+    font-size: 0.98rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    background: var(--row-bg);
+    color: var(--ink-2);
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+  }
+
+  .reset-modal-btn.is-cancel.is-focus {
+    background: var(--row-focus);
+    color: var(--ink);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .reset-modal-btn.is-confirm.is-focus {
+    background: var(--bad-wash);
+    color: var(--bad-ink);
+    box-shadow: inset 0 -2px 0 var(--bad-bar);
+    transform: translateY(-1px);
+  }
+
+  .zoom-pill {
+    position: fixed;
+    right: 64px;
+    bottom: 58px;
+    z-index: 50;
+    padding: 8px 15px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--wl-bg);
+    box-shadow: var(--wl-shadow);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 0.86rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .zoom-pill.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  @media (max-width: 900px) {
+    .shell { padding: 18px 20px 14px; }
+    .hub { grid-template-columns: 1fr; gap: 14px; }
+    .hub-tile { min-height: 128px; padding: 22px 24px; }
+    .hub-kicker { top: 18px; left: 24px; }
+    .telemetry { gap: 12px; }
+    .setting-bar { width: 72px; }
+    .tests-layout { flex-direction: column; gap: 12px; }
+    .radar-panel { width: 100%; flex-direction: row; justify-content: space-around; padding: 10px 12px; border-left: 0; border-top: 1px solid var(--hairline); }
+    .radar-host { width: 132px; height: 118px; }
+    .radar-kicker { display: none; }
+    .telemetry-radar { width: 54px; height: 48px; }
+    .zoom-pill { right: 20px; bottom: 54px; }
+  }
+</style>
+</head>
+<body>
+<div class="scrim" aria-hidden="true"></div>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="eyebrow" id="eyebrow">AKILLI AYNA</div>
+      <div class="heading" id="heading">Çalışma Menüsü</div>
+    </div>
+    <div class="telemetry" id="telemetry"></div>
+    <div class="topbar-progress" id="progress"></div>
+  </header>
+  <main class="stage" id="stage"></main>
+  <footer class="footer" id="footer"></footer>
+</div>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const initialMode = params.get("mode") || "hub";
+const initialNote = params.get("note") || "";
+const initialTest = params.get("test") || "";
+const token = decodeURIComponent(location.hash.slice(1));
+const parentOrigin = params.get("parent") || (document.referrer ? new URL(document.referrer).origin : "");
+const isEmbedded = window.parent && window.parent !== window;
+if (isEmbedded) document.documentElement.classList.add("is-embedded");
+
+const stage = document.getElementById("stage");
+const eyebrowEl = document.getElementById("eyebrow");
+const headingEl = document.getElementById("heading");
+const telemetryEl = document.getElementById("telemetry");
+const progressEl = document.getElementById("progress");
+const footerEl = document.getElementById("footer");
+const LETTERS = ["A", "B", "C", "D", "E"];
+
+const PANEL_THEME_IDS = [
+  ["default", "Varsayılan"],
+  ["surface", "Surface"],
+  ["aero", "Aero"],
+  ["blue", "Blue"],
+  ["teal", "Teal"],
+  ["forest", "Forest"],
+  ["mocha", "Mocha"],
+  ["red", "Red"],
+  ["pink", "Pink"],
+  ["dark", "Dark"],
+  ["amoled", "AMOLED"],
+  ["custom", "Özel"]
+];
+const MIRROR_THEMES = [
+  ["deu_black", "DEÜ Siyah"],
+  ["deu_green", "DEÜ Yeşil"],
+  ["deu_light", "DEÜ Aydınlık"],
+  ["sync", "Panel Senkron"]
+];
+const WALLPAPER_MODES = [
+  ["shader", "Shader"],
+  ["themed", "Temalı"],
+  ["plain", "Sade"],
+  ["off", "Kapalı"]
+];
+const ORIENTATIONS = [
+  ["auto", "Otomatik"],
+  ["16:9", "16:9 Yatay"],
+  ["9:16", "9:16 Dikey"]
+];
+const MODULE_ITEMS = [
+  ["MMM-DEU-Cafeteria", "Yemekhane Menüsü"],
+  ["MMM-DEU-Commute", "Hava Durumu"],
+  ["MMM-DEU-Sakai", "Sakai Ödev & Ders"],
+  ["MMM-DEU-Messages", "Sakai Duyurular"],
+  ["MMM-DEU-IIBF", "İİBF Duyuruları"],
+  ["MMM-DEU-Mail", "Son E-Postalar"],
+  ["MMM-DEU-Sensor", "Sıcaklık & Nem Sensörü"],
+  ["MMM-DEU-Gano", "Akademik GANO"],
+  ["MMM-DEU-Health", "Veri Kaynakları Sağlığı"]
+];
+
+const state = {
+  screen: "hub",
+  hubFocus: 0,
+  modules: [],
+  modFocus: 0,
+  activeMod: null,
+  activeTerm: "vize",
+  testFocus: 0,
+  activeTest: null,
+  questions: [],
+  qIndex: 0,
+  optFocus: 0,
+  answers: new Map(),
+  history: { total: 0, correct: 0, total_attempts: 0, elapsed_ms: 0, review: [], modules: {}, tests: {} },
+  resetModal: null,
+  resetDoneAt: 0,
+  notes: [],
+  noteCourses: [],
+  noteCourseFocus: 0,
+  activeNoteCourse: null,
+  noteFocus: 0,
+  quizScale: Math.max(0.75, Math.min(1.5, Number(localStorage.getItem("study-quiz-scale")) || 1)),
+  readerScale: Math.max(0.75, Math.min(2.0, Number(localStorage.getItem("study-reader-scale")) || 1)),
+  readerWidth: Math.max(50, Math.min(100, Number(localStorage.getItem("study-reader-width")) || 80)),
+  wlFocusEl: null,
+  wlTooltipOpen: false,
+  activeNoteReturn: null,
+  refCache: new Map(),
+  settings: null,
+  settingsFocus: 0
+};
+
+function applyTheme(theme, accent, secondary, background) {
+  const html = document.documentElement;
+  const t = theme || "deu_black";
+  html.dataset.theme = t;
+  html.style.removeProperty("--accent");
+  html.style.removeProperty("--bg");
+  html.style.removeProperty("--scrim");
+  if (t === "sync") {
+    const a = (accent || "").trim();
+    const b = (background || "").trim();
+    if (a && CSS.supports("color", a)) html.style.setProperty("--accent", a);
+    if (b && CSS.supports("color", b)) html.style.setProperty("--bg", b);
+    html.style.setProperty(
+      "--scrim",
+      "radial-gradient(ellipse 130% 95% at 50% 35%, rgba(6, 7, 10, 0.34) 0%, rgba(5, 6, 8, 0.62) 68%, rgba(3, 4, 6, 0.80) 100%)"
+    );
+  }
+}
+
+applyTheme(params.get("theme") || "deu_black");
+
+function authHeaders(extra) {
+  const h = Object.assign({}, extra || {});
+  if (token) h["X-Mirror-Token"] = token;
+  return h;
+}
+
+async function apiGet(path) {
+  const res = await fetch(path, { headers: authHeaders(), cache: "no-store" });
+  if (!res.ok) throw new Error("Veri alınamadı (" + res.status + ")");
+  return res.json();
+}
+
+async function pushSettings(patch) {
+  if (!state.settings) state.settings = {};
+  const next = Object.assign({}, state.settings, patch);
+  if (patch.panelTheme) {
+    next.panelTheme = Object.assign({}, state.settings.panelTheme || {}, patch.panelTheme);
+  }
+  if (patch.modules) {
+    next.modules = Object.assign({}, state.settings.modules || {}, patch.modules);
+  }
+  state.settings = next;
+  if (state.screen === "settings") renderSettings();
+  await fetch("/api/config/mirror", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(patch)
+  }).then(async (r) => {
+    if (r.ok) {
+      const data = await r.json().catch(() => null);
+      if (data && data.settings) {
+        state.settings = data.settings;
+        if (state.screen === "settings") renderSettings();
+      }
+    }
+  }).catch(() => {});
+}
+
+async function remoteCmd(action, value) {
+  await fetch("/api/mirror/remote-action", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(value !== undefined ? { action, value } : { action })
+  }).catch(() => {});
+}
+
+async function recordAnswer(qid, choice, elapsedMs) {
+  const attempt = (crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : "00000000-0000-4000-8000-" + String(Date.now()).padStart(12, "0").slice(-12);
+  try {
+    await fetch("/api/study/history", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ attempt, question: qid, choice, elapsed_ms: Math.max(0, Math.round(elapsedMs)) })
+    });
+  } catch (_) {}
+}
+
+function normalizeHistory(raw) {
+  if (!raw || typeof raw !== "object") {
+    return { total: 0, correct: 0, total_attempts: 0, elapsed_ms: 0, review: [], modules: {}, tests: {} };
+  }
+  return {
+    total: Number(raw.total) || 0,
+    correct: Number(raw.correct) || 0,
+    total_attempts: Number(raw.total_attempts) || 0,
+    elapsed_ms: Number(raw.elapsed_ms) || 0,
+    review: Array.isArray(raw.review) ? raw.review : [],
+    modules: (raw.modules && typeof raw.modules === "object") ? raw.modules : {},
+    tests: (raw.tests && typeof raw.tests === "object") ? raw.tests : {}
+  };
+}
+
+function getTestProgress(testId, fallbackTotal) {
+  const raw = testId && state.history && state.history.tests ? state.history.tests[testId] : null;
+  const answers = (raw && raw.answers && typeof raw.answers === "object") ? raw.answers : {};
+  const total = Number(raw?.total) || Number(fallbackTotal) || 0;
+  const answered = raw && raw.answered !== undefined ? (Number(raw.answered) || 0) : Object.keys(answers).length;
+  const correct = Number(raw?.correct) || 0;
+  const wrong = raw && raw.wrong !== undefined ? (Number(raw.wrong) || 0) : Math.max(0, answered - correct);
+  return { total, answered, correct, wrong, answers };
+}
+
+function formatTestMeta(testId, testCount, compact) {
+  const p = getTestProgress(testId, testCount);
+  const total = Number(testCount) || p.total || 0;
+  if (p.answered <= 0) return total > 0 ? `${total} soru` : "";
+  if (total > 0 && p.answered >= total) return `Bitti · ${p.correct}/${total}`;
+  return compact ? `${p.answered}/${total}` : `${p.answered} / ${total} · ${p.correct}D ${p.wrong}Y`;
+}
+
+function updateReaderSolveButtons() {
+  const scroller = document.getElementById("reader-scroll");
+  if (!scroller) return;
+  scroller.querySelectorAll(".reader-solve-btn[data-test-id]").forEach((btn) => {
+    const testId = btn.dataset.testId || "";
+    const countNum = Number(btn.dataset.testCount) || 0;
+    const label = formatTestMeta(testId, countNum, true);
+    const metaEl = btn.querySelector(".reader-solve-meta-text");
+    if (metaEl) {
+      metaEl.textContent = label;
+      metaEl.hidden = !label;
+    }
+  });
+}
+
+async function fetchHistory() {
+  const raw = await apiGet("/api/study/history").catch(() => null);
+  if (raw) state.history = normalizeHistory(raw);
+  return state.history;
+}
+
+async function refreshHistorySilent() {
+  const raw = await apiGet("/api/study/history").catch(() => null);
+  if (!raw) return;
+  state.history = normalizeHistory(raw);
+  if (state.screen === "tests" && state.activeMod) {
+    updateTestsRadarPanel(state.activeMod);
+    updateTestsActionMeta(state.activeMod);
+    updateTestsRowMeta();
+  } else if (state.screen === "quiz" && state.activeMod) {
+    const svg = document.getElementById("quiz-radar-svg");
+    if (svg) {
+      updateRadarSvg(svg, getModuleStats(state.activeMod).axes, { width: 70, height: 62, compact: true });
+    }
+  } else if (state.screen === "reader") {
+    updateReaderSolveButtons();
+  }
+}
+
+let resetInFlight = false;
+
+function buildResetModalConfig(target) {
+  if (!target) return null;
+  if (target.scope === "test") {
+    return {
+      scope: "test",
+      id: target.id,
+      eyebrow: "TESTİ SIFIRLA",
+      title: target.title || "Test",
+      desc: "Bu testteki kayıtlı yanıtlar ve ilerleme silinecek.",
+      focus: 0
+    };
+  }
+  if (target.scope === "module") {
+    return {
+      scope: "module",
+      id: target.id,
+      eyebrow: "DERSİ SIFIRLA",
+      title: target.title || "Ders",
+      desc: "Bu derse ait tüm test yanıtları ve konu hâkimiyeti verileri silinecek.",
+      focus: 0
+    };
+  }
+  return {
+    scope: "all",
+    id: "",
+    eyebrow: "TÜMÜNÜ SIFIRLA",
+    title: target.title || "Tüm Çalışma Verileri",
+    desc: "Tüm derslerdeki test ilerlemeleri, yanlışlar ve örümcek ağları temizlenecek.",
+    focus: 0
+  };
+}
+
+function openResetModal(target) {
+  const cfg = buildResetModalConfig(target);
+  if (!cfg) return;
+  state.resetModal = cfg;
+  renderResetModal();
+}
+
+function closeResetModal() {
+  if (resetInFlight) return;
+  state.resetModal = null;
+  const el = document.getElementById("reset-modal-backdrop");
+  if (el) el.remove();
+}
+
+async function confirmResetModal() {
+  if (!state.resetModal || resetInFlight) return;
+  const { scope, id } = state.resetModal;
+  resetInFlight = true;
+  const ok = await resetStudyHistory(scope, id);
+  resetInFlight = false;
+  state.resetModal = null;
+  const el = document.getElementById("reset-modal-backdrop");
+  if (el) el.remove();
+  if (!ok) {
+    if (state.screen === "tests" && state.activeMod) updateTestsActionMeta(state.activeMod);
+    else if (state.screen === "settings") renderSettings();
+  }
+}
+
+function renderResetModal() {
+  let backdrop = document.getElementById("reset-modal-backdrop");
+  if (!state.resetModal) {
+    if (backdrop) backdrop.remove();
+    return;
+  }
+  const m = state.resetModal;
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.id = "reset-modal-backdrop";
+    backdrop.className = "reset-modal-backdrop";
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closeResetModal();
+    });
+    document.body.append(backdrop);
+  }
+  backdrop.innerHTML = `
+    <div class="reset-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-modal-title">
+      <div class="reset-modal-eyebrow">${esc(m.eyebrow)}</div>
+      <h2 class="reset-modal-title" id="reset-modal-title">${esc(m.title)}</h2>
+      <p class="reset-modal-desc">${esc(m.desc)}</p>
+      <div class="reset-modal-actions">
+        <button type="button" class="reset-modal-btn is-cancel${m.focus === 0 ? " is-focus" : ""}" data-reset-act="cancel">İptal</button>
+        <button type="button" class="reset-modal-btn is-confirm${m.focus === 1 ? " is-focus" : ""}" data-reset-act="confirm">Sıfırla</button>
+      </div>
+    </div>`;
+  const cancelBtn = backdrop.querySelector('[data-reset-act="cancel"]');
+  const confirmBtn = backdrop.querySelector('[data-reset-act="confirm"]');
+  if (cancelBtn) cancelBtn.onclick = () => closeResetModal();
+  if (confirmBtn) confirmBtn.onclick = () => confirmResetModal();
+}
+
+function resolveContextResetTarget() {
+  if (state.screen === "tests" && state.activeMod) {
+    const items = buildTestScreenItems(state.activeMod);
+    const picked = items[state.testFocus];
+    if (!picked) return null;
+    if (picked.kind === "test" && picked.test) {
+      return { scope: "test", id: picked.test.id, title: cleanTestTitle(picked.test.title) };
+    }
+    return { scope: "module", id: state.activeMod.id, title: state.activeMod.title };
+  }
+  if (state.screen === "modules") {
+    const mod = state.modules[state.modFocus];
+    if (!mod) return null;
+    return { scope: "module", id: mod.id, title: mod.title };
+  }
+  if (state.screen === "quiz") {
+    if (state.activeTest && state.activeTest.id && state.activeTest.id !== "review") {
+      return { scope: "test", id: state.activeTest.id, title: cleanTestTitle(state.activeTest.title) };
+    }
+    if (state.activeTest?.id === "review" && state.activeMod) {
+      return { scope: "module", id: state.activeMod.id, title: state.activeMod.title };
+    }
+    return null;
+  }
+  if (state.screen === "reader") {
+    const scroller = document.getElementById("reader-scroll");
+    if (state.wlFocusEl && state.wlFocusEl.classList.contains("reader-solve-btn") && isElVisibleInScroller(state.wlFocusEl, scroller)) {
+      const testId = state.wlFocusEl.dataset.testId || "";
+      if (!testId) return null;
+      return { scope: "test", id: testId, title: cleanTestTitle(state.wlFocusEl.dataset.testTitle || testId) };
+    }
+    return null;
+  }
+  return null;
+}
+
+async function resetStudyHistory(scope, id) {
+  let body = {};
+  if (scope === "test" && id) body = { test: id };
+  else if (scope === "module" && id) body = { module: id };
+
+  const res = await fetch("/api/study/reset", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body)
+  }).catch(() => null);
+  if (!res || !res.ok) return false;
+
+  if (scope === "test" && id) {
+    const prevTest = getTestProgress(id, 0);
+    if (state.history.tests) delete state.history.tests[id];
+    state.history.total = Math.max(0, (Number(state.history.total) || 0) - prevTest.answered);
+    state.history.correct = Math.max(0, (Number(state.history.correct) || 0) - prevTest.correct);
+    if (state.screen === "quiz" && state.activeTest && state.activeTest.id === id) {
+      state.answers = new Map();
+      state.qIndex = 0;
+      state.optFocus = 0;
+      qStartedAt = performance.now();
+      renderQuiz(false);
+    } else if (state.screen === "tests") {
+      renderTests();
+    } else if (state.screen === "reader") {
+      updateReaderSolveButtons();
+    }
+  } else if (scope === "module" && id) {
+    const modObj = state.modules.find((m) => m.id === id) || (state.activeMod && state.activeMod.id === id ? state.activeMod : { id, vize: [], final: [] });
+    const prev = getModuleStats(modObj);
+    const zeroAxes = prev.axes.map((a) => ({ label: a.label, order: a.order, total: 0, correct: 0, pct: 0 }));
+    if (!state.history.modules) state.history.modules = {};
+    state.history.modules[id] = { total: 0, correct: 0, wrong: 0, review_count: 0, axes: zeroAxes };
+    state.history.total = Math.max(0, (Number(state.history.total) || 0) - prev.total);
+    state.history.correct = Math.max(0, (Number(state.history.correct) || 0) - prev.correct);
+    const modTestIds = new Set([...(modObj.vize || []), ...(modObj.final || [])].map((t) => t.id));
+    if (state.history.tests && typeof state.history.tests === "object") {
+      for (const tid of Object.keys(state.history.tests)) {
+        if (modTestIds.has(tid) || tid.startsWith(id + "__")) {
+          delete state.history.tests[tid];
+        }
+      }
+    }
+    if (state.screen === "quiz" && state.activeTest?.id === "review" && state.activeMod?.id === id) {
+      renderTests();
+    } else if (state.screen === "tests" && state.activeMod && state.activeMod.id === id) {
+      renderTests();
+    } else if (state.screen === "modules") {
+      renderModules();
+    } else if (state.screen === "reader") {
+      updateReaderSolveButtons();
+    }
+  } else {
+    state.history = { total: 0, correct: 0, total_attempts: 0, elapsed_ms: 0, review: [], modules: {}, tests: {} };
+    state.resetDoneAt = Date.now();
+    if (state.screen === "settings") renderSettings();
+    else if (state.screen === "tests") renderTests();
+    else if (state.screen === "modules") renderModules();
+    else if (state.screen === "reader") updateReaderSolveButtons();
+  }
+
+  refreshHistorySilent();
+  return true;
+}
+
+function shortAxisLabelFromTest(test) {
+  const raw = cleanTestTitle(test?.title || "");
+  if (!raw) return String(test?.id || "").split("__").pop().slice(0, 8) || "Konu";
+  const hafta = raw.match(/hafta\s*(\d+)/i);
+  if (hafta) return "H" + hafta[1];
+  const pdf = raw.match(/pdf\s*(\d+)/i);
+  if (pdf) return "PDF " + pdf[1];
+  const vize = raw.match(/vize(?:\s+deneme(?:si)?)?(?:\s*(\d+))?/i);
+  if (vize) return vize[1] ? "Vize " + vize[1] : "Vize";
+  const fin = raw.match(/final(?:\s+deneme(?:si)?)?(?:\s*(\d+))?/i);
+  if (fin) return fin[1] ? "Final " + fin[1] : "Final";
+  if (/sensör/i.test(raw)) return "Sensör";
+  const first = raw.split(/[\s:—–-]+/).find((w) => w.length > 0) || raw;
+  return first.length > 10 ? first.slice(0, 9) + "…" : first;
+}
+
+function shortAxisLabel(label) {
+  const s = String(label || "").trim();
+  if (s.length <= 10) return s;
+  const hafta = s.match(/hafta\s*(\d+)/i);
+  if (hafta) return "H" + hafta[1];
+  const pdf = s.match(/pdf\s*(\d+)/i);
+  if (pdf) return "PDF " + pdf[1];
+  return s.slice(0, 9) + "…";
+}
+
+function deriveFallbackAxes(mod) {
+  if (!mod) return [];
+  const all = [...(mod.vize || []), ...(mod.final || [])];
+  const seen = new Set();
+  const out = [];
+  all.forEach((t, idx) => {
+    const label = shortAxisLabelFromTest(t);
+    const key = label.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ label, order: idx, total: 0, correct: 0, pct: 0 });
+  });
+  return out;
+}
+
+function getModuleStats(mod) {
+  const id = typeof mod === "string" ? mod : (mod?.id || "");
+  const raw = state.history?.modules?.[id];
+  const fallbackAxes = typeof mod === "object" ? deriveFallbackAxes(mod) : [];
+  if (!raw || typeof raw !== "object") {
+    return { total: 0, correct: 0, wrong: 0, review_count: 0, axes: fallbackAxes };
+  }
+  const total = Number(raw.total) || 0;
+  const correct = Number(raw.correct) || 0;
+  const wrong = raw.wrong !== undefined ? (Number(raw.wrong) || 0) : Math.max(0, total - correct);
+  const reviewCount = Number(raw.review_count) || 0;
+  const axes = Array.isArray(raw.axes) && raw.axes.length
+    ? raw.axes.map((a, idx) => ({
+        label: String(a.label || `K${idx + 1}`),
+        order: Number(a.order ?? idx),
+        total: Number(a.total) || 0,
+        correct: Number(a.correct) || 0,
+        pct: Math.max(0, Math.min(100, Number(a.pct) || (Number(a.total) > 0 ? Math.round((Number(a.correct) / Number(a.total)) * 100) : 0)))
+      })).sort((a, b) => a.order - b.order)
+    : fallbackAxes;
+  return { total, correct, wrong, review_count: reviewCount, axes };
+}
+
+function matchAxisIndex(axes, q, test) {
+  if (!Array.isArray(axes) || !axes.length) return -1;
+  const candidates = [];
+  if (q && q.axis) candidates.push(String(q.axis).trim().toLowerCase());
+  if (q && q.topic) candidates.push(String(q.topic).trim().toLowerCase());
+  if (test && test.id !== "review") {
+    candidates.push(shortAxisLabelFromTest(test).toLowerCase());
+    candidates.push(cleanTestTitle(test.title || "").toLowerCase());
+  }
+  for (const cand of candidates) {
+    if (!cand) continue;
+    const exact = axes.findIndex((a) => a.label.trim().toLowerCase() === cand);
+    if (exact >= 0) return exact;
+  }
+  for (const cand of candidates) {
+    if (!cand) continue;
+    const partial = axes.findIndex((a) => {
+      const al = a.label.trim().toLowerCase();
+      return al && (cand.includes(al) || al.includes(cand));
+    });
+    if (partial >= 0) return partial;
+  }
+  return -1;
+}
+
+function applyOptimisticAnswer(mod, q, test, isCorrect, isReview) {
+  if (!mod || !mod.id) return;
+  const cur = getModuleStats(mod);
+  const axes = cur.axes.map((a) => Object.assign({}, a));
+  const idx = matchAxisIndex(axes, q, test);
+  if (idx >= 0) {
+    if (isReview) {
+      if (isCorrect) axes[idx].correct = Math.min(axes[idx].total, axes[idx].correct + 1);
+    } else {
+      axes[idx].total += 1;
+      if (isCorrect) axes[idx].correct += 1;
+    }
+    if (axes[idx].total > 0) {
+      axes[idx].pct = Math.round((axes[idx].correct / axes[idx].total) * 100);
+    }
+  }
+  const next = isReview
+    ? {
+        total: cur.total,
+        correct: isCorrect ? Math.min(cur.total, cur.correct + 1) : cur.correct,
+        wrong: isCorrect ? Math.max(0, cur.wrong - 1) : cur.wrong,
+        review_count: isCorrect ? Math.max(0, cur.review_count - 1) : cur.review_count,
+        axes
+      }
+    : {
+        total: cur.total + 1,
+        correct: cur.correct + (isCorrect ? 1 : 0),
+        wrong: cur.wrong + (isCorrect ? 0 : 1),
+        review_count: cur.review_count + (isCorrect ? 0 : 1),
+        axes
+      };
+  if (!state.history.modules) state.history.modules = {};
+  state.history.modules[mod.id] = next;
+  if (!isReview) {
+    state.history.total = (Number(state.history.total) || 0) + 1;
+    if (isCorrect) state.history.correct = (Number(state.history.correct) || 0) + 1;
+  } else if (isCorrect) {
+    state.history.correct = (Number(state.history.correct) || 0) + 1;
+  }
+}
+
+function radarAngles(count) {
+  const step = (Math.PI * 2) / count;
+  return Array.from({ length: count }, (_, i) => -Math.PI / 2 + i * step);
+}
+
+function radarPathFromValues(cx, cy, radius, angles, ratios) {
+  return angles.map((ang, i) => {
+    const r = radius * ratios[i];
+    const x = cx + Math.cos(ang) * r;
+    const y = cy + Math.sin(ang) * r;
+    return `${i === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`;
+  }).join(" ") + " Z";
+}
+
+function radarGeometry(axes, opts) {
+  const width = opts.width || 230;
+  const height = opts.height || 210;
+  const compact = Boolean(opts.compact);
+  const cx = width / 2;
+  const cy = height / 2;
+  const marginX = compact ? 5 : 36;
+  const marginY = compact ? 5 : 24;
+  const radius = Math.max(12, Math.min(cx - marginX, cy - marginY));
+  const safeAxes = Array.isArray(axes) ? axes : [];
+  const isFallbackRing = safeAxes.length < 3;
+  const ringCount = isFallbackRing ? Math.max(6, safeAxes.length) : safeAxes.length;
+  const angles = radarAngles(ringCount);
+  const ratios = angles.map((_, i) => {
+    if (safeAxes.length === 0) return 0;
+    if (isFallbackRing) {
+      const avg = safeAxes.reduce((acc, a) => acc + Math.max(0, Math.min(100, Number(a.pct) || 0)), 0) / safeAxes.length;
+      return avg / 100;
+    }
+    return Math.max(0, Math.min(100, Number(safeAxes[i].pct) || 0)) / 100;
+  });
+  return { width, height, compact, cx, cy, radius, safeAxes, isFallbackRing, ringCount, angles, ratios };
+}
+
+function buildRadarSvg(axes, opts) {
+  const g = radarGeometry(axes, opts || {});
+  const levels = g.compact ? [0.5, 1] : [0.25, 0.5, 0.75, 1];
+  const gridHtml = levels.map((lvl) => {
+    const pts = g.angles.map((ang) => `${(g.cx + Math.cos(ang) * g.radius * lvl).toFixed(2)},${(g.cy + Math.sin(ang) * g.radius * lvl).toFixed(2)}`).join(" ");
+    return `<polygon class="radar-grid" points="${pts}" />`;
+  }).join("");
+
+  const spokesHtml = g.angles.map((ang) => {
+    const x2 = g.cx + Math.cos(ang) * g.radius;
+    const y2 = g.cy + Math.sin(ang) * g.radius;
+    return `<line class="radar-spoke" x1="${g.cx.toFixed(2)}" y1="${g.cy.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" />`;
+  }).join("");
+
+  const d = radarPathFromValues(g.cx, g.cy, g.radius, g.angles, g.ratios);
+  const dotsHtml = g.angles.map((ang, i) => {
+    const r = g.radius * g.ratios[i];
+    const x = g.cx + Math.cos(ang) * r;
+    const y = g.cy + Math.sin(ang) * r;
+    const dotR = g.compact ? 1.8 : 2.7;
+    const op = g.ratios[i] > 0 ? 1 : 0.28;
+    return `<circle class="radar-dot" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${dotR}" style="opacity:${op}" />`;
+  }).join("");
+
+  let labelsHtml = "";
+  if (!g.compact && !g.isFallbackRing) {
+    labelsHtml = g.angles.map((ang, i) => {
+      const a = g.safeAxes[i];
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+      const lx = g.cx + cos * (g.radius + 14);
+      const ly = g.cy + sin * (g.radius + 12);
+      const anchor = Math.abs(cos) < 0.24 ? "middle" : (cos > 0 ? "start" : "end");
+      const cls = "radar-label" + (a.total > 0 ? " has-data" : "");
+      return `<text class="${cls}" x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" text-anchor="${anchor}" dominant-baseline="middle">${esc(shortAxisLabel(a.label))}</text>`;
+    }).join("");
+  }
+
+  const idAttr = opts && opts.id ? ` id="${esc(opts.id)}"` : "";
+  const miniCls = g.compact ? " is-mini" : "";
+  const key = `${g.ringCount}:${g.safeAxes.map((a) => a.label).join("|")}`;
+  return `<svg${idAttr} class="radar-svg${miniCls}" data-radar-key="${esc(key)}" width="${g.width}" height="${g.height}" viewBox="0 0 ${g.width} ${g.height}" aria-hidden="true">${gridHtml}${spokesHtml}<path class="radar-poly" d="${d}" />${dotsHtml}${labelsHtml}</svg>`;
+}
+
+function updateRadarSvg(svgEl, axes, opts) {
+  if (!svgEl) return;
+  const g = radarGeometry(axes, opts || {});
+  const nextKey = `${g.ringCount}:${g.safeAxes.map((a) => a.label).join("|")}`;
+  if (svgEl.getAttribute("data-radar-key") !== nextKey) {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = buildRadarSvg(axes, Object.assign({}, opts || {}, { id: svgEl.id || undefined }));
+    const fresh = wrap.firstElementChild;
+    if (fresh && svgEl.parentNode) svgEl.parentNode.replaceChild(fresh, svgEl);
+    return;
+  }
+  const poly = svgEl.querySelector(".radar-poly");
+  if (poly) {
+    poly.setAttribute("d", radarPathFromValues(g.cx, g.cy, g.radius, g.angles, g.ratios));
+  }
+  const dots = svgEl.querySelectorAll(".radar-dot");
+  dots.forEach((dot, i) => {
+    const r = g.radius * g.ratios[i];
+    dot.setAttribute("cx", (g.cx + Math.cos(g.angles[i]) * r).toFixed(2));
+    dot.setAttribute("cy", (g.cy + Math.sin(g.angles[i]) * r).toFixed(2));
+    dot.style.opacity = g.ratios[i] > 0 ? "1" : "0.28";
+  });
+  if (!g.compact && !g.isFallbackRing) {
+    const labels = svgEl.querySelectorAll(".radar-label");
+    labels.forEach((lbl, i) => {
+      lbl.classList.toggle("has-data", Boolean(g.safeAxes[i] && g.safeAxes[i].total > 0));
+    });
+  }
+}
+
+function exitToMirror() {
+  if (isEmbedded && parentOrigin) {
+    window.parent.postMessage({ action: "STUDY_EXIT" }, parentOrigin);
+  } else {
+    remoteCmd("STUDY_EXIT");
+  }
+}
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function stripLeadingVerdict(text) {
+  return String(text || "").replace(/^\s*(doğru|yanlış)\s*[.:—-]\s*/i, "").trim();
+}
+
+function setEyebrow(left, right) {
+  eyebrowEl.innerHTML = right
+    ? `${esc(left)}<span class="sep">·</span><span class="term">${esc(right)}</span>`
+    : esc(left);
+}
+
+function setFooter(hints) {
+  footerEl.replaceChildren();
+  for (const [k, label] of hints) {
+    const span = document.createElement("span");
+    const kbd = document.createElement("kbd");
+    kbd.textContent = k;
+    span.append(kbd, document.createTextNode(label));
+    footerEl.append(span);
+  }
+}
+
+function setProgress(pct) {
+  progressEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function setTelemetryCounter(now, total, correct, wrong) {
+  telemetryEl.classList.remove("is-quiz");
+  const pad = total >= 10 ? 2 : 1;
+  const nowStr = String(now).padStart(pad, "0");
+  if (correct === null) {
+    telemetryEl.innerHTML = `<div class="counter"><span class="counter-now">${esc(nowStr)}</span><span class="counter-total">/ ${esc(total)}</span></div>`;
+  } else {
+    telemetryEl.innerHTML = `
+      <div class="counter"><span class="counter-now">${esc(nowStr)}</span><span class="counter-total">/ ${esc(total)}</span></div>
+      <div class="t-divider"></div>
+      <div class="tally"><span><b>${correct}</b>doğru</span><span><b>${wrong}</b>yanlış</span></div>`;
+  }
+}
+
+function setTelemetryQuiz(now, total, correct, wrong, mod) {
+  telemetryEl.classList.add("is-quiz");
+  const pad = total >= 10 ? 2 : 1;
+  const nowStr = String(now).padStart(pad, "0");
+  const existingSvg = document.getElementById("quiz-radar-svg");
+  const existingStats = document.getElementById("quiz-telemetry-stats");
+  const statsHtml = `
+    <div class="counter"><span class="counter-now">${esc(nowStr)}</span><span class="counter-total">/ ${esc(total)}</span></div>
+    <div class="t-divider"></div>
+    <div class="tally"><span><b>${correct}</b>doğru</span><span><b>${wrong}</b>yanlış</span></div>`;
+  if (mod) {
+    const axes = getModuleStats(mod).axes;
+    if (existingSvg && existingStats && telemetryEl.contains(existingSvg)) {
+      existingStats.innerHTML = statsHtml;
+      updateRadarSvg(existingSvg, axes, { width: 70, height: 62, compact: true });
+      return;
+    }
+    telemetryEl.innerHTML = `
+      <div id="quiz-telemetry-stats" class="telemetry">${statsHtml}</div>
+      <div class="telemetry-radar">${buildRadarSvg(axes, { width: 70, height: 62, compact: true, id: "quiz-radar-svg" })}</div>`;
+    return;
+  }
+  telemetryEl.innerHTML = `<div id="quiz-telemetry-stats" class="telemetry">${statsHtml}</div>`;
+}
+
+function focusCentered(selector) {
+  requestAnimationFrame(() => {
+    const el = stage.querySelector(selector);
+    if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+}
+
+function findTestMeta(testId) {
+  for (const m of state.modules) {
+    for (const term of ["vize", "final"]) {
+      const hit = (m[term] || []).find((t) => t.id === testId);
+      if (hit) return { mod: m, term, test: hit };
+    }
+  }
+  return null;
+}
+
+function cleanTestTitle(rawTitle) {
+  return String(rawTitle || "").replace(/\s*\(\d+\s*soru\)\s*$/i, "").trim();
+}
+
+function labelOf(list, key, fallback) {
+  const hit = list.find(([k]) => k === key);
+  return hit ? hit[1] : (fallback || key);
+}
+
+function cycleIn(list, current, dir) {
+  const idx = list.findIndex(([k]) => k === current);
+  const start = idx >= 0 ? idx : 0;
+  return list[(start + list.length + dir) % list.length][0];
+}
+
+/* ── HUB ──────────────────────────────────────────────────────────────── */
+function renderHub() {
+  state.screen = "hub";
+  telemetryEl.classList.remove("is-quiz");
+  setEyebrow("AKILLI AYNA", "");
+  headingEl.textContent = "Çalışma Menüsü";
+  const totalTests = state.modules.reduce((a, m) => a + (m.total_tests || 0), 0);
+  const totalQ = state.modules.reduce((a, m) => a + (m.total_questions || 0), 0);
+  telemetryEl.innerHTML = `<div class="tally"><span><b>${state.modules.length}</b>ders</span><span><b>${totalTests}</b>test</span></div>`;
+  setProgress(0);
+  setFooter([["◄►", "Seç"], ["OK", "Aç"], ["BACK / EXIT", "Ayna"]]);
+
+  const items = [
+    {
+      kicker: "TESTLER",
+      title: "Modüller",
+      desc: `${state.modules.length} ders · ${totalTests} test · ${totalQ} soru`
+    },
+    {
+      kicker: "OKUMA",
+      title: "Ders Notları",
+      desc: state.noteCourses.length ? `${state.noteCourses.length} ders · ${state.notes.length} not` : "YBS notlarını derse göre oku"
+    },
+    {
+      kicker: "SİSTEM",
+      title: "Ayarlar",
+      desc: "Tema, parlaklık, yön ve modüller"
+    }
+  ];
+
+  const grid = document.createElement("div");
+  grid.className = "hub";
+  items.forEach((item, idx) => {
+    const btn = document.createElement("button");
+    btn.className = "hub-tile" + (idx === state.hubFocus ? " is-focus" : "");
+    btn.innerHTML = `<span class="hub-kicker">${esc(item.kicker)}</span><div class="hub-title">${esc(item.title)}</div><div class="hub-desc">${esc(item.desc)}</div>`;
+    btn.onclick = () => { state.hubFocus = idx; openHubItem(); };
+    grid.append(btn);
+  });
+  stage.replaceChildren(grid);
+}
+
+async function openHubItem() {
+  if (state.hubFocus === 0) await enterModules();
+  else if (state.hubFocus === 1) await enterNoteCourses();
+  else await enterSettings();
+}
+
+/* ── MODULES ──────────────────────────────────────────────────────────── */
+async function enterModules() {
+  if (!state.modules.length) {
+    state.modules = await apiGet("/api/study/modules").catch(() => []);
+  }
+  await fetchHistory();
+  if (state.modFocus >= state.modules.length) state.modFocus = 0;
+  renderModules();
+}
+
+function renderModules() {
+  state.screen = "modules";
+  telemetryEl.classList.remove("is-quiz");
+  setEyebrow("MENÜ", "MODÜLLER");
+  headingEl.textContent = "Dersler";
+  const solvedTotal = Number(state.history?.total) || 0;
+  telemetryEl.innerHTML = solvedTotal > 0
+    ? `<div class="tally"><span><b>${state.modules.length}</b>ders</span><span><b>${solvedTotal}</b>çözüldü</span></div>`
+    : `<div class="tally"><span><b>${state.modules.length}</b>ders</span></div>`;
+  setProgress(0);
+  setFooter([["▲▼", "Seç"], ["OK", "Aç"], ["DEL", "Sıfırla"], ["BACK", "Menü"], ["EXIT", "Ayna"]]);
+
+  const scroller = document.createElement("div");
+  scroller.className = "scroller";
+  const list = document.createElement("div");
+  list.className = "list";
+
+  state.modules.forEach((m, idx) => {
+    const stats = getModuleStats(m);
+    const metaText = stats.total > 0
+      ? (stats.wrong > 0 ? `${stats.total} soru çözüldü · ${stats.wrong} yanlış` : `${stats.total} soru çözüldü`)
+      : `${m.total_questions} soru`;
+    const row = document.createElement("button");
+    row.className = "row" + (idx === state.modFocus ? " is-focus" : "");
+    row.innerHTML = `
+      <div class="row-main">
+        <div class="row-title">${esc(m.title)}</div>
+        <div class="row-sub">Vize ${m.vize.length} · Final ${m.final.length}</div>
+      </div>
+      <div class="row-meta">${esc(metaText)}</div>`;
+    row.onclick = () => { state.modFocus = idx; openSelectedModule(); };
+    list.append(row);
+  });
+
+  scroller.append(list);
+  stage.replaceChildren(scroller);
+  focusCentered(".row.is-focus");
+}
+
+function openSelectedModule() {
+  const mod = state.modules[state.modFocus];
+  if (!mod) return;
+  state.activeMod = mod;
+  state.activeTerm = mod.vize.length ? "vize" : "final";
+  const tests = currentTermTests();
+  state.testFocus = tests.length ? 2 : 0;
+  renderTests();
+}
+
+/* ── TESTS ────────────────────────────────────────────────────────────── */
+function currentTermTests() {
+  if (!state.activeMod) return [];
+  return state.activeTerm === "vize" ? state.activeMod.vize : state.activeMod.final;
+}
+
+function buildTestScreenItems(mod) {
+  const tests = currentTermTests();
+  return [
+    { kind: "review" },
+    { kind: "reset" },
+    ...tests.map((test) => ({ kind: "test", test }))
+  ];
+}
+
+function updateTestsRadarPanel(mod) {
+  if (!mod) return;
+  const stats = getModuleStats(mod);
+  const mastery = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
+  const svg = document.getElementById("tests-radar-svg");
+  if (svg) updateRadarSvg(svg, stats.axes, { width: 230, height: 210, compact: false });
+  const masteryEl = document.getElementById("tests-radar-mastery");
+  if (masteryEl) masteryEl.textContent = `%${mastery}`;
+  const solvedEl = document.getElementById("tests-radar-solved");
+  if (solvedEl) solvedEl.innerHTML = `<b>${stats.total}</b>/ ${mod.total_questions || 0} çözüldü`;
+  const wrongEl = document.getElementById("tests-radar-wrong");
+  if (wrongEl) wrongEl.innerHTML = `<b>${stats.wrong}</b>yanlış`;
+}
+
+function updateTestsActionMeta(mod) {
+  const stats = getModuleStats(mod);
+  const revRow = document.getElementById("mod-review-row");
+  if (revRow) {
+    revRow.classList.toggle("is-muted", stats.review_count === 0);
+    const revMeta = revRow.querySelector(".row-meta");
+    if (revMeta) revMeta.textContent = stats.review_count > 0 ? `${stats.review_count} soru` : "0 soru";
+  }
+  const rstRow = document.getElementById("mod-reset-row");
+  if (rstRow) {
+    const rstMeta = rstRow.querySelector(".row-meta");
+    if (rstMeta) rstMeta.textContent = "Sıfırla";
+  }
+}
+
+function updateTestsRowMeta() {
+  stage.querySelectorAll(".row[data-test-id]").forEach((row) => {
+    const testId = row.dataset.testId || "";
+    const countNum = Number(row.dataset.testCount) || 0;
+    const metaEl = row.querySelector(".row-meta");
+    if (metaEl) metaEl.textContent = formatTestMeta(testId, countNum, false);
+  });
+}
+
+function renderTests() {
+  state.screen = "tests";
+  telemetryEl.classList.remove("is-quiz");
+  const mod = state.activeMod;
+  const tests = currentTermTests();
+  const items = buildTestScreenItems(mod);
+  const stats = getModuleStats(mod);
+  if (state.testFocus >= items.length) state.testFocus = Math.max(0, items.length - 1);
+
+  setEyebrow(mod.title, state.activeTerm === "vize" ? "VİZE" : "FİNAL");
+  headingEl.textContent = "Test Seç";
+  telemetryEl.innerHTML = `<div class="tally"><span><b>${tests.length}</b>test</span></div>`;
+  setProgress(0);
+  setFooter([["◄►", "Vize / Final"], ["▲▼", "Seç"], ["OK", "Başlat"], ["DEL", "Sıfırla"], ["BACK", "Dersler"], ["EXIT", "Ayna"]]);
+
+  const layout = document.createElement("div");
+  layout.className = "tests-layout";
+
+  const mainCol = document.createElement("div");
+  mainCol.className = "tests-main";
+
+  const tabs = document.createElement("div");
+  tabs.className = "tabs";
+  for (const [key, label, count] of [["vize", "Vize", mod.vize.length], ["final", "Final", mod.final.length]]) {
+    const t = document.createElement("button");
+    t.className = "tab" + (state.activeTerm === key ? " is-active" : "");
+    t.innerHTML = `${esc(label)}<span>${count}</span>`;
+    t.onclick = () => {
+      state.activeTerm = key;
+      const nextTests = currentTermTests();
+      state.testFocus = nextTests.length ? 2 : 0;
+      renderTests();
+    };
+    tabs.append(t);
+  }
+
+  const scroller = document.createElement("div");
+  scroller.className = "scroller";
+  const list = document.createElement("div");
+  list.className = "list";
+
+  const actionsWrap = document.createElement("div");
+  actionsWrap.className = "module-actions";
+
+  const revBtn = document.createElement("button");
+  revBtn.id = "mod-review-row";
+  revBtn.className = "row" + (state.testFocus === 0 ? " is-focus" : "") + (stats.review_count === 0 ? " is-muted" : "");
+  revBtn.innerHTML = `
+    <div class="row-main">
+      <div class="row-title">Yanlışlarımı Tekrar Çöz</div>
+      <div class="row-sub">Sadece bu derse ait yanlışlar</div>
+    </div>
+    <div class="row-meta">${stats.review_count > 0 ? `${stats.review_count} soru` : "0 soru"}</div>`;
+  revBtn.onclick = () => {
+    state.activeNoteReturn = null;
+    state.testFocus = 0;
+    if (getModuleStats(mod).review_count > 0) openReviewQuiz(mod);
+    else renderTests();
+  };
+  actionsWrap.append(revBtn);
+
+  const rstBtn = document.createElement("button");
+  rstBtn.id = "mod-reset-row";
+  rstBtn.className = "row" + (state.testFocus === 1 ? " is-focus" : "");
+  rstBtn.innerHTML = `
+    <div class="row-main">
+      <div class="row-title">Bu Dersin Verilerini Sıfırla</div>
+    </div>
+    <div class="row-meta">Sıfırla</div>`;
+  rstBtn.onclick = () => {
+    state.testFocus = 1;
+    openResetModal({ scope: "module", id: mod.id, title: mod.title });
+  };
+  actionsWrap.append(rstBtn);
+
+  list.append(actionsWrap);
+
+  tests.forEach((test, tIdx) => {
+    const idx = tIdx + 2;
+    const row = document.createElement("button");
+    row.className = "row" + (idx === state.testFocus ? " is-focus" : "");
+    row.dataset.testId = test.id;
+    row.dataset.testCount = String(test.count || 0);
+    row.innerHTML = `
+      <div class="row-main">
+        <div class="row-title">${esc(cleanTestTitle(test.title))}</div>
+      </div>
+      <div class="row-meta">${esc(formatTestMeta(test.id, test.count, false))}</div>`;
+    row.onclick = () => {
+      state.activeNoteReturn = null;
+      state.testFocus = idx;
+      openTest(test);
+    };
+    list.append(row);
+  });
+
+  if (!tests.length) {
+    const empty = document.createElement("div");
+    empty.className = "notice";
+    empty.textContent = "Bu bölümde test yok.";
+    list.append(empty);
+  }
+
+  scroller.append(list);
+  mainCol.append(tabs, scroller);
+
+  const mastery = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
+  const radarCol = document.createElement("aside");
+  radarCol.className = "radar-panel";
+  radarCol.innerHTML = `
+    <div class="radar-kicker">Konu Hâkimiyeti</div>
+    <div class="radar-host">${buildRadarSvg(stats.axes, { width: 230, height: 210, compact: false, id: "tests-radar-svg" })}</div>
+    <div class="radar-mastery" id="tests-radar-mastery">%${mastery}</div>
+    <div class="radar-stats">
+      <span id="tests-radar-solved"><b>${stats.total}</b>/ ${mod.total_questions || 0} çözüldü</span>
+      <span id="tests-radar-wrong"><b>${stats.wrong}</b>yanlış</span>
+    </div>`;
+
+  layout.append(mainCol, radarCol);
+  stage.replaceChildren(layout);
+  focusCentered(".row.is-focus");
+}
+
+/* ── QUIZ (Fixed Question Top, Un-shrunk Centered Options) ────────────── */
+let qStartedAt = performance.now();
+let quizZoomPillTimer = 0;
+
+function showQuizZoomPill(scale) {
+  let pill = document.getElementById("quiz-zoom-pill");
+  if (!pill) {
+    pill = document.createElement("div");
+    pill.id = "quiz-zoom-pill";
+    pill.className = "zoom-pill";
+    document.body.append(pill);
+  }
+  pill.textContent = `Yazı %${Math.round(scale * 100)}`;
+  pill.classList.add("is-visible");
+  if (quizZoomPillTimer) clearTimeout(quizZoomPillTimer);
+  quizZoomPillTimer = setTimeout(() => {
+    pill.classList.remove("is-visible");
+    quizZoomPillTimer = 0;
+  }, 1200);
+}
+
+function updateQuizZoom(delta) {
+  state.quizScale = Math.max(0.75, Math.min(1.5, Math.round((state.quizScale + delta) * 100) / 100));
+  localStorage.setItem("study-quiz-scale", String(state.quizScale));
+  const layout = document.getElementById("quiz-layout");
+  if (layout) layout.style.setProperty("--quiz-scale", String(state.quizScale));
+  showQuizZoomPill(state.quizScale);
+}
+
+async function openTest(test) {
+  const meta = findTestMeta(test.id);
+  if (meta) {
+    state.activeMod = meta.mod;
+    state.activeTerm = meta.term;
+    state.activeTest = meta.test;
+  } else {
+    state.activeTest = test;
+  }
+  const [questions] = await Promise.all([
+    apiGet("/api/study/test/" + encodeURIComponent(test.id)),
+    fetchHistory()
+  ]);
+  state.questions = Array.isArray(questions) ? questions : [];
+  const prog = getTestProgress(test.id, state.questions.length);
+  const savedAnswers = prog.answers || {};
+  state.answers = new Map();
+  state.questions.forEach((q, idx) => {
+    const ch = q && q.id ? savedAnswers[q.id] : null;
+    if (typeof ch === "string" && ch) {
+      const up = ch.toUpperCase();
+      if (quizOptionKeys(q).includes(up)) state.answers.set(idx, up);
+    }
+  });
+  const firstUnanswered = state.questions.findIndex((_, i) => !state.answers.has(i));
+  state.qIndex = firstUnanswered >= 0 ? firstUnanswered : 0;
+  state.optFocus = 0;
+  qStartedAt = performance.now();
+  renderQuiz(false);
+}
+
+async function openReviewQuiz(mod) {
+  state.activeNoteReturn = null;
+  state.activeTest = { id: "review", title: "Yanlışlarım" };
+  state.activeMod = mod || null;
+  const url = mod && mod.id
+    ? "/api/study/review?module=" + encodeURIComponent(mod.id)
+    : "/api/study/review";
+  const questions = await apiGet(url).catch(() => []);
+  state.questions = Array.isArray(questions) ? questions : [];
+  state.qIndex = 0;
+  state.optFocus = 0;
+  state.answers = new Map();
+  qStartedAt = performance.now();
+  renderQuiz(false);
+}
+
+function quizOptionKeys(q) {
+  return LETTERS.filter((k) => q && q.options && Object.prototype.hasOwnProperty.call(q.options, k));
+}
+
+function commitOption(letter) {
+  const q = state.questions[state.qIndex];
+  if (!q) return;
+  const opts = quizOptionKeys(q);
+  if (!opts.includes(letter) || state.answers.has(state.qIndex)) return;
+  state.optFocus = opts.indexOf(letter);
+  state.answers.set(state.qIndex, letter);
+  const isCorrect = q.correct_option === letter;
+  const isReview = Boolean(state.activeTest && state.activeTest.id === "review");
+  let wasAlreadySaved = false;
+  if (state.activeTest && !isReview && state.activeTest.id) {
+    const testId = state.activeTest.id;
+    const prev = getTestProgress(testId, state.questions.length);
+    const nextAnswers = Object.assign({}, prev.answers);
+    wasAlreadySaved = Object.prototype.hasOwnProperty.call(nextAnswers, q.id);
+    nextAnswers[q.id] = letter;
+    const nextCorrect = wasAlreadySaved ? prev.correct : (prev.correct + (isCorrect ? 1 : 0));
+    const nextWrong = wasAlreadySaved ? prev.wrong : (prev.wrong + (isCorrect ? 0 : 1));
+    if (!state.history.tests) state.history.tests = {};
+    state.history.tests[testId] = {
+      total: Math.max(prev.total, state.questions.length),
+      answered: Object.keys(nextAnswers).length,
+      correct: nextCorrect,
+      wrong: nextWrong,
+      answers: nextAnswers
+    };
+  }
+  if (state.activeMod && !wasAlreadySaved) {
+    applyOptimisticAnswer(state.activeMod, q, state.activeTest, isCorrect, isReview);
+  }
+  const elapsed = performance.now() - qStartedAt;
+  recordAnswer(q.id, letter, elapsed).then(() => {
+    refreshHistorySilent();
+  });
+  renderQuiz(true);
+}
+
+function renderQuiz(keepScrollTop) {
+  state.screen = "quiz";
+  if (!state.questions.length) {
+    telemetryEl.classList.remove("is-quiz");
+    setEyebrow(state.activeMod ? state.activeMod.title : "TEST", "");
+    headingEl.textContent = cleanTestTitle(state.activeTest?.title || "Test");
+    telemetryEl.innerHTML = "";
+    setProgress(0);
+    setFooter([["BACK", "Geri"], ["EXIT", "Ayna"]]);
+    const box = document.createElement("div");
+    box.className = "notice";
+    box.textContent = "Bu testte soru bulunamadı.";
+    stage.replaceChildren(box);
+    return;
+  }
+
+  const q = state.questions[state.qIndex];
+  const opts = quizOptionKeys(q);
+  if (state.optFocus >= opts.length) state.optFocus = 0;
+  const picked = state.answers.get(state.qIndex) || null;
+  const isAnswered = picked !== null;
+
+  let correctCount = 0;
+  let wrongCount = 0;
+  for (const [idx, ch] of state.answers.entries()) {
+    if (state.questions[idx]?.correct_option === ch) correctCount += 1;
+    else wrongCount += 1;
+  }
+
+  if (state.activeMod && state.activeTest?.id === "review") {
+    setEyebrow(state.activeMod.title, "TEKRAR");
+  } else if (state.activeMod) {
+    setEyebrow(state.activeMod.title, state.activeTerm === "vize" ? "VİZE" : "FİNAL");
+  } else {
+    setEyebrow("TEKRAR", "");
+  }
+  headingEl.textContent = cleanTestTitle(state.activeTest?.title || "Test");
+  setTelemetryQuiz(state.qIndex + 1, state.questions.length, correctCount, wrongCount, state.activeMod);
+  setProgress(((state.qIndex + 1) / state.questions.length) * 100);
+  const backLabel = state.activeNoteReturn?.id ? "Not" : "Testler";
+  setFooter(
+    isAnswered
+      ? [["▲▼ / CH±", "Kaydır"], ["OK / ►", "Sonraki"], ["◄", "Önceki"], ["VOL±", "Yazı"], ["DEL", "Sıfırla"], ["BACK", backLabel]]
+      : [["1–5", "İşaretle"], ["▲▼", "Şık"], ["OK", "Onayla"], ["◄►", "Soru"], ["VOL±", "Yazı"], ["DEL", "Sıfırla"], ["BACK", backLabel]]
+  );
+
+  const layout = document.createElement("div");
+  layout.id = "quiz-layout";
+  layout.className = "quiz-layout";
+  layout.style.setProperty("--quiz-scale", String(state.quizScale));
+
+  const qPin = document.createElement("section");
+  qPin.className = "quiz-question-pin";
+  const qEl = document.createElement("h1");
+  qEl.className = "question-text";
+  qEl.textContent = q.question;
+  qPin.append(qEl);
+  layout.append(qPin);
+
+  const optScroll = document.createElement("div");
+  optScroll.id = "quiz-scroller";
+  optScroll.className = "quiz-options-scroll";
+
+  const optsEl = document.createElement("div");
+  optsEl.className = "options" + (isAnswered ? " is-answered" : "");
+  opts.forEach((letter, idx) => {
+    const btn = document.createElement("button");
+    const isCorrectOpt = letter === q.correct_option;
+    const isPickedOpt = letter === picked;
+    let cls = "option";
+    if (!isAnswered && idx === state.optFocus) cls += " is-focus";
+    if (isAnswered) {
+      if (isCorrectOpt) cls += " is-good";
+      else if (isPickedOpt) cls += " is-bad";
+      else cls += " is-other";
+    }
+    btn.className = cls;
+
+    let tagHtml = "";
+    if (isAnswered) {
+      if (isCorrectOpt) tagHtml = `<span class="opt-tag">Doğru</span>`;
+      else if (isPickedOpt) tagHtml = `<span class="opt-tag">Seçimin</span>`;
+    }
+
+    let expHtml = "";
+    if (isAnswered) {
+      const rawExp = (q.explanations && q.explanations[letter])
+        || (isCorrectOpt ? q.overall_explanation : "");
+      const cleaned = stripLeadingVerdict(rawExp);
+      if (cleaned) {
+        expHtml = `<div class="opt-exp">${esc(cleaned)}</div>`;
+      }
+    }
+
+    btn.innerHTML = `
+      <span class="opt-letter">${letter}</span>
+      <div class="opt-content">
+        <div class="opt-head">
+          <span class="opt-text">${esc(q.options[letter])}</span>
+          ${tagHtml}
+        </div>
+        ${expHtml}
+      </div>`;
+    btn.onclick = () => {
+      if (!isAnswered) commitOption(letter);
+    };
+    optsEl.append(btn);
+  });
+
+  optScroll.append(optsEl);
+  layout.append(optScroll);
+  stage.replaceChildren(layout);
+
+  if (keepScrollTop) {
+    optScroll.scrollTop = 0;
+  } else if (!isAnswered) {
+    focusCentered(".option.is-focus");
+  }
+}
+
+/* ── NOTES (Hierarchical: Courses -> Notes -> Reader with Vol+/- Zoom) ── */
+function buildNoteCourses(notes) {
+  const map = new Map();
+  for (const n of notes) {
+    const cname = (n.course || "Diğer").trim();
+    if (!map.has(cname)) map.set(cname, []);
+    map.get(cname).push(n);
+  }
+  return Array.from(map.entries()).map(([course, items]) => {
+    items.sort((a, b) => (a.order || 999) - (b.order || 999) || a.title.localeCompare(b.title, "tr", { numeric: true }));
+    return { course, items };
+  });
+}
+
+async function ensureNotesLoaded() {
+  if (!state.notes.length) {
+    const list = await apiGet("/api/study/catalog").catch(() => []);
+    state.notes = Array.isArray(list) ? list : [];
+    state.noteCourses = buildNoteCourses(state.notes);
+  }
+}
+
+async function enterNoteCourses() {
+  await ensureNotesLoaded();
+  if (state.noteCourseFocus >= state.noteCourses.length) state.noteCourseFocus = 0;
+  renderNoteCourses();
+}
+
+function renderNoteCourses() {
+  state.screen = "note-courses";
+  telemetryEl.classList.remove("is-quiz");
+  setEyebrow("MENÜ", "DERS NOTLARI");
+  headingEl.textContent = "Ders Seç";
+  telemetryEl.innerHTML = `<div class="tally"><span><b>${state.noteCourses.length}</b>ders</span><span><b>${state.notes.length}</b>not</span></div>`;
+  setProgress(0);
+  setFooter([["▲▼", "Seç"], ["OK", "Notları Aç"], ["BACK", "Menü"], ["EXIT", "Ayna"]]);
+
+  const scroller = document.createElement("div");
+  scroller.className = "scroller";
+  const list = document.createElement("div");
+  list.className = "list";
+
+  state.noteCourses.forEach((group, idx) => {
+    const row = document.createElement("button");
+    row.className = "row" + (idx === state.noteCourseFocus ? " is-focus" : "");
+    row.innerHTML = `
+      <div class="row-main">
+        <div class="row-title">${esc(group.course)}</div>
+      </div>
+      <div class="row-meta">${group.items.length} not</div>`;
+    row.onclick = () => {
+      state.noteCourseFocus = idx;
+      state.activeNoteCourse = group;
+      state.noteFocus = 0;
+      renderNotesInCourse();
+    };
+    list.append(row);
+  });
+
+  if (!state.noteCourses.length) {
+    const empty = document.createElement("div");
+    empty.className = "notice";
+    empty.textContent = "Henüz ders notu bulunamadı.";
+    list.append(empty);
+  }
+
+  scroller.append(list);
+  stage.replaceChildren(scroller);
+  focusCentered(".row.is-focus");
+}
+
+function renderNotesInCourse() {
+  state.screen = "notes";
+  telemetryEl.classList.remove("is-quiz");
+  const group = state.activeNoteCourse;
+  const items = group ? group.items : [];
+  if (state.noteFocus >= items.length) state.noteFocus = Math.max(0, items.length - 1);
+
+  setEyebrow("DERS NOTLARI", group ? group.course : "");
+  headingEl.textContent = "Not Seç";
+  telemetryEl.innerHTML = `<div class="tally"><span><b>${items.length}</b>not</span></div>`;
+  setProgress(0);
+  setFooter([["▲▼", "Seç"], ["OK", "Oku"], ["BACK", "Dersler"], ["EXIT", "Ayna"]]);
+
+  const scroller = document.createElement("div");
+  scroller.className = "scroller";
+  const list = document.createElement("div");
+  list.className = "list";
+
+  items.forEach((n, idx) => {
+    const row = document.createElement("button");
+    row.className = "row" + (idx === state.noteFocus ? " is-focus" : "");
+    row.innerHTML = `
+      <div class="row-main">
+        <div class="row-title">${esc(n.title)}</div>
+      </div>`;
+    row.onclick = () => { state.noteFocus = idx; openNote(n.id); };
+    list.append(row);
+  });
+
+  scroller.append(list);
+  stage.replaceChildren(scroller);
+  focusCentered(".row.is-focus");
+}
+
+function renderReaderTelemetry() {
+  if (state.screen === "reader") {
+    telemetryEl.innerHTML = `<div class="tally"><span><b>%${Math.round(state.readerScale * 100)}</b>yazı</span><span><b>%${Math.round(state.readerWidth)}</b>genişlik</span></div>`;
+  }
+}
+
+function updateReaderZoom(delta) {
+  state.readerScale = Math.max(0.75, Math.min(2.0, Math.round((state.readerScale + delta) * 20) / 20));
+  localStorage.setItem("study-reader-scale", String(state.readerScale));
+  const wrap = document.getElementById("reader-stage");
+  if (wrap) wrap.style.setProperty("--reader-scale", String(state.readerScale));
+  const box = document.getElementById("reader-article");
+  if (box) box.style.setProperty("--reader-scale", String(state.readerScale));
+  if (state.wlTooltipOpen) requestAnimationFrame(updateTooltipOverflow);
+  renderReaderTelemetry();
+}
+
+function updateReaderWidth(delta) {
+  state.readerWidth = Math.max(50, Math.min(100, Math.round((state.readerWidth + delta) / 5) * 5));
+  localStorage.setItem("study-reader-width", String(state.readerWidth));
+  const wrap = document.getElementById("reader-stage");
+  if (wrap) wrap.style.setProperty("--reader-width", `${state.readerWidth}%`);
+  const box = document.getElementById("reader-article");
+  if (box) box.style.setProperty("--reader-width", `${state.readerWidth}%`);
+  if (state.wlTooltipOpen) requestAnimationFrame(updateTooltipOverflow);
+  renderReaderTelemetry();
+}
+
+const READER_FOOTER_HINTS = [["▲▼", "Kaydır"], ["◄►", "Link / Test"], ["OK", "Aç"], ["VOL±", "Yazı"], ["CH±", "Genişlik"], ["BACK", "Geri"]];
+const TOOLTIP_FOOTER_HINTS = [["▲▼", "Kaydır"], ["◄►", "Sonraki Link"], ["OK / BACK", "Kapat"], ["EXIT", "Ayna"]];
+let wlReqSeq = 0;
+let wlScrollRaf = 0;
+const scrollAnimState = new WeakMap();
+
+function animateScrollBy(el, delta, durationMs = 190) {
+  if (!el || !Number.isFinite(delta) || delta === 0) return;
+  const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+  const prev = scrollAnimState.get(el);
+  if (prev && prev.raf) cancelAnimationFrame(prev.raf);
+  const base = prev ? prev.target : el.scrollTop;
+  const target = Math.max(0, Math.min(maxScroll, base + delta));
+  const start = el.scrollTop;
+  if (Math.abs(target - start) < 0.5) {
+    el.scrollTop = target;
+    scrollAnimState.delete(el);
+    return;
+  }
+  const duration = Math.max(1, durationMs);
+  const startTime = performance.now();
+  const entry = { raf: 0, target };
+  const step = (now) => {
+    if (!el.isConnected) {
+      scrollAnimState.delete(el);
+      return;
+    }
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.scrollTop = start + (target - start) * eased;
+    if (t >= 1) {
+      el.scrollTop = target;
+      scrollAnimState.delete(el);
+      return;
+    }
+    entry.raf = requestAnimationFrame(step);
+  };
+  entry.raf = requestAnimationFrame(step);
+  scrollAnimState.set(el, entry);
+}
+
+function attachMediaTokens(root) {
+  if (!token || !root) return;
+  const encoded = encodeURIComponent(token);
+  root.querySelectorAll('img[src^="/api/study/media/"]').forEach((img) => {
+    const src = img.getAttribute("src") || "";
+    if (!/[?&]token=/.test(src)) {
+      img.setAttribute("src", `${src}${src.includes("?") ? "&" : "?"}token=${encoded}`);
+    }
+  });
+}
+
+function isElVisibleInScroller(el, scroller) {
+  if (!el || !scroller || !scroller.contains(el)) return false;
+  const sRect = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return false;
+  const margin = 6;
+  return r.bottom > sRect.top + margin && r.top < sRect.bottom - margin && r.right > sRect.left && r.left < sRect.right;
+}
+
+function getVisibleReaderInteractives() {
+  const scroller = document.getElementById("reader-scroll");
+  if (!scroller) return [];
+  const nodes = scroller.querySelectorAll(".reader a.wikilink[data-ref-id], .reader .reader-solve-btn");
+  const out = [];
+  for (const el of nodes) {
+    if (isElVisibleInScroller(el, scroller)) out.push(el);
+  }
+  return out;
+}
+
+function clearWikilinkFocus() {
+  if (state.wlFocusEl) {
+    state.wlFocusEl.classList.remove("is-wl-focus");
+    state.wlFocusEl = null;
+  }
+}
+
+function setWikilinkFocus(el) {
+  if (state.wlFocusEl && state.wlFocusEl !== el) {
+    state.wlFocusEl.classList.remove("is-wl-focus");
+  }
+  state.wlFocusEl = el || null;
+  if (state.wlFocusEl) {
+    state.wlFocusEl.classList.add("is-wl-focus");
+  }
+}
+
+function stepWikilinkFocus(dir) {
+  const visible = getVisibleReaderInteractives();
+  if (!visible.length) return null;
+  const curIdx = state.wlFocusEl ? visible.indexOf(state.wlFocusEl) : -1;
+  let nextIdx;
+  if (curIdx === -1) {
+    nextIdx = dir >= 0 ? 0 : visible.length - 1;
+  } else {
+    nextIdx = (curIdx + dir + visible.length) % visible.length;
+  }
+  setWikilinkFocus(visible[nextIdx]);
+  return visible[nextIdx];
+}
+
+function openLinkedTestFromEl(el, noteId, scroller) {
+  const testId = el.getAttribute("data-test-id") || "";
+  if (!testId) return;
+  const testTitle = el.getAttribute("data-test-title") || "";
+  closeWikilinkTooltip(true);
+  state.activeNoteReturn = noteId ? { id: noteId, scrollTop: scroller ? scroller.scrollTop : 0 } : null;
+  openTest({ id: testId, title: testTitle || testId });
+}
+
+function scrollChildToAnchor(container, anchor) {
+  if (!container || !anchor) return;
+  const target = Array.from(container.querySelectorAll("[id]")).find((node) => node.id === anchor);
+  if (!target) return;
+  const cRect = container.getBoundingClientRect();
+  const tRect = target.getBoundingClientRect();
+  container.scrollTop = Math.max(0, tRect.top - cRect.top + container.scrollTop - 12);
+}
+
+function updateTooltipOverflow() {
+  const tip = document.getElementById("wl-tooltip");
+  const bodyWrap = document.getElementById("wl-tooltip-body-wrap");
+  const body = document.getElementById("wl-tooltip-body");
+  const prog = document.getElementById("wl-tooltip-progress");
+  if (!tip || !bodyWrap || !body || !prog) return;
+  const max = body.scrollHeight - body.clientHeight;
+  const overflows = max > 6;
+  tip.classList.toggle("has-overflow", overflows);
+  bodyWrap.classList.toggle("has-overflow-bottom", overflows && (max - body.scrollTop > 6));
+  prog.style.width = overflows ? `${Math.max(4, Math.min(100, (body.scrollTop / max) * 100))}%` : "0%";
+}
+
+function positionWikilinkTooltip(el) {
+  const tip = document.getElementById("wl-tooltip");
+  const body = document.getElementById("wl-tooltip-body");
+  const scroller = document.getElementById("reader-scroll");
+  if (!tip || !scroller || !el) return;
+  const sRect = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const margin = 12;
+  const gap = 8;
+  const maxW = Math.max(240, Math.min(820, sRect.width - margin * 2));
+  const widthPct = Math.min(1, (state.readerWidth || 80) / 100);
+  const tipW = Math.min(maxW, Math.max(300, sRect.width * widthPct));
+  const halfW = tipW / 2;
+  const rawCenter = (r.left + r.right) / 2 - sRect.left;
+  const clampedCenter = Math.max(halfW + margin, Math.min(sRect.width - halfW - margin, rawCenter));
+  tip.style.width = `${Math.round(tipW)}px`;
+  tip.style.left = `${Math.round(clampedCenter)}px`;
+
+  const spaceBelow = sRect.bottom - r.bottom - margin - gap;
+  const spaceAbove = r.top - sRect.top - margin - gap;
+  const placeBelow = spaceBelow >= 280 || spaceBelow >= spaceAbove;
+  const avail = Math.max(220, placeBelow ? spaceBelow : spaceAbove);
+  if (placeBelow) {
+    tip.style.top = `${Math.round(r.bottom - sRect.top + gap)}px`;
+    tip.style.bottom = "auto";
+  } else {
+    tip.style.bottom = `${Math.round(sRect.bottom - r.top + gap)}px`;
+    tip.style.top = "auto";
+  }
+  if (body) {
+    const bodyMax = Math.max(156, Math.min(avail - 72, Math.round(sRect.height * 0.73)));
+    body.style.maxHeight = `${Math.round(bodyMax)}px`;
+  }
+  tip.classList.toggle("is-bottom", placeBelow);
+  tip.classList.toggle("is-top", !placeBelow);
+}
+
+function closeWikilinkTooltip(clearFocus) {
+  wlReqSeq += 1;
+  state.wlTooltipOpen = false;
+  const tip = document.getElementById("wl-tooltip");
+  if (tip) {
+    tip.classList.remove("is-open");
+    tip.setAttribute("aria-hidden", "true");
+  }
+  if (clearFocus) clearWikilinkFocus();
+  if (state.screen === "reader") {
+    setFooter(READER_FOOTER_HINTS);
+  }
+}
+
+function renderTooltipPayload(entry, kind, id, anchor, fallbackTitle) {
+  const eyebrow = document.getElementById("wl-tooltip-eyebrow");
+  const titleEl = document.getElementById("wl-tooltip-title");
+  const openBtn = document.getElementById("wl-tooltip-open");
+  const body = document.getElementById("wl-tooltip-body");
+  if (!eyebrow || !titleEl || !openBtn || !body) return;
+  eyebrow.textContent = kind === "note" ? "DERS NOTU" : (entry.source || "KAVRAM");
+  titleEl.textContent = entry.title || fallbackTitle || (kind === "note" ? "Ders Notu" : "Kavram");
+  if (kind === "note") {
+    openBtn.hidden = false;
+    openBtn.onclick = () => {
+      closeWikilinkTooltip(true);
+      openNote(id, anchor);
+    };
+  } else {
+    openBtn.hidden = true;
+    openBtn.onclick = null;
+  }
+  body.innerHTML = entry.html || `<div class="wl-tooltip-status">İçerik bulunamadı.</div>`;
+  attachMediaTokens(body);
+  body.scrollTop = 0;
+  if (anchor) scrollChildToAnchor(body, anchor);
+  requestAnimationFrame(updateTooltipOverflow);
+}
+
+async function openWikilinkTooltip(el) {
+  if (!el) return;
+  const id = el.getAttribute("data-ref-id") || "";
+  if (!id) return;
+  const rawKind = el.getAttribute("data-ref-kind") || "ref";
+  const kind = rawKind === "note" ? "note" : "ref";
+  const anchor = el.getAttribute("data-ref-anchor") || "";
+  const fallbackTitle = (el.textContent || "").trim();
+  const cacheKey = `${kind}:${id}`;
+  const tip = document.getElementById("wl-tooltip");
+  const eyebrow = document.getElementById("wl-tooltip-eyebrow");
+  const titleEl = document.getElementById("wl-tooltip-title");
+  const openBtn = document.getElementById("wl-tooltip-open");
+  const body = document.getElementById("wl-tooltip-body");
+  if (!tip || !eyebrow || !titleEl || !openBtn || !body) return;
+
+  setWikilinkFocus(el);
+  positionWikilinkTooltip(el);
+  const reqId = ++wlReqSeq;
+  state.wlTooltipOpen = true;
+  tip.setAttribute("aria-hidden", "false");
+  setFooter(TOOLTIP_FOOTER_HINTS);
+
+  if (state.refCache.has(cacheKey)) {
+    renderTooltipPayload(state.refCache.get(cacheKey), kind, id, anchor, fallbackTitle);
+    requestAnimationFrame(() => {
+      if (state.wlTooltipOpen && reqId === wlReqSeq) tip.classList.add("is-open");
+    });
+    return;
+  }
+
+  eyebrow.textContent = kind === "note" ? "DERS NOTU" : "KAVRAM";
+  titleEl.textContent = fallbackTitle || (kind === "note" ? "Ders Notu" : "Kavram");
+  openBtn.hidden = kind !== "note";
+  openBtn.onclick = kind === "note"
+    ? () => { closeWikilinkTooltip(true); openNote(id, anchor); }
+    : null;
+  body.innerHTML = `<div class="wl-tooltip-status">Yükleniyor…</div>`;
+  body.scrollTop = 0;
+  updateTooltipOverflow();
+  requestAnimationFrame(() => {
+    if (state.wlTooltipOpen && reqId === wlReqSeq) tip.classList.add("is-open");
+  });
+
+  const url = kind === "note"
+    ? "/api/study/" + encodeURIComponent(id)
+    : "/api/study/ref/" + encodeURIComponent(id);
+  try {
+    const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
+    if (!res.ok) throw new Error("Veri alınamadı (" + res.status + ")");
+    const data = await res.json();
+    const entry = {
+      title: data?.title || "",
+      html: data?.html || "",
+      source: data?.source || ""
+    };
+    state.refCache.set(cacheKey, entry);
+    if (reqId !== wlReqSeq || !state.wlTooltipOpen) return;
+    renderTooltipPayload(entry, kind, id, anchor, fallbackTitle);
+  } catch (_) {
+    if (reqId !== wlReqSeq || !state.wlTooltipOpen) return;
+    body.innerHTML = `<div class="wl-tooltip-status">İçerik yüklenemedi.</div>`;
+    updateTooltipOverflow();
+  }
+}
+
+async function openNote(noteId, anchor, restoreScrollTop) {
+  closeWikilinkTooltip(true);
+  if (wlScrollRaf) {
+    cancelAnimationFrame(wlScrollRaf);
+    wlScrollRaf = 0;
+  }
+  const note = await apiGet("/api/study/" + encodeURIComponent(noteId));
+  const noteMeta = state.notes.find((n) => n.id === noteId);
+  const linkedTests = Array.isArray(noteMeta?.tests) ? noteMeta.tests.filter((t) => t && t.id) : [];
+  state.screen = "reader";
+  telemetryEl.classList.remove("is-quiz");
+  const groupName = state.activeNoteCourse?.course || noteMeta?.course || "DERS NOTLARI";
+  setEyebrow(groupName, "OKUMA");
+  headingEl.textContent = note.title || "Ders Notu";
+  renderReaderTelemetry();
+  setProgress(0);
+  setFooter(READER_FOOTER_HINTS);
+
+  const wrap = document.createElement("div");
+  wrap.id = "reader-stage";
+  wrap.className = "reader-stage";
+  wrap.style.setProperty("--reader-scale", String(state.readerScale));
+  wrap.style.setProperty("--reader-width", `${state.readerWidth}%`);
+
+  const scroller = document.createElement("div");
+  scroller.id = "reader-scroll";
+  scroller.className = "scroller";
+  scroller.dataset.noteId = noteId;
+  scroller.addEventListener("scroll", () => {
+    if (wlScrollRaf) return;
+    wlScrollRaf = requestAnimationFrame(() => {
+      wlScrollRaf = 0;
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      setProgress(max > 0 ? (scroller.scrollTop / max) * 100 : 100);
+      if (!state.wlTooltipOpen && state.wlFocusEl && !isElVisibleInScroller(state.wlFocusEl, scroller)) {
+        clearWikilinkFocus();
+      }
+    });
+  }, { passive: true });
+  scroller.addEventListener("click", (event) => {
+    const solveBtn = event.target.closest(".reader-solve-btn[data-test-id]");
+    if (solveBtn && scroller.contains(solveBtn)) {
+      event.preventDefault();
+      event.stopPropagation();
+      openLinkedTestFromEl(solveBtn, noteId, scroller);
+      return;
+    }
+    const link = event.target.closest("a.wikilink[data-ref-id]");
+    if (link && scroller.contains(link)) {
+      event.preventDefault();
+      event.stopPropagation();
+      openWikilinkTooltip(link);
+      return;
+    }
+    if (state.wlTooltipOpen) {
+      closeWikilinkTooltip(false);
+    }
+  });
+
+  const box = document.createElement("article");
+  box.id = "reader-article";
+  box.className = "reader";
+  box.style.setProperty("--reader-scale", String(state.readerScale));
+  box.style.setProperty("--reader-width", `${state.readerWidth}%`);
+  box.innerHTML = note.html || "";
+  attachMediaTokens(box);
+
+  if (linkedTests.length > 0) {
+    const solveSection = document.createElement("section");
+    solveSection.className = "reader-solve";
+    solveSection.id = "reader-solve";
+    const solveHeading = document.createElement("div");
+    solveHeading.className = "reader-solve-eyebrow";
+    solveHeading.textContent = "MODÜLLERDE ÇÖZ";
+    solveSection.append(solveHeading);
+    for (const t of linkedTests) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "reader-solve-btn";
+      btn.dataset.testId = t.id;
+      btn.dataset.testTitle = t.title || "";
+      btn.dataset.testModule = t.module || "";
+      const countNum = Number(t.count) || 0;
+      btn.dataset.testCount = String(countNum);
+      const termLabel = t.term === "final" ? "FİNAL" : "VİZE";
+      const kickerLabel = t.kind === "deneme" ? `DENEME · ${termLabel}` : termLabel;
+      const countText = formatTestMeta(t.id, countNum, true);
+      btn.innerHTML = `
+        <span class="reader-solve-main">
+          <span class="reader-solve-kicker">${esc(kickerLabel)}</span>
+          <span class="reader-solve-title">${esc(cleanTestTitle(t.title || t.id))}</span>
+        </span>
+        <span class="reader-solve-meta">
+          <span class="reader-solve-meta-text"${countText ? "" : " hidden"}>${esc(countText)}</span>
+          <span class="reader-solve-arrow" aria-hidden="true">›</span>
+        </span>`;
+      solveSection.append(btn);
+    }
+    box.append(solveSection);
+  }
+
+  scroller.append(box);
+
+  const tip = document.createElement("aside");
+  tip.id = "wl-tooltip";
+  tip.className = "wl-tooltip is-bottom";
+  tip.setAttribute("role", "dialog");
+  tip.setAttribute("aria-hidden", "true");
+  tip.innerHTML = `
+    <div class="wl-tooltip-head">
+      <div class="wl-tooltip-meta">
+        <div class="wl-tooltip-eyebrow" id="wl-tooltip-eyebrow">KAVRAM</div>
+        <div class="wl-tooltip-title" id="wl-tooltip-title"></div>
+      </div>
+      <button type="button" class="wl-tooltip-open" id="wl-tooltip-open" hidden>Notu Aç</button>
+    </div>
+    <div class="wl-tooltip-body-wrap" id="wl-tooltip-body-wrap">
+      <div class="wl-tooltip-body" id="wl-tooltip-body"></div>
+      <div class="wl-tooltip-fade" aria-hidden="true"></div>
+    </div>
+    <div class="wl-tooltip-progress" id="wl-tooltip-progress" aria-hidden="true"></div>`;
+  const tipBody = tip.querySelector("#wl-tooltip-body");
+  if (tipBody) {
+    tipBody.addEventListener("scroll", updateTooltipOverflow, { passive: true });
+  }
+
+  wrap.append(scroller, tip);
+  stage.replaceChildren(wrap);
+  if (anchor) {
+    requestAnimationFrame(() => scrollChildToAnchor(scroller, anchor));
+  } else if (typeof restoreScrollTop === "number" && restoreScrollTop > 0) {
+    const applyRestore = () => {
+      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollTop = Math.min(max, restoreScrollTop);
+      setProgress(max > 0 ? (scroller.scrollTop / max) * 100 : 100);
+    };
+    applyRestore();
+    requestAnimationFrame(applyRestore);
+  }
+}
+
+/* ── SETTINGS (Atomic Single Source of Truth with phone panel) ────────── */
+function buildSettingsRows() {
+  const s = state.settings || {};
+  const pt = s.panelTheme || {};
+  const mods = s.modules || {};
+  const bright = typeof s.brightness === "number" ? Math.round(s.brightness) : 100;
+  const fscale = typeof s.fontScale === "number" ? Math.round(s.fontScale * 100) : 100;
+  const rows = [
+    { group: "Görünüm" },
+    {
+      id: "theme",
+      title: "Ayna Teması",
+      sub: "Tüm ayna ve kontrol paneline uygulanır",
+      value: labelOf(MIRROR_THEMES, s.theme || "deu_black"),
+      adjust: (dir) => pushSettings({ theme: cycleIn(MIRROR_THEMES, s.theme || "deu_black", dir) })
+    },
+    {
+      id: "panelThemeId",
+      title: "Senkron Tema Paleti",
+      sub: "Panel Senkron aktifken kullanılan renk paleti",
+      value: labelOf(PANEL_THEME_IDS, pt.id || "default"),
+      adjust: (dir) => pushSettings({
+        theme: "sync",
+        panelTheme: {
+          id: cycleIn(PANEL_THEME_IDS, pt.id || "default", dir),
+          wallpaperMode: pt.wallpaperMode || "shader",
+          motion: pt.motion !== false,
+          custom: pt.custom || { accent: "#95ff50", secondary: "#7c5cff", background: "#08070d" }
+        }
+      })
+    },
+    {
+      id: "wallpaperMode",
+      title: "Arka Plan Modu",
+      value: labelOf(WALLPAPER_MODES, pt.wallpaperMode || "shader"),
+      adjust: (dir) => pushSettings({
+        theme: "sync",
+        panelTheme: {
+          id: pt.id || "default",
+          wallpaperMode: cycleIn(WALLPAPER_MODES, pt.wallpaperMode || "shader", dir),
+          motion: pt.motion !== false,
+          custom: pt.custom || { accent: "#95ff50", secondary: "#7c5cff", background: "#08070d" }
+        }
+      })
+    },
+    {
+      id: "motion",
+      title: "Hareketli Arka Plan",
+      value: pt.motion === false ? "Kapalı" : "Açık",
+      adjust: () => pushSettings({
+        theme: "sync",
+        panelTheme: {
+          id: pt.id || "default",
+          wallpaperMode: pt.wallpaperMode || "shader",
+          motion: pt.motion === false,
+          custom: pt.custom || { accent: "#95ff50", secondary: "#7c5cff", background: "#08070d" }
+        }
+      })
+    },
+    { group: "Ekran & Tipografi" },
+    {
+      id: "brightness",
+      title: "Parlaklık",
+      value: `%${bright}`,
+      pct: (bright - 15) / 85 * 100,
+      adjust: (dir) => pushSettings({ brightness: Math.max(15, Math.min(100, bright + dir * 5)), autoBrightness: false })
+    },
+    {
+      id: "autoBrightness",
+      title: "Otomatik Parlaklık (LDR)",
+      value: s.autoBrightness ? "Açık" : "Kapalı",
+      adjust: () => pushSettings({ autoBrightness: !s.autoBrightness })
+    },
+    {
+      id: "fontScale",
+      title: "Yazı Boyutu",
+      value: `%${fscale}`,
+      pct: (fscale - 75) / 75 * 100,
+      adjust: (dir) => pushSettings({ fontScale: Math.max(0.75, Math.min(1.5, Math.round((fscale / 100 + dir * 0.05) * 20) / 20)) })
+    },
+    {
+      id: "orientation",
+      title: "Ekran Yönü",
+      value: labelOf(ORIENTATIONS, s.orientation || "auto"),
+      adjust: (dir) => pushSettings({ orientation: cycleIn(ORIENTATIONS, s.orientation || "auto", dir) })
+    },
+    {
+      id: "privacyMode",
+      title: "Gizlilik Modu",
+      sub: "GANO ve kişisel özetleri gizler",
+      value: s.privacyMode ? "Açık" : "Kapalı",
+      adjust: () => pushSettings({ privacyMode: !s.privacyMode })
+    },
+    { group: "Modüller" }
+  ];
+
+  for (const [key, label] of MODULE_ITEMS) {
+    const enabled = mods[key] !== false;
+    rows.push({
+      id: "mod:" + key,
+      title: label,
+      value: enabled ? "Açık" : "Kapalı",
+      adjust: () => pushSettings({ modules: { [key]: !enabled } })
+    });
+  }
+
+  rows.push({ group: "Çalışma Verileri" });
+  const resetRecently = state.resetDoneAt && (Date.now() - state.resetDoneAt < 4000);
+  rows.push({
+    id: "resetAll",
+    title: "Tüm Soru Verilerini Sıfırla",
+    sub: resetRecently ? "Tüm çalışma verileri sıfırlandı" : "Tüm derslerin çözüm geçmişi ve örümcek ağları temizlenir",
+    value: "Sıfırla",
+    adjust: (dir) => {
+      if (dir === -1) return;
+      state.resetDoneAt = 0;
+      openResetModal({ scope: "all", id: "", title: "Tüm Çalışma Verileri" });
+    }
+  });
+
+  rows.push({ group: "Hızlı İşlemler" });
+  rows.push({
+    id: "refresh",
+    title: "Tüm Verileri Yenile",
+    sub: "OBS, DEBİS, Sakai, DEYSİS ve E-Posta",
+    value: "Yenile",
+    adjust: () => { remoteCmd("FORCE_REFRESH"); exitToMirror(); }
+  });
+  rows.push({
+    id: "sleep",
+    title: "Ekranı Uyut",
+    sub: "Herhangi bir kumanda tuşuyla uyanır",
+    value: "Uyut",
+    adjust: () => { pushSettings({ sleeping: true }); exitToMirror(); }
+  });
+
+  return rows;
+}
+
+async function enterSettings() {
+  if (!state.settings) {
+    const res = await apiGet("/api/config/mirror").catch(() => null);
+    if (res && res.settings) state.settings = res.settings;
+  }
+  renderSettings();
+}
+
+function renderSettings() {
+  state.screen = "settings";
+  telemetryEl.classList.remove("is-quiz");
+  setEyebrow("MENÜ", "AYARLAR");
+  headingEl.textContent = "Akıllı Ayna Ayarları";
+  telemetryEl.innerHTML = `<div class="tally"><span>Senkron</span></div>`;
+  setProgress(0);
+  setFooter([["▲▼", "Seç"], ["◄► / OK", "Değiştir"], ["BACK", "Menü"], ["EXIT", "Ayna"]]);
+
+  const rawRows = buildSettingsRows();
+  const actionRows = rawRows.filter((r) => !r.group);
+  if (state.settingsFocus >= actionRows.length) state.settingsFocus = 0;
+
+  const scroller = document.createElement("div");
+  scroller.className = "scroller";
+  const list = document.createElement("div");
+  list.className = "list";
+
+  let actionIdx = 0;
+  for (const r of rawRows) {
+    if (r.group) {
+      const lbl = document.createElement("div");
+      lbl.className = "list-group-label";
+      lbl.textContent = r.group;
+      list.append(lbl);
+      continue;
+    }
+    const idx = actionIdx++;
+    const btn = document.createElement("button");
+    btn.className = "row" + (idx === state.settingsFocus ? " is-focus" : "") + (r.armed ? " is-armed" : "");
+    const barHtml = typeof r.pct === "number"
+      ? `<div class="setting-bar"><div class="setting-bar-fill" style="width:${Math.max(0, Math.min(100, r.pct))}%"></div></div>`
+      : "";
+    btn.innerHTML = `
+      <div class="row-main">
+        <div class="row-title">${esc(r.title)}</div>
+        ${r.sub ? `<div class="row-sub">${esc(r.sub)}</div>` : ""}
+      </div>
+      <div class="row-meta">
+        ${barHtml}
+        <span class="chev">‹</span>
+        <span class="setting-val">${esc(r.value)}</span>
+        <span class="chev">›</span>
+      </div>`;
+    btn.onclick = () => {
+      state.settingsFocus = idx;
+      r.adjust(1);
+    };
+    list.append(btn);
+  }
+
+  scroller.append(list);
+  stage.replaceChildren(scroller);
+  focusCentered(".row.is-focus");
+}
+
+/* ── NAVIGATION & ACTIONS ─────────────────────────────────────────────── */
+function stepBack() {
+  if (state.screen === "quiz") {
+    if (state.activeNoteReturn?.id) {
+      const ret = state.activeNoteReturn;
+      state.activeNoteReturn = null;
+      refreshHistorySilent();
+      openNote(ret.id, "", ret.scrollTop);
+      return;
+    }
+    if (state.activeMod) {
+      refreshHistorySilent();
+      renderTests();
+    } else {
+      enterModules();
+    }
+  } else if (state.screen === "tests") {
+    enterModules();
+  } else if (state.screen === "notes") {
+    renderNoteCourses();
+  } else if (state.screen === "reader") {
+    if (state.wlTooltipOpen) {
+      closeWikilinkTooltip(false);
+      return;
+    }
+    closeWikilinkTooltip(true);
+    if (state.activeNoteCourse) renderNotesInCourse();
+    else if (state.noteCourses.length) renderNoteCourses();
+    else exitToMirror();
+  } else if (state.screen === "modules" || state.screen === "note-courses" || state.screen === "settings") {
+    renderHub();
+  } else {
+    exitToMirror();
+  }
+}
+
+function handleAction(action, value) {
+  if (state.resetModal) {
+    if (action === "IR_LEFT" || action === "IR_RIGHT" || action === "IR_UP" || action === "IR_DOWN" || action === "STUDY_PREV" || action === "STUDY_NEXT" || action === "NAV_PREV" || action === "NAV_NEXT") {
+      state.resetModal.focus = state.resetModal.focus === 0 ? 1 : 0;
+      renderResetModal();
+    } else if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      if (state.resetModal.focus === 1) confirmResetModal();
+      else closeResetModal();
+    } else if (action === "IR_BACK" || action === "STUDY_BACK" || action === "IR_EXIT" || action === "STUDY_EXIT" || action === "IR_RESET" || action === "IR_MENU" || action === "STUDY_MENU") {
+      closeResetModal();
+    }
+    return;
+  }
+  if (action === "IR_RESET") {
+    const target = resolveContextResetTarget();
+    if (target) openResetModal(target);
+    return;
+  }
+  if (action === "STUDY_EXIT" || action === "IR_EXIT") {
+    closeWikilinkTooltip(true);
+    state.activeNoteReturn = null;
+    exitToMirror();
+    return;
+  }
+  if (action === "IR_MENU" || action === "STUDY_MENU") {
+    closeWikilinkTooltip(true);
+    state.activeNoteReturn = null;
+    if (state.screen === "hub") exitToMirror();
+    else renderHub();
+    return;
+  }
+  if (action === "IR_BACK" || action === "STUDY_BACK") {
+    stepBack();
+    return;
+  }
+
+  if (state.screen === "hub") {
+    if (action === "IR_LEFT" || action === "IR_UP" || action === "STUDY_PREV" || action === "NAV_PREV") {
+      state.hubFocus = (state.hubFocus + 2) % 3;
+      renderHub();
+    } else if (action === "IR_RIGHT" || action === "IR_DOWN" || action === "STUDY_NEXT" || action === "NAV_NEXT") {
+      state.hubFocus = (state.hubFocus + 1) % 3;
+      renderHub();
+    } else if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      openHubItem();
+    }
+    return;
+  }
+
+  if (state.screen === "modules") {
+    const total = state.modules.length;
+    if (!total) return;
+    if (action === "IR_UP" || action === "STUDY_PREV" || action === "NAV_PREV") {
+      state.modFocus = (state.modFocus + total - 1) % total;
+      renderModules();
+    } else if (action === "IR_DOWN" || action === "STUDY_NEXT" || action === "NAV_NEXT") {
+      state.modFocus = (state.modFocus + 1) % total;
+      renderModules();
+    } else if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      openSelectedModule();
+    }
+    return;
+  }
+
+  if (state.screen === "tests") {
+    const mod = state.activeMod;
+    const items = buildTestScreenItems(mod);
+    if (action === "IR_LEFT" || action === "IR_RIGHT") {
+      state.activeTerm = state.activeTerm === "vize" ? "final" : "vize";
+      const nextTests = currentTermTests();
+      state.testFocus = nextTests.length ? 2 : 0;
+      renderTests();
+    } else if ((action === "IR_UP" || action === "STUDY_PREV" || action === "NAV_PREV") && items.length) {
+      state.testFocus = (state.testFocus + items.length - 1) % items.length;
+      renderTests();
+    } else if ((action === "IR_DOWN" || action === "STUDY_NEXT" || action === "NAV_NEXT") && items.length) {
+      state.testFocus = (state.testFocus + 1) % items.length;
+      renderTests();
+    } else if ((action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") && items.length) {
+      const picked = items[state.testFocus];
+      if (!picked) return;
+      if (picked.kind === "review") {
+        if (getModuleStats(mod).review_count > 0) openReviewQuiz(mod);
+      } else if (picked.kind === "reset") {
+        openResetModal({ scope: "module", id: mod.id, title: mod.title });
+      } else {
+        state.activeNoteReturn = null;
+        openTest(picked.test);
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "note-courses") {
+    const total = state.noteCourses.length;
+    if (!total) return;
+    if (action === "IR_UP" || action === "STUDY_PREV" || action === "NAV_PREV") {
+      state.noteCourseFocus = (state.noteCourseFocus + total - 1) % total;
+      renderNoteCourses();
+    } else if (action === "IR_DOWN" || action === "STUDY_NEXT" || action === "NAV_NEXT") {
+      state.noteCourseFocus = (state.noteCourseFocus + 1) % total;
+      renderNoteCourses();
+    } else if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      state.activeNoteCourse = state.noteCourses[state.noteCourseFocus];
+      state.noteFocus = 0;
+      renderNotesInCourse();
+    }
+    return;
+  }
+
+  if (state.screen === "notes") {
+    const items = state.activeNoteCourse?.items || [];
+    if (!items.length) return;
+    if (action === "IR_UP" || action === "STUDY_PREV" || action === "NAV_PREV") {
+      state.noteFocus = (state.noteFocus + items.length - 1) % items.length;
+      renderNotesInCourse();
+    } else if (action === "IR_DOWN" || action === "STUDY_NEXT" || action === "NAV_NEXT") {
+      state.noteFocus = (state.noteFocus + 1) % items.length;
+      renderNotesInCourse();
+    } else if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      openNote(items[state.noteFocus].id);
+    }
+    return;
+  }
+
+  if (state.screen === "reader") {
+    const scroller = document.getElementById("reader-scroll");
+    if (action === "IR_VOL_UP") { updateReaderZoom(0.1); return; }
+    if (action === "IR_VOL_DOWN") { updateReaderZoom(-0.1); return; }
+    if (action === "IR_CH_UP") { updateReaderWidth(10); return; }
+    if (action === "IR_CH_DOWN") { updateReaderWidth(-10); return; }
+    if (state.wlTooltipOpen) {
+      const tipBody = document.getElementById("wl-tooltip-body");
+      if (action === "IR_DOWN" || action === "STUDY_SCROLL_DOWN" || action === "NAV_NEXT") {
+        if (tipBody) animateScrollBy(tipBody, 180);
+      } else if (action === "IR_UP" || action === "STUDY_SCROLL_UP" || action === "NAV_PREV") {
+        if (tipBody) animateScrollBy(tipBody, -180);
+      } else if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+        closeWikilinkTooltip(false);
+      } else if (action === "IR_RIGHT") {
+        closeWikilinkTooltip(false);
+        stepWikilinkFocus(1);
+      } else if (action === "IR_LEFT") {
+        closeWikilinkTooltip(false);
+        stepWikilinkFocus(-1);
+      }
+      return;
+    }
+    if (action === "IR_RIGHT") { stepWikilinkFocus(1); return; }
+    if (action === "IR_LEFT") { stepWikilinkFocus(-1); return; }
+    if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      if (state.wlFocusEl && isElVisibleInScroller(state.wlFocusEl, scroller)) {
+        if (state.wlFocusEl.classList.contains("reader-solve-btn")) {
+          openLinkedTestFromEl(state.wlFocusEl, scroller?.dataset.noteId || "", scroller);
+        } else {
+          openWikilinkTooltip(state.wlFocusEl);
+        }
+      }
+      return;
+    }
+    if (!scroller) return;
+    const step = Math.round(scroller.clientHeight * 0.325);
+    if (action === "IR_DOWN" || action === "STUDY_SCROLL_DOWN" || action === "NAV_NEXT") {
+      const distBottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+      if (distBottom <= 8) {
+        const solveBtns = Array.from(scroller.querySelectorAll(".reader .reader-solve-btn")).filter((el) => isElVisibleInScroller(el, scroller));
+        if (solveBtns.length && !(state.wlFocusEl && state.wlFocusEl.classList.contains("reader-solve-btn") && isElVisibleInScroller(state.wlFocusEl, scroller))) {
+          setWikilinkFocus(solveBtns[0]);
+          return;
+        }
+      }
+      animateScrollBy(scroller, step);
+    } else if (action === "IR_UP" || action === "STUDY_SCROLL_UP" || action === "NAV_PREV") {
+      animateScrollBy(scroller, -step);
+    }
+    return;
+  }
+
+  if (state.screen === "settings") {
+    const actionRows = buildSettingsRows().filter((r) => !r.group);
+    if (!actionRows.length) return;
+    if (action === "IR_UP" || action === "STUDY_PREV" || action === "NAV_PREV") {
+      state.settingsFocus = (state.settingsFocus + actionRows.length - 1) % actionRows.length;
+      renderSettings();
+    } else if (action === "IR_DOWN" || action === "STUDY_NEXT" || action === "NAV_NEXT") {
+      state.settingsFocus = (state.settingsFocus + 1) % actionRows.length;
+      renderSettings();
+    } else if (action === "IR_LEFT") {
+      actionRows[state.settingsFocus].adjust(-1);
+    } else if (action === "IR_RIGHT" || action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      actionRows[state.settingsFocus].adjust(1);
+    }
+    return;
+  }
+
+  if (state.screen === "quiz") {
+    if (action === "IR_VOL_UP") { updateQuizZoom(0.1); return; }
+    if (action === "IR_VOL_DOWN") { updateQuizZoom(-0.1); return; }
+    const q = state.questions[state.qIndex];
+    if (!q) return;
+    const opts = quizOptionKeys(q);
+    const isAnswered = state.answers.has(state.qIndex);
+
+    if (action === "IR_PICK" || action === "STUDY_PICK") {
+      commitOption(String(value || "").toUpperCase());
+      return;
+    }
+    if (action === "IR_RIGHT" || action === "STUDY_NEXT" || action === "NAV_NEXT") {
+      if (state.qIndex < state.questions.length - 1) {
+        state.qIndex += 1;
+        state.optFocus = 0;
+        qStartedAt = performance.now();
+        renderQuiz(false);
+      }
+      return;
+    }
+    if (action === "IR_LEFT" || action === "STUDY_PREV" || action === "NAV_PREV") {
+      if (state.qIndex > 0) {
+        state.qIndex -= 1;
+        state.optFocus = 0;
+        qStartedAt = performance.now();
+        renderQuiz(false);
+      }
+      return;
+    }
+    if (action === "IR_OK" || action === "STUDY_CONFIRM" || action === "TOGGLE_TERMINAL") {
+      if (!isAnswered) {
+        commitOption(opts[state.optFocus] || opts[0]);
+      } else if (state.qIndex < state.questions.length - 1) {
+        state.qIndex += 1;
+        state.optFocus = 0;
+        qStartedAt = performance.now();
+        renderQuiz(false);
+      }
+      return;
+    }
+    if (action === "IR_UP" || action === "IR_CH_UP") {
+      if (isAnswered) {
+        animateScrollBy(document.getElementById("quiz-scroller"), -220);
+      } else {
+        state.optFocus = (state.optFocus + opts.length - 1) % opts.length;
+        renderQuiz(false);
+      }
+      return;
+    }
+    if (action === "IR_DOWN" || action === "IR_CH_DOWN") {
+      if (isAnswered) {
+        animateScrollBy(document.getElementById("quiz-scroller"), 220);
+      } else {
+        state.optFocus = (state.optFocus + 1) % opts.length;
+        renderQuiz(false);
+      }
+      return;
+    }
+  }
+}
+
+window.addEventListener("message", (event) => {
+  if (isEmbedded && event.source !== window.parent) return;
+  if (parentOrigin && event.origin !== parentOrigin) return;
+  const data = event.data;
+  if (!data || !data.action) return;
+  if (data.action === "STUDY_THEME") {
+    applyTheme(data.value, data.accent, data.secondary, data.background);
+    if (data.settings && typeof data.settings === "object") {
+      state.settings = data.settings;
+      if (state.screen === "settings") renderSettings();
+    }
+    return;
+  }
+  handleAction(data.action, data.value);
+});
+
+document.addEventListener("keydown", (event) => {
+  const map = {
+    ArrowUp: ["IR_UP"],
+    ArrowDown: ["IR_DOWN"],
+    ArrowLeft: ["IR_LEFT"],
+    ArrowRight: ["IR_RIGHT"],
+    Enter: ["IR_OK"],
+    Backspace: ["IR_BACK"],
+    Escape: ["IR_EXIT"],
+    Delete: ["IR_RESET"],
+    m: ["IR_MENU"],
+    M: ["IR_MENU"],
+    "+": ["IR_VOL_UP"],
+    "=": ["IR_VOL_UP"],
+    "-": ["IR_VOL_DOWN"],
+    PageUp: ["IR_CH_UP"],
+    PageDown: ["IR_CH_DOWN"],
+    "1": ["IR_PICK", "A"],
+    "2": ["IR_PICK", "B"],
+    "3": ["IR_PICK", "C"],
+    "4": ["IR_PICK", "D"],
+    "5": ["IR_PICK", "E"]
+  };
+  const cmd = map[event.key];
+  if (!cmd) return;
+  event.preventDefault();
+  handleAction(cmd[0], cmd[1] || "");
+});
+
+async function init() {
+  const [mods, catalog, hist] = await Promise.all([
+    apiGet("/api/study/modules").catch(() => []),
+    apiGet("/api/study/catalog").catch(() => []),
+    apiGet("/api/study/history").catch(() => null)
+  ]);
+  state.modules = Array.isArray(mods) ? mods : [];
+  state.notes = Array.isArray(catalog) ? catalog : [];
+  state.noteCourses = buildNoteCourses(state.notes);
+  if (hist) state.history = normalizeHistory(hist);
+
+  if (initialMode === "reader" && initialNote) {
+    await openNote(initialNote);
+  } else if (initialMode === "review") {
+    const reqMod = params.get("module");
+    const matched = reqMod ? state.modules.find((m) => m.id === reqMod) || null : null;
+    await openReviewQuiz(matched);
+  } else if (initialMode === "quiz" && initialTest) {
+    await openTest({ id: initialTest, title: initialTest });
+  } else if (initialMode === "modules") {
+    await enterModules();
+  } else if (initialMode === "settings") {
+    await enterSettings();
+  } else {
+    renderHub();
+  }
+}
+
+init().catch((err) => {
+  stage.replaceChildren();
+  const box = document.createElement("div");
+  box.className = "notice";
+  box.textContent = err.message || "Başlatma hatası";
+  stage.append(box);
+});
+</script>
+</body>
+</html>

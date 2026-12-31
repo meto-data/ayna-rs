@@ -1,0 +1,11 @@
+[Unit]
+Description=Load RC-5 IR keymap for gpio_ir_recv
+After=local-fs.target systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for d in /sys/class/rc/rc*; do if grep -q gpio_ir_recv "$d/uevent" 2>/dev/null; then /usr/bin/ir-keytable -s "$(basename "$d")" -c -p rc-5 -w /etc/rc_keymaps/ayna_rc5.toml; fi; done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

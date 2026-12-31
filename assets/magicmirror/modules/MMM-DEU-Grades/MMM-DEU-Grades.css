@@ -1,0 +1,330 @@
+/**
+ * ==============================================================================
+ * MMM-DEU-Grades STİL DOSYASI (SAYFA 3: DEBİS AKADEMİK NOT DÖKÜMÜ)
+ * ==============================================================================
+ */
+
+.deu-grades-container {
+	background: transparent !important;
+	color: #ffffff;
+	font-family: var(--font-primary, "Roboto Condensed"), -apple-system, sans-serif;
+	text-align: left;
+	width: 100%;
+	max-width: 540px;
+	margin: 0;
+	padding: 0;
+}
+
+.deu-grades-loading {
+	padding: 20px 0;
+	font-style: italic;
+	opacity: 0.6;
+}
+
+/* 1. BAŞLIK */
+.deu-grades-header {
+	border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+	padding-bottom: 6px;
+	margin-bottom: 12px;
+}
+
+.deu-grades-title-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.85rem;
+	letter-spacing: 1.5px;
+	text-transform: uppercase;
+	font-weight: 500;
+}
+
+.deu-grades-subtitle {
+	margin-top: 2px;
+	letter-spacing: 0.5px;
+	opacity: 0.75;
+}
+
+/* 2. STAT KARTLARI */
+.deu-grades-stats-row {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.deu-grades-stat-card {
+	background: transparent;
+	border: none;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+	padding: 4px 0 8px 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.deu-stat-label {
+	font-size: 0.65rem;
+	letter-spacing: 1px;
+	text-transform: uppercase;
+	opacity: 0.6;
+}
+
+.deu-stat-val-group {
+	display: flex;
+	align-items: baseline;
+	gap: 4px;
+}
+
+.deu-stat-val {
+	font-size: 1.4rem;
+	font-weight: 300;
+	letter-spacing: -0.5px;
+	line-height: 1.1;
+}
+
+.deu-stat-sub {
+	font-size: 0.72rem;
+	opacity: 0.6;
+}
+
+/* İLERLEME ÇUBUĞU */
+.deu-grades-progress-box {
+	margin-bottom: 16px;
+}
+
+.deu-grades-progress-bar {
+	width: 100%;
+	height: 5px;
+	background: rgba(255, 255, 255, 0.12);
+	border-radius: 3px;
+	overflow: hidden;
+	margin-bottom: 4px;
+}
+
+.deu-grades-progress-fill {
+	height: 100%;
+	background: #ffffff;
+	border-radius: 3px;
+	transition: width 0.6s ease;
+}
+
+.deu-grades-progress-label {
+	display: flex;
+	justify-content: space-between;
+	letter-spacing: 0.3px;
+	opacity: 0.6;
+}
+
+/* 3. BÖLÜM YAPISI */
+.deu-grades-section {
+	margin-top: 14px;
+	margin-bottom: 12px;
+}
+
+.deu-section-title {
+	font-size: 0.72rem;
+	letter-spacing: 1.2px;
+	text-transform: uppercase;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+	padding-bottom: 4px;
+	margin-bottom: 8px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	opacity: 0.75;
+}
+
+/* AKTİF DERSLER LİSTESİ */
+.deu-grades-courses-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.deu-grades-course-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 4px 0;
+	background: transparent;
+	border-bottom: 1px dotted rgba(255, 255, 255, 0.08);
+	line-height: 1.2;
+}
+
+.deu-grades-course-row.is-new {
+	border-bottom-color: rgba(255, 255, 255, 0.24);
+}
+
+.deu-course-info {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-width: 68%;
+}
+
+.deu-course-meta-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.deu-course-code {
+	font-size: 0.65rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.6;
+}
+
+.deu-course-new-badge {
+	font-size: 0.54rem;
+	font-weight: 700;
+	letter-spacing: 0.6px;
+	padding: 1px 4px;
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.92);
+	color: #000000;
+	line-height: 1.1;
+}
+
+.deu-course-date {
+	font-size: 0.60rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.52;
+}
+
+.deu-course-title {
+	font-size: 0.78rem;
+	font-weight: 400;
+	letter-spacing: 0.1px;
+}
+
+.deu-course-eval {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 2px;
+}
+
+.deu-course-eval-top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.deu-course-avg {
+	font-size: 0.62rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.62;
+	white-space: nowrap;
+}
+
+.deu-course-badge {
+	font-size: 0.65rem;
+	padding: 2px 6px;
+	background: rgba(255, 255, 255, 0.08);
+	border-radius: 3px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	opacity: 0.8;
+}
+
+.deu-course-exam-kind {
+	letter-spacing: 0.08em;
+	opacity: 0.55;
+	white-space: nowrap;
+}
+
+/* TAMAMLANAN DERSLER */
+.deu-grade-chips-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 8px;
+}
+
+.deu-grade-chip {
+	font-size: 0.68rem;
+	padding: 2px 8px;
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.15);
+	border-radius: 10px;
+	opacity: 0.85;
+}
+
+.deu-comp-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px 10px;
+}
+
+.deu-comp-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 0.70rem;
+	padding: 3px 0;
+	border-bottom: 1px dotted rgba(255, 255, 255, 0.08);
+}
+
+.deu-comp-info {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-width: 82%;
+}
+
+.deu-comp-code {
+	font-size: 0.60rem;
+	opacity: 0.55;
+	font-variant-numeric: tabular-nums;
+}
+
+.deu-comp-title {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: rgba(255, 255, 255, 0.75);
+	font-weight: 400;
+}
+
+.deu-comp-grade {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: #f8fafc;
+}
+
+/* HARF NOTU DAĞILIMI GRID */
+.deu-grade-dist-grid {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.deu-grade-dist-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 10px 4px;
+	background: rgba(255, 255, 255, 0.04);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 4px;
+	text-align: center;
+	transition: all 0.2s ease;
+}
+
+.deu-grade-dist-letter {
+	font-size: 1.25rem;
+	font-weight: 500;
+	color: #ffffff;
+	letter-spacing: 0.5px;
+	line-height: 1.1;
+}
+
+.deu-grade-dist-count {
+	font-size: 0.68rem;
+	color: rgba(255, 255, 255, 0.6);
+	letter-spacing: 0.5px;
+	margin-top: 4px;
+	text-transform: uppercase;
+}
